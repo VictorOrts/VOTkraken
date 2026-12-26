@@ -17,6 +17,7 @@ extension RepositoryStore {
     /// The files next to the open one, to go through them without leaving.
     var filesToCompare: [FileSelection] {
         guard let source = selectedFile?.source else { return [] }
+        if let folders { return folders.entries.filter { $0.kind != nil }.map(folders.selection) }
         let files: [FileChange] = switch source {
         case .unstaged: status.unstaged
         case .staged: status.staged
@@ -106,6 +107,14 @@ extension RepositoryStore {
 
     /// Back to the file, if it has a place of its own in the window.
     func closeComparison() {
-        if case .files = selectedFile?.source { closeDiff() } else { isComparing = false }
+        if folders != nil {
+            closeDiff()
+            // What was saved from the comparator may have made them equal.
+            Task { await reloadFolders() }
+        } else if case .files = selectedFile?.source {
+            closeDiff()
+        } else {
+            isComparing = false
+        }
     }
 }
