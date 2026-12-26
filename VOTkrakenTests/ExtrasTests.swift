@@ -378,6 +378,41 @@ import Testing
         #expect(try await GitRunner.run(["tag"], in: client.root).trimmedString == "v1")
     }
 
+    @Test func downloadsOnlyAPart() async throws {
+        for (path, text) in [("raiz.txt", "r"), ("app/a.txt", "a"), ("app/ios/i.txt", "i"), ("web \"x\"/w.txt", "w"), ("docs/d.txt", "d")] {
+            let url = client.root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        try await commit("uno")
+        // Many commits at once.
+        let commits = (1...60).map { "commit refs/heads/main\ncommitter Ana <a@b.c> \(1_700_000_000 + $0) +0000\ndata 4\npaso\n" + ($0 == 1 ? "from refs/heads/main^0\n" : "") + "\n" }
+        try await GitRunner.run(["fast-import", "--quiet"], in: client.root, input: Data(commits.joined().utf8))
+        for key in ["uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"] { try await GitRunner.run(["config", key, "true"], in: client.root) }
+        let address = "file://" + client.root.path
+        func exists(_ path: String, in client: GitClient) -> Bool { FileManager.default.fileExists(atPath: client.root.appendingPathComponent(path).path) }
+
+        var options = CloneOptions(history: .recent)
+        let recent = try await GitClient.open(try await GitClient.clone(address, into: folder, name: "reciente", options: options))
+        #expect(try await recent.partialState() == PartialState(isShallow: true))
+        try await recent.fetchWholeHistory()
+        #expect(try await recent.partialState() == PartialState())
+        #expect(try await GitRunner.run(["rev-list", "--count", "HEAD"], in: recent.root).trimmedString == "61")
+
+        options = CloneOptions(choosesFolders: true)
+        let part = try await GitClient.open(try await GitClient.clone(address, into: folder, name: "parte", options: options))
+        #expect(try await part.partialState() == PartialState(isOnDemand: true, folders: []))
+        #expect(exists("raiz.txt", in: part) && !exists("app/a.txt", in: part))
+        #expect(try await part.foldersToChoose() == ["app", "app/ios", "docs", "web \"x\""])
+        try await part.setFolders(["app/ios", "web \"x\""])
+        #expect(exists("app/ios/i.txt", in: part) && exists("web \"x\"/w.txt", in: part) && !exists("docs/d.txt", in: part))
+        #expect(try await part.status().isClean)
+        #expect(try await Set(part.partialState().folders ?? []) == ["app/ios", "web \"x\""])
+        try await part.setFolders(nil)
+        #expect(exists("docs/d.txt", in: part))
+        #expect(try await part.partialState().folders == nil)
+    }
+
     @Test func installsTheTerminalCommand() throws {
         let bin = folder.appendingPathComponent("bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)

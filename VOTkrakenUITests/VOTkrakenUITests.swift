@@ -516,6 +516,46 @@ import XCTest
         XCTAssertFalse(sheet.buttons["Publicar"].firstMatch.isEnabled)
     }
 
+    func testKeepsOnlySomeFolders() throws {
+        for name in ["app", "docs"] {
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+            try write("x\n", name + "/x.txt")
+        }
+        try git("add", "-A")
+        try git("commit", "-m", "Añade la carpeta de documentos y la de la aplicación")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        let explain = app.buttons["Explicar los cambios"].firstMatch
+        if explain.waitForExistence(timeout: 3), explain.isEnabled {
+            explain.click()
+            wait(for: app.staticTexts["Explicación"].firstMatch)
+            capture(app, "cuenta-explicar")
+        }
+        app.typeKey("k", modifierFlags: .command)
+        let search = app.textFields["Buscar acciones y ramas"].firstMatch
+        wait(for: search)
+        search.typeText("Qué se descarga\r")
+        let sheet = app.sheets.firstMatch, only = sheet.checkBoxes["Tener solo algunas carpetas"].firstMatch
+        wait(for: only)
+        only.click()
+        sheet.checkBoxes["app"].firstMatch.click()
+        capture(app, "cuenta-carpetas")
+        sheet.buttons["Aplicar"].firstMatch.click()
+        try expect("app", from: "sparse-checkout", "list")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("docs/x.txt").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("app/x.txt").path))
+        app.typeKey("n", modifierFlags: [.command, .shift])
+        wait(for: app.sheets.firstMatch.popUpButtons.firstMatch)
+        capture(app, "cuenta-clonar")
+    }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let capture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        capture.name = name
+        capture.lifetime = .keepAlways
+        add(capture)
+    }
+
     func testChoosesTheLanguage() throws {
         func choose(_ language: String, in app: XCUIApplication) {
             app.typeKey(",", modifierFlags: .command)

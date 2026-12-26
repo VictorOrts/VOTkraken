@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Lets git use the session of the app for github.com when the Mac has no other credentials for it.
 /// Git asks this same program, which reads the keychain: the token is never in arguments, variables or files.
@@ -25,8 +26,24 @@ enum GitCredentialHelper {
 
     /// Options for git before a command that may need the network. Empty when the user's own credentials work, which go first.
     static func options(for arguments: [String], in directory: URL) async -> [String] {
-        guard let command = arguments.first, commands.contains(command),
-              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+        // Any command may ask for missing contents in a repository downloaded on demand.
+        guard let command = arguments.first, commands.contains(command) else { return known.withLock { $0 } }
+        let found = await look(in: directory)
+        known.withLock { $0 = found }
+        return found
+    }
+
+    /// What the last command that used the network needed.
+    private static let known = Mutex<[String]>([])
+
+    /// For a repository downloaded on demand, before its first command that uses the network.
+    static func prepare(in directory: URL) async {
+        let found = await look(in: directory)
+        known.withLock { $0 = found }
+    }
+
+    private static func look(in directory: URL) async -> [String] {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
               TokenStore.exists("github.com"), let program = Bundle.main.executablePath else { return [] }
         let own = try? await GitRunner.run(["credential", "fill"], in: directory, input: Data("protocol=https\nhost=github.com\n\n".utf8),
                                            extraEnvironment: ["GIT_ASKPASS": "", "GCM_INTERACTIVE": "never"])

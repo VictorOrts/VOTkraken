@@ -206,6 +206,7 @@ private struct CloneSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
     @State private var name = ""
+    @State private var options = CloneOptions()
     @State private var parent = FileManager.default.homeDirectoryForCurrentUser
 
     var body: some View {
@@ -222,14 +223,19 @@ private struct CloneSheet: View {
                         if let folder = AppModel.chooseFolder(prompt: tr("Elegir")) { parent = folder }
                     }
                 }
+                Picker("Descargar", selection: $options.history) {
+                    ForEach(CloneOptions.History.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Toggle("Elegir qué carpetas quiero", isOn: $options.choosesFolders)
             }
             .disabled(app.isWorking)
+            Text(options.history.help).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 if app.isWorking { ProgressView().controlSize(.small); Text(app.cloneProgress ?? tr("Clonando…")).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer()
                 Button("Cancelar", role: .cancel) { app.isWorking ? app.cancelClone() : dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Clonar") {
-                    Task { if await app.clone(address, into: parent, name: name) { dismiss() } }
+                    Task { if await app.clone(address, into: parent, name: name, options: options) { dismiss() } }
                 }
                 .keyboardShortcut(.defaultAction).tint(Theme.button)
                 .disabled(address.isEmpty || name.isEmpty || app.isWorking)
