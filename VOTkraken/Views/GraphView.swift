@@ -237,8 +237,12 @@ struct GraphView: View {
         Button("Nueva etiqueta aquí…") { store.prompt = .tag(at: commit.hash) }
         Divider()
         Button("Cherry-pick") { Task { await store.cherryPick(commit.hash) } }.disabled(commit.parents.count > 1)
+        Button("Cherry-pick sin crear el commit") { Task { await store.cherryPickWithoutCommit(commit) } }
+            .disabled(commit.parents.count > 1 || store.operation != nil)
         Button("Revertir") { Task { await store.revert(commit.hash) } }.disabled(commit.parents.count > 1)
         if let branch = store.status.branch {
+            Button("Añadir lo preparado a este commit") { Task { await store.addStaged(to: commit) } }
+                .disabled(store.status.staged.isEmpty || store.status.hasConflicts || store.operation != nil || commit.parents.count > 1)
             Button("Rebase interactivo desde aquí…") { Task { await store.prepareInteractiveRebase(from: commit) } }
                 .disabled(!store.status.isClean)
             Menu("Reset de \(branch) hasta aquí") {
@@ -256,6 +260,7 @@ struct GraphView: View {
             Task { await store.savePatch(of: [commit.hash], suggestedName: commit.shortHash) }
         }
         .disabled(commit.parents.count > 1)
+        Button("Exportar como .zip…") { Task { await store.exportZip(of: commit.hash, named: commit.shortHash) } }
         if let web = store.webRemote { Link("Abrir en el navegador", destination: web.commit(commit.hash)) }
     }
 }

@@ -130,8 +130,12 @@ struct SidebarView: View {
                     .contextMenu {
                         visibilityButtons(tag.fullRef)
                         Button("Enviar al remoto") { Task { await store.push(tag) } }
+                        Button("Exportar como .zip…") { Task { await store.exportZip(of: tag.fullRef, named: tag.name) } }
                         Divider()
                         Button("Eliminar…", role: .destructive) { store.confirmDelete(tag) }
+                        if !store.remotes.isEmpty {
+                            Button("Eliminar también del remoto…", role: .destructive) { store.confirmDeleteEverywhere(tag) }
+                        }
                     }
                 }
             }
