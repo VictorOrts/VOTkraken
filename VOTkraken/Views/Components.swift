@@ -124,7 +124,10 @@ struct FileListRow: Identifiable, Equatable {
     }
 }
 
-struct FileList: View {
+/// Compared by its files, so typing the commit message does not arrange thousands of them again.
+struct FileList: View, Equatable {
+    nonisolated static func == (a: FileList, b: FileList) -> Bool { a.store === b.store && a.files == b.files }
+
     static let treeKey = "files.asTree"
     let store: RepositoryStore
     let files: [FileSelection]

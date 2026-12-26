@@ -304,11 +304,10 @@ enum CodemapNotes {
     private static func file(_ gitDirectory: URL) -> URL { gitDirectory.appendingPathComponent("votkraken-notes.json") }
 
     static func load(_ gitDirectory: URL) -> [String: String] {
-        guard let data = try? Data(contentsOf: file(gitDirectory)) else { return [:] }
-        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+        SavedFile.load(file(gitDirectory)) ?? [:]
     }
 
     static func save(_ notes: [String: String], in gitDirectory: URL) throws {
-        try JSONEncoder().encode(notes).write(to: file(gitDirectory), options: .atomic)
+        try SavedFile.save(notes, to: file(gitDirectory))
     }
 }

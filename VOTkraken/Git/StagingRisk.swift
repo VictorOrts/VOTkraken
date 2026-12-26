@@ -17,8 +17,19 @@ struct StagingRisk: Hashable, Sendable {
         return isSensitive ? StagingRisk(path: path, reason: tr("suele contener credenciales")) : nil
     }
 
+    /// Every pattern below contains one of these, and looking for bytes is far quicker than a regular expression.
+    private static let marks = ["PRIVATE KEY-----", "AKIA", "ASIA", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-",
+                                "sk-", "xox", "AIza"].map { Array($0.utf8) }
+
+    private static func hasMark(_ data: Data) -> Bool {
+        data.withUnsafeBytes { bytes in
+            guard let start = bytes.baseAddress else { return false }
+            return marks.contains { memmem(start, bytes.count, $0, $0.count) != nil }
+        }
+    }
+
     static func secret(in data: Data) -> String? {
-        guard !data.prefix(8000).contains(0) else { return nil }
+        guard !data.prefix(8000).contains(0), hasMark(data) else { return nil }
         let text = String(decoding: data, as: UTF8.self)
         if text.contains(/-----BEGIN [A-Z ]*PRIVATE KEY-----/) { return tr("contiene una clave privada") }
         if text.contains(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/) { return tr("contiene una clave de AWS") }

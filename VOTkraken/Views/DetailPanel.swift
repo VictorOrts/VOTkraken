@@ -114,7 +114,7 @@ private struct CommitPanel: View {
                     Spacer()
                     FileListModeButton()
                 }
-                FileList(store: store, files: files).padding(.horizontal, -8)
+                FileList(store: store, files: files).equatable().padding(.horizontal, -8)
             }
             .padding(14)
         }
@@ -184,7 +184,7 @@ private struct StagingPanel: View {
                 Text(empty).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .bottom], 10)
             } else { ScrollView {
-                FileList(store: store, files: files.map { FileSelection(file: $0, source: source) })
+                FileList(store: store, files: files.map { FileSelection(file: $0, source: source) }).equatable()
                     .padding(.horizontal, 6)
             } }
         }

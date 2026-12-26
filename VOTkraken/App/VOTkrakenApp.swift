@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct VOTkrakenApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var app = AppModel()
     /// Observed so the menu follows Settings.
     @AppStorage(CustomCommand.defaultsKey) private var commandData = Data()
@@ -14,7 +15,10 @@ struct VOTkrakenApp: App {
                 .preferredColorScheme(appearance.scheme)
                 .tint(Theme.accent)
                 .frame(minWidth: 1000, minHeight: 600)
-                .task { await app.openLaunchRepository() }
+                .task {
+                    delegate.app = app
+                    await app.openLaunchRepository()
+                }
         }
         .defaultSize(width: 1400, height: 860)
         .commands {
@@ -92,5 +96,21 @@ struct VOTkrakenApp: App {
     private func run(_ action: @escaping (RepositoryStore) async -> Void) {
         guard let store = app.selected else { return }
         Task { await action(store) }
+    }
+}
+
+/// Quitting in the middle of a rebase or a push would leave it half done.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak var app: AppModel?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let work = app?.workInProgress else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = tr("¿Salir ahora?")
+        alert.informativeText = tr("Todavía está en marcha: \(work). Si sales, puede quedar a medias.")
+        alert.addButton(withTitle: tr("Esperar"))
+        alert.addButton(withTitle: tr("Salir")).hasDestructiveAction = true
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
     }
 }

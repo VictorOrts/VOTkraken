@@ -90,23 +90,35 @@ extension GitClient {
 
     // MARK: Staging checks
 
+    private func risks(of file: FileChange) -> [StagingRisk] {
+        guard file.kind != .deleted else { return [] }
+        var risks = [StagingRisk.forName(file.path)].compactMap { $0 }
+        let url = root.appendingPathComponent(file.path)
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return risks }
+        if size > StagingRisk.sizeLimit {
+            risks.append(StagingRisk(path: file.path, reason: tr("pesa \(size.formatted(.byteCount(style: .file)))")))
+        } else if file.kind == .untracked, size < 1_000_000, let data = try? Data(contentsOf: url),
+                  let reason = StagingRisk.secret(in: data) {
+            risks.append(StagingRisk(path: file.path, reason: reason))
+        }
+        return risks
+    }
+
     func stagingRisks(_ files: [FileChange]) async -> [StagingRisk] {
-        var risks: [StagingRisk] = []
-        for file in files where file.kind != .deleted {
-            if let risk = StagingRisk.forName(file.path) { risks.append(risk) }
-            let url = root.appendingPathComponent(file.path)
-            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { continue }
-            if size > StagingRisk.sizeLimit {
-                risks.append(StagingRisk(path: file.path, reason: tr("pesa \(size.formatted(.byteCount(style: .file)))")))
-            } else if file.kind == .untracked, size < 1_000_000, let data = try? Data(contentsOf: url),
-                      let reason = StagingRisk.secret(in: data) {
-                risks.append(StagingRisk(path: file.path, reason: reason))
+        // Several groups at a time, put together in the original order.
+        var risks = await withTaskGroup(of: (Int, [StagingRisk]).self) { group in
+            for start in stride(from: 0, to: files.count, by: 500) {
+                group.addTask { (start, files[start..<min(start + 500, files.count)].flatMap(risks(of:))) }
             }
+            return await group.reduce(into: []) { $0.append($1) }.sorted { $0.0 < $1.0 }.flatMap(\.1)
         }
         // In tracked files only the new lines matter.
         let tracked = files.filter { ![.untracked, .deleted, .conflicted].contains($0.kind) }.flatMap(\.allPaths)
-        if !tracked.isEmpty, let diff = try? await GitRunner.run(
-            ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "--"] + tracked, in: root) {
+        // In groups, because a command line has a maximum length.
+        for start in stride(from: 0, to: tracked.count, by: 500) {
+            guard let diff = try? await GitRunner.run(
+                ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "--"] + tracked[start..<min(start + 500, tracked.count)],
+                in: root, outputLimit: FileDiff.sizeLimit) else { continue }
             risks += StagingRisk.secrets(inPatch: diff)
         }
         return risks
@@ -128,7 +140,8 @@ extension GitClient {
 
     func ignore(_ pattern: String) throws {
         let url = root.appendingPathComponent(".gitignore")
-        var data = (try? Data(contentsOf: url)) ?? Data()
+        // An existing file that cannot be read must not be replaced.
+        var data = FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : Data()
         if let last = data.last, last != 0x0a { data.append(0x0a) }
         data += Data((pattern + "\n").utf8)
         try data.write(to: url)
@@ -163,7 +176,8 @@ extension GitClient {
         case .range(let base, let head): [base, head]
         }
         let choice = tool.isEmpty ? [] : ["--tool=\(tool)"]
-        try await GitRunner.run(["difftool", "--no-prompt"] + choice + revisions + ["--"] + selection.file.allPaths, in: root)
+        try await GitRunner.run(["difftool", "--no-prompt"] + choice + revisions + ["--"] + selection.file.allPaths, in: root,
+                                onProgress: { _ in }) // It stays open as long as the user wants.
     }
 
     // MARK: Patches
@@ -199,7 +213,7 @@ extension GitClient {
             }
         }
         // A huge patch would only slow things down: a model reads a few thousand characters.
-        return String(decoding: try await GitRunner.run(arguments, in: root).prefix(4_000_000), as: UTF8.self)
+        return String(decoding: try await GitRunner.run(arguments, in: root, outputLimit: 4_000_000), as: UTF8.self)
     }
 
     func commitTemplate() async -> String? {

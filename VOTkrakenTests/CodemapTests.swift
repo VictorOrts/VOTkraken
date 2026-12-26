@@ -22,7 +22,7 @@ import Testing
         #expect(Treemap.squarify([1, 1], in: .zero).count == 2)
     }
 
-    @Test func findsDependenciesInSeveralLanguages() {
+    @Test func findsDependenciesInSeveralLanguages() async {
         let files = [
             "App/A.swift": "struct Uno { let dos: Dos }", "App/B.swift": "final class Dos {}\nenum Repetido {}",
             "App/C.swift": "enum Repetido {}\nlet x: Repetido", "App/D.swift": "let y = Repetido.self",
@@ -30,7 +30,7 @@ import Testing
             "src/main.c": "#include \"tabla.h\"\n#include <stdio.h>", "include/tabla.h": "",
             "py/app/run.py": "from .core import x\nimport os", "py/app/core.py": "",
         ]
-        let result = DependencyAnalyzer.analyze(files.mapValues { Data($0.utf8) })
+        let result = await DependencyAnalyzer.analyze(files.mapValues { Data($0.utf8) })
         #expect(result == ["App/A.swift": ["App/B.swift"], "web/main.ts": ["web/lib/util.ts"],
                            "src/main.c": ["include/tabla.h"], "py/app/run.py": ["py/app/core.py"]])
         let map = Codemap(sizes: files.mapValues(\.utf8.count), activity: ["App/A.swift": 3], dependencies: result)
@@ -39,7 +39,7 @@ import Testing
         #expect(Set(map.tree(at: "py").children.map(\.path)) == ["py/app"])
     }
 
-    @Test func ignoresNamesThatOtherFilesCannotMean() {
+    @Test func ignoresNamesThatOtherFilesCannotMean() async {
         let files = [
             // SwiftUI has a `Group` too: a nested or private one says nothing about who uses it.
             "Api.swift": "struct Api {\n    struct Group {}\n}\nprivate struct Row {}\n",
@@ -47,15 +47,15 @@ import Testing
             "Text.swift": #"let c = "total: \(Api.count(of: "x"))""#,
             "After.swift": "let url = \"https://x\"\nlet api: Api",
         ]
-        #expect(DependencyAnalyzer.analyze(files.mapValues { Data($0.utf8) }) == ["Text.swift": ["Api.swift"], "After.swift": ["Api.swift"]])
+        #expect(await DependencyAnalyzer.analyze(files.mapValues { Data($0.utf8) }) == ["Text.swift": ["Api.swift"], "After.swift": ["Api.swift"]])
     }
 
-    @Test func resolvesAliasesAndCompiledNames() {
+    @Test func resolvesAliasesAndCompiledNames() async {
         let files = [
             "web/src/app/page.tsx": "import { a } from '@/lib/a'\nimport b from '../b.js'\n// import c from './c'\nimport d from '@scope/d'",
             "web/src/lib/a.ts": "", "web/src/b.ts": "", "web/src/app/c.ts": "", "web/src/d.ts": "",
         ]
-        #expect(DependencyAnalyzer.analyze(files.mapValues { Data($0.utf8) }) == ["web/src/app/page.tsx": ["web/src/lib/a.ts", "web/src/b.ts"]])
+        #expect(await DependencyAnalyzer.analyze(files.mapValues { Data($0.utf8) }) == ["web/src/app/page.tsx": ["web/src/lib/a.ts", "web/src/b.ts"]])
     }
 
     @Test func followsAChangeThroughItsUsers() {

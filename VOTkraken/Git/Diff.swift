@@ -44,6 +44,14 @@ struct DiffHunk: Identifiable, Equatable, Sendable {
 struct FileDiff: Equatable, Sendable {
     private(set) var hunks: [DiffHunk] = []
     private(set) var isBinary = false
+    /// Not even read: showing it would take gigabytes.
+    private(set) var isTooLarge = false
+    static let sizeLimit = 40_000_000
+    static var tooLarge: FileDiff {
+        var diff = FileDiff(Data())
+        diff.isTooLarge = true
+        return diff
+    }
     private var header = Data()
     private var lineCount = 0
     var lineTotal: Int { lineCount }

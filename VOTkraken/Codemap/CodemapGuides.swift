@@ -63,11 +63,10 @@ struct CodemapGuides: Codable, Equatable, Sendable {
     private static func file(_ gitDirectory: URL) -> URL { gitDirectory.appendingPathComponent("votkraken-codemap.json") }
 
     static func load(_ gitDirectory: URL) -> CodemapGuides {
-        guard let data = try? Data(contentsOf: file(gitDirectory)) else { return CodemapGuides() }
-        return (try? JSONDecoder().decode(CodemapGuides.self, from: data)) ?? CodemapGuides()
+        SavedFile.load(file(gitDirectory)) ?? CodemapGuides()
     }
 
     func save(in gitDirectory: URL) throws {
-        try JSONEncoder().encode(self).write(to: Self.file(gitDirectory), options: .atomic)
+        try SavedFile.save(self, to: Self.file(gitDirectory))
     }
 }

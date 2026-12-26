@@ -48,6 +48,14 @@ struct BranchDrop: Hashable {
     let target: String
 }
 
+/// Everything that decides which commits the graph loads.
+private struct LogRequest: Equatable {
+    let head: String?
+    let references: References
+    let limit: Int
+    let visibility: RefVisibility
+}
+
 /// A change to HEAD that can be undone.
 private struct HeadChange {
     let title: String
@@ -195,6 +203,11 @@ final class RepositoryStore: Identifiable {
     private(set) var isLoadingMore = false
     private var limit = 1500
     private var refreshGeneration = 0
+    /// What the loaded commits were read with. Commits never change, so the same references give the same list.
+    private var loadedLog: LogRequest?
+    // Moving fast through the graph or the files must not leave git working for what is no longer on screen.
+    private var detailTask: Task<CommitDetail, any Error>?
+    private var diffTask: Task<FileDiff, any Error>?
     /// Where the open file is in its list.
     private var filePosition = 0
 
@@ -274,17 +287,32 @@ final class RepositoryStore: Identifiable {
             async let operationTask = client.pendingOperation()
             async let worktreesTask = client.worktrees()
             async let submodulesTask = client.submodules()
+            async let referencesTask = client.referenceData()
             let status = try await statusTask
+            let limit = limit
+            // Without hidden branches there is nothing to check first, so both are read at once.
+            // Only the first time: later, commits read before the references could be older than them.
+            let readsEarly = !hasLoaded && !visibility.isActive
+            async let earlyLog = readsEarly ? client.log(includeHead: status.headHash != nil, limit: limit) : nil
             let remotes = try await remotesTask
-            let references = try await client.references(remotes: remotes.map(\.name))
+            let references = try await GitParser.references(referencesTask, remotes: remotes.map(\.name))
             // Forget refs that no longer exist; git would fail on them.
             let names = references.fullNames
             let visibility = RefVisibility(hidden: visibility.hidden.intersection(names),
                                            solo: visibility.solo.intersection(names))
-            let commits = try await client.log(includeHead: status.headHash != nil, limit: limit, visibility: visibility)
+            let stashes = try await stashesTask
+            let request = LogRequest(head: status.headHash, references: references, limit: limit, visibility: visibility)
+            let commits: [Commit]
+            if !reportingErrors, request == loadedLog {
+                commits = self.commits
+            } else if let early = try await earlyLog {
+                commits = early
+            } else {
+                commits = try await client.log(includeHead: status.headHash != nil, limit: limit, visibility: visibility)
+            }
             let folded = (searchMatches == nil ? folding : MergeFolding()).apply(to: commits, head: status.headHash)
             let graph = await Self.layout(folded.commits, status: status)
-            let (stashes, operation) = try await (stashesTask, operationTask)
+            let operation = try await operationTask
             // Secondary information: a broken submodule must not keep the graph from loading.
             let worktrees = (try? await worktreesTask) ?? []
             let submodules = (try? await submodulesTask) ?? []
@@ -314,11 +342,14 @@ final class RepositoryStore: Identifiable {
             if self.submodules != submodules { self.submodules = submodules }
             if operation != .bisect { bisectMessage = nil }
             if self.commits != commits { self.commits = commits }
+            loadedLog = readsEarly ? nil : request
             show(graph, folded)
             canLoadMore = commits.count == limit
             hasLoaded = true
             await reconcileSelection()
             await predictConflicts()
+        } catch is CancellationError {
+            // The tab was closed or changed before finishing; it loads again when it comes back.
         } catch {
             guard generation == refreshGeneration else { return }
             hasLoaded = true
@@ -523,12 +554,15 @@ final class RepositoryStore: Identifiable {
         guard newSelection != selection || detail == nil else { return }
         if case .commit(let hash) = newSelection { await unfold(toShow: hash) }
         selection = newSelection
+        detailTask?.cancel()
         detail = nil
         stashUntracked = []
         signature = .none
         guard case .commit(let hash) = newSelection else { return }
         do {
-            let loaded = try await client.detail(hash)
+            let task = Task { [client] in try await client.detail(hash) }
+            detailTask = task
+            let loaded = try await task.value
             guard selection == newSelection else { return }
             detail = loaded
             if stashes.contains(where: { $0.hash == hash }) {
@@ -537,6 +571,7 @@ final class RepositoryStore: Identifiable {
             }
             let checked = (try? await client.signature(of: hash)) ?? .none
             if selection == newSelection { signature = checked }
+        } catch is CancellationError {
         } catch {
             if selection == newSelection { errorMessage = error.localizedDescription }
         }
@@ -569,10 +604,14 @@ final class RepositoryStore: Identifiable {
         guard let file = selectedFile else { return }
         do {
             let options = diffOptions
-            let loaded = try await client.diff(file, options: options)
+            diffTask?.cancel()
+            let task = Task { [client] in try await client.diff(file, options: options) }
+            diffTask = task
+            let loaded = try await task.value
             guard options == diffOptions else { return }
             // Replacing an identical diff would clear the user's line selection.
             if selectedFile == file, diff != loaded { diff = loaded }
+        } catch is CancellationError {
         } catch {
             if selectedFile == file, reportingErrors {
                 closeDiff()
@@ -622,6 +661,7 @@ final class RepositoryStore: Identifiable {
     }
 
     func closeDiff() {
+        diffTask?.cancel()
         selectedFile = nil
         diff = nil
         history = nil

@@ -40,13 +40,12 @@ enum ReviewStorage {
     }
 
     static func load(_ gitDirectory: URL) -> [String: ReviewDraft] {
-        guard let data = try? Data(contentsOf: file(gitDirectory)) else { return [:] }
-        return (try? JSONDecoder().decode([String: ReviewDraft].self, from: data)) ?? [:]
+        SavedFile.load(file(gitDirectory)) ?? [:]
     }
 
     static func save(_ draft: ReviewDraft, key: String, in gitDirectory: URL) throws {
         var all = load(gitDirectory)
         all[key] = draft == ReviewDraft(viewedHash: draft.viewedHash) ? nil : draft
-        try JSONEncoder().encode(all).write(to: file(gitDirectory), options: .atomic)
+        try SavedFile.save(all, to: file(gitDirectory))
     }
 }

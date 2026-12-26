@@ -141,3 +141,15 @@ Rendimiento y calidad
 - [x] Título y descripción del commit en campos separados
 - [~] Rama actual en la barra superior, con cambio rápido
 - [~] Aviso si falta git, con instalación por Homebrew o con las herramientas de Apple (probado con un Homebrew simulado)
+
+## 12. Robustez y rendimiento
+
+- [x] Ejecutar git sin bloquear hilos: moverse rápido por el grafo ya no cuelga la app
+- [x] Cancelar la lectura del commit o del archivo que ya no está en pantalla
+- [x] Preparar y quitar miles de archivos a la vez (antes la app se cerraba)
+- [x] No esperar a los programas que un hook deja en segundo plano
+- [x] Diffs de más de 40 MB: se avisa en vez de cargarlos en memoria
+- [x] La actualización automática no vuelve a leer los commits si las ramas no han cambiado
+- [x] Codemap y búsqueda de claves en paralelo
+- [x] Notas, recorridos y revisiones ilegibles se guardan aparte en vez de sobrescribirse
+- [~] Aviso al salir con una operación de git en marcha

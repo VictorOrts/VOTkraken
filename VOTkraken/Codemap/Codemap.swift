@@ -34,7 +34,9 @@ struct Codemap: Sendable {
                 sources[path] = try? Data(contentsOf: url)
             }
         }
-        return Codemap(sizes: sizes, activity: activity, dependencies: DependencyAnalyzer.analyze(sources))
+        let dependencies = await DependencyAnalyzer.analyze(sources)
+        try Task.checkCancellation()
+        return Codemap(sizes: sizes, activity: activity, dependencies: dependencies)
     }
 
     init(sizes: [String: Int], activity: [String: Int], dependencies: [String: Set<String>]) {
@@ -195,24 +197,68 @@ enum DependencyAnalyzer {
         return typed.contains(ext) || script.contains(ext) || native.contains(ext) || ext == "py"
     }
 
-    static func analyze(_ sources: [String: Data]) -> [String: Set<String>] {
-        let paths = Set(sources.keys)
+    /// The files by name, to find the ones that are named without their folder. Comparing with every path
+    /// would take minutes in a project with thousands of headers.
+    private struct Paths {
+        let all: Set<String>
+        let byName: [Substring: [String]]
+
+        init(_ paths: some Sequence<String>) {
+            all = Set(paths)
+            byName = Dictionary(grouping: all) { $0[($0.lastIndex(of: "/").map($0.index(after:)) ?? $0.startIndex)...] }
+        }
+
+        func contains(_ path: String) -> Bool { all.contains(path) }
+
+        /// The only path that is, or ends in, one of these.
+        func only(endingIn tails: String...) -> String? {
+            let matches = tails.flatMap { tail in
+                let name = tail[(tail.lastIndex(of: "/").map(tail.index(after:)) ?? tail.startIndex)...]
+                return (byName[name] ?? []).filter { $0 == tail || $0.hasSuffix("/" + tail) }
+            }
+            return matches.count == 1 ? matches[0] : nil
+        }
+    }
+
+    /// What one file says on its own.
+    private struct Scan: Sendable {
+        let path: String
+        var declared: Set<String> = [], used: Set<String> = [], imports: Set<String> = []
+    }
+
+    private static func scan(_ path: String, _ data: Data) -> Scan {
+        let ext = fileExtension(path)
+        var scan = Scan(path: path)
+        if typed.contains(ext) { (scan.declared, scan.used) = typeNames(data, topLevelIndent: ext == "cs" ? 4 : 0) }
+        if script.contains(ext) || native.contains(ext) { scan.imports = Set(quotedImports(data)) }
+        if ext == "py" { scan.imports = Set(pythonImports(data)) }
+        return scan
+    }
+
+    /// Reads the files in several groups at the same time.
+    private static func scan(_ sources: [String: Data]) async -> [Scan] {
+        let files = Array(sources), size = max(files.count / (ProcessInfo.processInfo.activeProcessorCount * 4), 16)
+        return await withTaskGroup(of: [Scan].self) { group in
+            for start in stride(from: 0, to: files.count, by: size) {
+                let part = files[start..<min(start + size, files.count)]
+                group.addTask { part.compactMap { Task.isCancelled ? nil : scan($0.key, $0.value) } }
+            }
+            return await group.reduce(into: []) { $0 += $1 }
+        }
+    }
+
+    static func analyze(_ sources: [String: Data]) async -> [String: Set<String>] {
+        let paths = Paths(sources.keys)
         var result: [String: Set<String>] = [:]
         var declarations: [String: Set<String>] = [:], references: [String: Set<String>] = [:]
 
-        for (path, data) in sources {
-            let ext = fileExtension(path)
-            if typed.contains(ext) {
-                let (declared, used) = typeNames(data, topLevelIndent: ext == "cs" ? 4 : 0)
-                for name in declared { declarations["\(ext):\(name)", default: []].insert(path) }
-                references[path] = used
-            }
-            var found: Set<String> = []
-            if script.contains(ext) || native.contains(ext) {
-                found = Set(quotedImports(data).compactMap { resolve($0, from: path, in: paths) })
-            } else if ext == "py" {
-                found = Set(pythonImports(data).compactMap { resolvePython($0, from: path, in: paths) })
-            }
+        for file in await scan(sources) {
+            let path = file.path, ext = fileExtension(path)
+            for name in file.declared { declarations["\(ext):\(name)", default: []].insert(path) }
+            references[path] = file.used
+            var found = Set(file.imports.compactMap {
+                ext == "py" ? resolvePython($0, from: path, in: paths) : resolve($0, from: path, in: paths)
+            })
             found.remove(path)
             if !found.isEmpty { result[path] = found }
         }
@@ -329,7 +375,7 @@ enum DependencyAnalyzer {
             .map { String($0.output.1) }
     }
 
-    private static func resolve(_ name: String, from path: String, in paths: Set<String>) -> String? {
+    private static func resolve(_ name: String, from path: String, in paths: Paths) -> String? {
         let isNative = native.contains(fileExtension(path))
         let folder = (path as NSString).deletingLastPathComponent
         func find(_ base: String) -> String? {
@@ -353,8 +399,7 @@ enum DependencyAnalyzer {
         if let match = find(normalize(folder + "/" + name)) { return match }
         guard isNative else { return nil }
         // Headers are often found through search paths.
-        let matches = paths.filter { $0 == name || $0.hasSuffix("/" + name) }
-        return matches.count == 1 ? matches.first : nil
+        return paths.only(endingIn: name)
     }
 
     private static func pythonImports(_ data: Data) -> [String] {
@@ -362,7 +407,7 @@ enum DependencyAnalyzer {
             .compactMap { ($0.output.1 ?? $0.output.2).map(String.init) }
     }
 
-    private static func resolvePython(_ module: String, from path: String, in paths: Set<String>) -> String? {
+    private static func resolvePython(_ module: String, from path: String, in paths: Paths) -> String? {
         let dots = module.prefix { $0 == "." }.count
         let tail = module.dropFirst(dots).replacingOccurrences(of: ".", with: "/")
         if dots > 0 {
@@ -371,10 +416,7 @@ enum DependencyAnalyzer {
             let base = normalize(folder + "/" + tail)
             return ["\(base).py", "\(base)/__init__.py"].first(where: paths.contains)
         }
-        let matches = paths.filter { file in
-            ["\(tail).py", "\(tail)/__init__.py"].contains { file == $0 || file.hasSuffix("/" + $0) }
-        }
-        return matches.count == 1 ? matches.first : nil
+        return paths.only(endingIn: "\(tail).py", "\(tail)/__init__.py")
     }
 
     private static func normalize(_ path: String) -> String {

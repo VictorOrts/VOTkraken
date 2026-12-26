@@ -49,35 +49,11 @@ enum GitRunner {
         return env
     }()
 
-    private final class Output: @unchecked Sendable {
-        var data = Data()
-    }
+    /// Each program takes several of the 256 files an app may have open.
+    private static let gate = Gate(16)
 
-    /// Lets a cancelled task terminate the process, whichever of the two happens first.
-    private final class Cancellation: @unchecked Sendable {
-        private let lock = NSLock()
-        private var process: Process?
-        private var cancelled = false
-
-        var isCancelled: Bool { lock.withLock { cancelled } }
-
-        func start(_ process: Process) throws {
-            try lock.withLock {
-                if cancelled { throw CancellationError() }
-                try process.run()
-                self.process = process
-            }
-        }
-
-        func cancel() {
-            lock.withLock {
-                cancelled = true
-                // SIGTERM lets git remove its lock files and partial clones.
-                if let process, process.isRunning { process.terminate() }
-            }
-        }
-    }
-
+    /// Commands that report progress may last long or wait for the user, so they never hold up the others.
+    /// With `outputLimit`, stops the program there and returns what it had written.
     @discardableResult
     static func run(
         _ arguments: [String],
@@ -85,86 +61,38 @@ enum GitRunner {
         input: Data? = nil,
         acceptedCodes: Set<Int32> = [0],
         extraEnvironment: [String: String] = [:],
+        outputLimit: Int? = nil,
         onProgress: (@Sendable (String) -> Void)? = nil,
         tool: URL? = nil
     ) async throws -> Data {
-        let cancellation = Cancellation()
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    continuation.resume(with: Result {
-                        try runBlocking(arguments, in: directory, input: input, acceptedCodes: acceptedCodes,
-                                        extraEnvironment: extraEnvironment, onProgress: onProgress, tool: tool,
-                                        cancellation: cancellation)
-                    })
-                }
-            }
-        } onCancel: {
-            cancellation.cancel()
-        }
-    }
+        if onProgress == nil { try await gate.enter() }
+        defer { if onProgress == nil { gate.leave() } }
 
-    private static func runBlocking(
-        _ arguments: [String],
-        in directory: URL,
-        input: Data?,
-        acceptedCodes: Set<Int32>,
-        extraEnvironment: [String: String],
-        onProgress: (@Sendable (String) -> Void)?,
-        tool: URL?,
-        cancellation: Cancellation
-    ) throws -> Data {
         let process = Process()
         process.executableURL = tool ?? executable
         // File names may contain glob characters. Only for commands that take paths: git exports this
         // option to its children, and `stash --include-untracked` relies on pathspec magic internally.
-        let pathOptions = arguments.contains("--") ? ["--literal-pathspecs"] : []
-        process.arguments = tool == nil ? baseArguments + pathOptions + arguments : arguments
+        let takesPaths = arguments.contains("--") || arguments.contains("--pathspec-file-nul") && arguments.first != "stash"
+        process.arguments = tool == nil ? baseArguments + (takesPaths ? ["--literal-pathspecs"] : []) + arguments : arguments
         process.currentDirectoryURL = directory
         process.environment = environment.merging(extraEnvironment) { $1 }
 
-        let stdout = Pipe(), stderr = Pipe()
-        process.standardOutput = stdout
-        process.standardError = stderr
-        let stdin = input.map { _ in Pipe() }
-        process.standardInput = stdin ?? FileHandle.nullDevice
-
-        try cancellation.start(process)
-
-        // Drain every pipe concurrently: a full pipe buffer would deadlock git.
-        let group = DispatchGroup()
-        let errorOutput = Output()
-        let errorHandle = stderr.fileHandleForReading
-        DispatchQueue.global().async(group: group) {
-            while case let chunk = errorHandle.availableData, !chunk.isEmpty {
-                errorOutput.data += chunk
-                if let onProgress, let line = lastLine(chunk) { onProgress(line) }
-            }
-        }
-        if let input, let handle = stdin?.fileHandleForWriting {
-            // If git exits early, get EPIPE instead of a SIGPIPE that kills the app.
-            _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
-            DispatchQueue.global().async(group: group) {
-                try? handle.write(contentsOf: input)
-                try? handle.close()
-            }
-        }
-        let output = stdout.fileHandleForReading.readDataToEndOfFile()
-        group.wait()
-        process.waitUntilExit()
-
-        if cancellation.isCancelled { throw CancellationError() }
-        guard acceptedCodes.contains(process.terminationStatus) else {
-            let details = [errorOutput.data, output]
+        let run = ProcessRun(process, input: input, outputLimit: outputLimit, onErrorOutput: onProgress.map { report in
+            { @Sendable chunk in if let line = lastLine(chunk) { report(line) } }
+        })
+        let result = try await run.result()
+        if let outputLimit, result.output.count >= outputLimit { return result.output.prefix(outputLimit) }
+        guard acceptedCodes.contains(result.status) else {
+            let details = [result.errors, result.output]
                 .map(withoutProgress)
                 .filter { !$0.isEmpty }
                 .joined(separator: "\n")
             throw GitError(
                 command: (tool?.lastPathComponent ?? "git") + " " + arguments.joined(separator: " "),
-                message: details.isEmpty ? tr("git terminó con código \(process.terminationStatus)") : details
+                message: details.isEmpty ? tr("git terminó con código \(result.status)") : details
             )
         }
-        return output
+        return result.output
     }
 
     private static func lastLine(_ chunk: Data) -> String? {

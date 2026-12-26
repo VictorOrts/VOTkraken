@@ -66,9 +66,12 @@ struct GitClient: Sendable {
     }
 
     func references(remotes: [String]) async throws -> References {
-        let data = try await git("for-each-ref", "--format=\(GitParser.refFormat)",
-                                 "refs/heads", "refs/remotes", "refs/tags")
-        return GitParser.references(data, remotes: remotes)
+        GitParser.references(try await referenceData(), remotes: remotes)
+    }
+
+    /// Read apart because only its interpretation depends on the remotes.
+    func referenceData() async throws -> Data {
+        try await git("for-each-ref", "--format=\(GitParser.refFormat)", "refs/heads", "refs/remotes", "refs/tags")
     }
 
     func log(includeHead: Bool, limit: Int, visibility: RefVisibility = RefVisibility()) async throws -> [Commit] {
@@ -92,13 +95,13 @@ struct GitClient: Sendable {
     }
 
     func detail(_ hash: String) async throws -> CommitDetail {
-        async let info = git("show", "-s", "-z", "--format=\(GitParser.logFormat)", hash)
-        async let message = git("show", "-s", "--format=%B", hash)
+        async let text = git("show", "-s", "--format=\(GitParser.logFormat)%x00%B", hash)
         async let files = git("show", "-m", "--first-parent", "--format=", "--name-status", "-M", "-z", hash)
-        guard let commit = GitParser.commits(try await info).first else {
+        let parts = try await text.split(separator: 0, maxSplits: 1, omittingEmptySubsequences: false)
+        guard let commit = GitParser.commits(Data(parts[0])).first else {
             throw GitError(command: "git show", message: tr("No se pudo leer el commit \(hash)"))
         }
-        return try await CommitDetail(commit: commit, message: message.trimmedString,
+        return try await CommitDetail(commit: commit, message: parts.count > 1 ? Data(parts[1]).trimmedString : commit.subject,
                                       files: GitParser.nameStatus(files))
     }
 
@@ -132,7 +135,8 @@ struct GitClient: Sendable {
         case .commit(let hash):
             arguments = ["show", "-m", "--first-parent", "--format="] + options + [hash, "--"] + file.allPaths
         }
-        return FileDiff(try await GitRunner.run(arguments, in: root, acceptedCodes: codes))
+        let data = try await GitRunner.run(arguments, in: root, acceptedCodes: codes, outputLimit: FileDiff.sizeLimit)
+        return data.count < FileDiff.sizeLimit ? FileDiff(data) : .tooLarge
     }
 
     // MARK: Comparing
@@ -181,12 +185,19 @@ struct GitClient: Sendable {
     // MARK: Staging
 
     func stage(_ files: [FileChange]) async throws {
-        try await GitRunner.run(["add", "-A", "--"] + files.flatMap(\.allPaths), in: root)
+        try await onPaths(["add", "-A"], files.flatMap(\.allPaths))
     }
 
     func unstage(_ files: [FileChange], hasHead: Bool) async throws {
-        let command = hasHead ? ["restore", "--staged", "--"] : ["rm", "--cached", "-q", "-f", "--"]
-        try await GitRunner.run(command + files.flatMap(\.allPaths), in: root)
+        let command = hasHead ? ["restore", "--staged"] : ["rm", "--cached", "-q", "-f"]
+        try await onPaths(command, files.flatMap(\.allPaths))
+    }
+
+    /// Paths go through stdin: thousands of them do not fit in a command line.
+    private func onPaths(_ command: [String], _ paths: [String]) async throws {
+        guard !paths.isEmpty else { return }
+        try await GitRunner.run(command + ["--pathspec-from-file=-", "--pathspec-file-nul"], in: root,
+                                input: Data(paths.joined(separator: "\0").utf8))
     }
 
     /// Restores tracked files from the index and moves untracked files to the Trash.

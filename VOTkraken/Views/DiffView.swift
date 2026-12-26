@@ -146,6 +146,9 @@ private struct DiffView: View {
                     ImageDiffView(store: store, selection: selection)
                 } else if diff.isBinary {
                     ContentUnavailableView("Archivo binario", systemImage: "doc.zipper")
+                } else if diff.isTooLarge {
+                    ContentUnavailableView("Diff demasiado grande", systemImage: "doc.text.magnifyingglass",
+                                           description: Text("Pasa de \(FileDiff.sizeLimit.formatted(.byteCount(style: .file))). Ábrelo con otra herramienta."))
                 } else if diff.hunks.isEmpty {
                     ContentUnavailableView("Sin cambios de contenido", systemImage: "doc")
                 } else if !showsHuge, diff.lineTotal > 20_000 {
@@ -515,7 +518,7 @@ private struct BlameView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(lines) { line in
                         // Name the commit only where a block starts.
-                        let startsBlock = line.number == 1 || lines[line.number - 2].hash != line.hash
+                        let startsBlock = line.number == 1 || !lines.indices.contains(line.number - 2) || lines[line.number - 2].hash != line.hash
                         HStack(alignment: .top, spacing: 8) {
                             Button { Task { await store.showInGraph(line.hash) } } label: {
                                 HStack {

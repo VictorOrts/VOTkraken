@@ -27,6 +27,11 @@ final class AppModel {
 
     private static let groupsKey = "repositoryGroups"
     private var closed: [URL] = []
+    /// What git is doing in any tab, to warn before quitting.
+    var workInProgress: String? {
+        isWorking ? tr("Clonar repositorio") : repositories.lazy.compactMap { store in store.activity.map { "\($0) (\(store.name))" } }.first
+    }
+
     var canReopen: Bool { !closed.isEmpty }
 
     private static let recentsKey = "recentRepositories"
