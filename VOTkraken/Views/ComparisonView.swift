@@ -28,6 +28,8 @@ struct ComparisonView: View {
     @State private var failure: String?
     @State private var scroll = CGPoint.zero
     @State private var position = ScrollPosition()
+    /// What the window's sidebar takes from the scroll, as `contentInsets`.
+    @State private var insets = CGPoint.zero
     @State private var isUserScrolling = false
     @State private var current: Int?
     @State private var viewport = CGSize.zero
@@ -91,9 +93,8 @@ struct ComparisonView: View {
             failure = nil
             if isNew {
                 current = nil
-                position.scrollTo(edge: .leading)
-                position.scrollTo(edge: .top)
                 scroll = .zero
+                scrollTo(0)
                 if !comparison.blocks.isEmpty { go(to: 0, in: result, animated: false) }
             } else if let index = current {
                 current = comparison.blocks.isEmpty ? nil : min(index, comparison.blocks.count - 1)
@@ -113,10 +114,15 @@ struct ComparisonView: View {
         // What is in sight from the top needs no scrolling.
         let y = start < viewport.height * 0.35 ? 0 : loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded))
         if animated {
-            withAnimation(.snappy(duration: 0.3)) { position.scrollTo(y: y) }
+            withAnimation(.snappy(duration: 0.3)) { scrollTo(y) }
         } else {
-            position.scrollTo(y: y)
+            scrollTo(y)
         }
+    }
+
+    /// Up or down only. `scrollTo(y:)` also moves sideways, to an origin hidden by the sidebar.
+    private func scrollTo(_ y: Double) {
+        position.scrollTo(point: CGPoint(x: max(scroll.x, 0) - insets.x, y: y - insets.y))
     }
 
     private func scrolled(to point: CGPoint) {
@@ -145,7 +151,7 @@ struct ComparisonView: View {
         let start = loaded.layout.position(ofLine: places[next].line, isLeft: places[next].isLeft)
         current = loaded.layout.block(at: start) ?? 0
         withAnimation(.snappy(duration: 0.3)) {
-            position.scrollTo(y: loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded)))
+            scrollTo(loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded)))
         }
     }
 
@@ -358,6 +364,11 @@ struct ComparisonView: View {
                 .onScrollGeometryChange(for: CGPoint.self) {
                     CGPoint(x: $0.contentOffset.x + $0.contentInsets.leading, y: $0.contentOffset.y + $0.contentInsets.top)
                 } action: { _, point in scrolled(to: point) }
+                .onScrollGeometryChange(for: CGPoint.self) { CGPoint(x: $0.contentInsets.leading, y: $0.contentInsets.top) } action: { _, new in
+                    insets = new
+                    // Known only after the first jump.
+                    if !isUserScrolling { scrollTo(max(scroll.y, 0)) }
+                }
                 .onScrollPhaseChange { _, phase in isUserScrolling = phase != .idle && phase != .animating }
                 .frame(width: pane * 2 + Self.gutter, height: size.height)
                 .accessibilityHidden(true)
@@ -365,7 +376,7 @@ struct ComparisonView: View {
                     .frame(width: Self.gutter, height: size.height, alignment: .top).offset(x: pane)
                 ComparisonMap(comparison: loaded.comparison, layout: loaded.layout, top: scroll.y, visible: size.height, current: current) { y in
                     isUserScrolling = true
-                    position.scrollTo(y: max(y - size.height / 2, 0))
+                    scrollTo(max(y - size.height / 2, 0))
                 }
                 .frame(width: Self.map, height: size.height).offset(x: pane * 2 + Self.gutter)
             }
