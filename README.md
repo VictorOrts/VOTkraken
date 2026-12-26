@@ -22,6 +22,14 @@ Las credenciales de git no se piden en la app: se usan el *credential helper* de
 
 El grafo carga los commits por páginas de 1.500 y sigue al bajar. Al preparar archivos no hay límite de cantidad, y los diffs de más de 40 MB se avisan en vez de abrirse.
 
+## Instalar
+
+```bash
+scripts/instalar.sh
+```
+
+Compila la versión Release y la deja en Aplicaciones. Después borra la versión anterior y todo lo compilado (Debug, Release e índices), así que la siguiente compilación empieza de cero. En VS Code es la tarea «Instalar en Aplicaciones».
+
 ## Estructura
 
 - `VOTkraken/Git`: ejecución de `git`, parsers, diffs y cálculo del grafo. Sin dependencias de UI.
