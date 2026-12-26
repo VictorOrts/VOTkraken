@@ -1859,6 +1859,16 @@
         }
       }
     },
+    "Comando instalado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command installed"
+          }
+        }
+      }
+    },
     "Comandos": {
       "localizations": {
         "en": {
@@ -3475,6 +3485,16 @@
         }
       }
     },
+    "Escribe «%@ .» en la terminal para abrir la carpeta en la que estás.\n\n%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type “%1$@ .” in the terminal to open the folder you are in.\n\n%2$@"
+          }
+        }
+      }
+    },
     "Escribiendo el mensaje. Pulsa para cancelar.": {
       "localizations": {
         "en": {
@@ -4582,6 +4602,16 @@
         }
       }
     },
+    "Instalar el comando votkraken…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install the votkraken Command…"
+          }
+        }
+      }
+    },
     "Instálalo en la terminal con «brew install git-lfs» y vuelve a abrir esta ventana.": {
       "localizations": {
         "en": {
@@ -5347,6 +5377,16 @@
         }
       }
     },
+    "No hay ninguna carpeta de comandos donde se pueda escribir sin permisos de administrador (/opt/homebrew/bin o /usr/local/bin).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no command folder that can be written without administrator rights (/opt/homebrew/bin or /usr/local/bin)."
+          }
+        }
+      }
+    },
     "No hay ninguna rama activa para enviar.": {
       "localizations": {
         "en": {
@@ -5423,6 +5463,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not save to the keychain."
+          }
+        }
+      }
+    },
+    "No se pudo instalar el comando": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The command could not be installed"
           }
         }
       }
@@ -8103,6 +8153,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already merged"
+          }
+        }
+      }
+    },
+    "Ya hay otro comando en %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is already another command at %@."
           }
         }
       }

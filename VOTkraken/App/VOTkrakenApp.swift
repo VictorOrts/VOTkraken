@@ -16,8 +16,9 @@ struct VOTkrakenApp: App {
                 .tint(Theme.accent)
                 .frame(minWidth: 1000, minHeight: 600)
                 .task {
-                    delegate.app = app
+                    // First the last session, so that a folder opened from outside ends up in front.
                     await app.openLaunchRepository()
+                    delegate.app = app
                 }
         }
         .defaultSize(width: 1400, height: 860)
@@ -39,6 +40,9 @@ struct VOTkrakenApp: App {
                 Button("Cerrar pestaña") { app.closeSelected() }
                     .keyboardShortcut("w")
                     .disabled(app.selected == nil)
+            }
+            CommandGroup(after: .appSettings) {
+                Button("Instalar el comando votkraken…") { CommandLineTool.installAndTell() }
             }
             CommandGroup(before: .sidebar) {
                 ForEach(Array(Workspace.allCases.enumerated()), id: \.element) { index, section in
@@ -102,7 +106,24 @@ struct VOTkrakenApp: App {
 /// Quitting in the middle of a rebase or a push would leave it half done.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    weak var app: AppModel?
+    weak var app: AppModel? {
+        didSet {
+            let folders = waiting
+            waiting = []
+            open(folders)
+        }
+    }
+    /// Folders that arrived before the window.
+    private var waiting: [URL] = []
+
+    /// From the Dock, Finder or the `votkraken` command.
+    func application(_ application: NSApplication, open urls: [URL]) { open(urls.filter(\.isFileURL)) }
+
+    private func open(_ folders: [URL]) {
+        guard let app else { waiting += folders; return }
+        guard !folders.isEmpty else { return }
+        Task { for folder in folders { await app.openFromOutside(folder) } }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) { _ = AppLanguage.atLaunch }
 

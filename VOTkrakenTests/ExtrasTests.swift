@@ -313,6 +313,19 @@ import Testing
         #expect(try await client.status().isClean)
     }
 
+    @Test func installsTheTerminalCommand() throws {
+        let bin = folder.appendingPathComponent("bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        #expect(throws: CommandLineTool.InstallError.noFolder) { try CommandLineTool.install(in: ["/no/existe"], bundleID: "x") }
+        let url = try CommandLineTool.install(in: ["/no/existe", bin.path], bundleID: "com.ejemplo")
+        #expect(FileManager.default.isExecutableFile(atPath: url.path))
+        #expect(try String(contentsOf: url, encoding: .utf8).contains("open -b com.ejemplo"))
+        // Again over itself, but never over another program.
+        _ = try CommandLineTool.install(in: [bin.path], bundleID: "com.ejemplo")
+        try Data("otro".utf8).write(to: url)
+        #expect(throws: CommandLineTool.InstallError.taken(url.path)) { try CommandLineTool.install(in: [bin.path], bundleID: "x") }
+    }
+
     @Test func findsBranchesMergedWithSquashOrRebase() async throws {
         try write("1\n", "f.txt")
         let base = try await commit("uno")

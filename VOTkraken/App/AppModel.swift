@@ -97,6 +97,14 @@ final class AppModel {
         }
     }
 
+    /// A folder, or a file inside the repository.
+    func openFromOutside(_ url: URL) async {
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) else { return }
+        await open(isFolder.boolValue ? url : url.deletingLastPathComponent())
+        NSApp.activate()
+    }
+
     func chooseRepository() {
         guard let folder = Self.chooseFolder(prompt: tr("Abrir")) else { return }
         Task { await open(folder) }
