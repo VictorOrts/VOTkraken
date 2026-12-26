@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage(GitRunner.executablePathKey) private var gitPath = ""
     @AppStorage(PullMode.defaultsKey) private var pullMode = PullMode.merge
+    @AppStorage(MergeMode.defaultsKey) private var mergeMode = MergeMode.configured
     @AppStorage("autoFetchMinutes") private var autoFetchMinutes = 0
     @AppStorage(Appearance.defaultsKey) private var appearance = Appearance.dark
     @AppStorage("diff.sideBySide") private var sideBySide = false
@@ -45,6 +46,12 @@ struct SettingsView: View {
                             Text("La ruta no es un ejecutable. Se usa \(GitRunner.defaultExecutablePath).")
                                 .foregroundStyle(Theme.warning)
                         }
+                    }
+                    Section("Ramas") {
+                        Picker("Al fusionar", selection: $mergeMode) {
+                            ForEach(MergeMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .help("El menú de cada rama permite elegir otra forma para una fusión concreta")
                     }
                     GlobalFilesSection()
                     Section("Remotos") {

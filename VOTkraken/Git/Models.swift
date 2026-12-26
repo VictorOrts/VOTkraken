@@ -177,6 +177,36 @@ enum ResetMode: String, CaseIterable, Sendable {
     case soft, mixed, hard
 }
 
+enum MergeMode: String, CaseIterable, Sendable {
+    /// Whatever `merge.ff` says in the git configuration.
+    case configured
+    case fastForward, commit, squash
+
+    static let defaultsKey = "mergeMode"
+    static var preferred: MergeMode {
+        UserDefaults.standard.string(forKey: defaultsKey).flatMap(MergeMode.init) ?? .configured
+    }
+
+    var title: String {
+        switch self {
+        case .configured: tr("Lo que diga la configuración de git")
+        case .fastForward: tr("Fast-forward si se puede")
+        case .commit: tr("Siempre con commit de merge")
+        case .squash: tr("En un solo commit (squash)")
+        }
+    }
+
+    var arguments: [String] {
+        switch self {
+        case .configured: ["--no-edit"]
+        case .fastForward: ["--ff", "--no-edit"]
+        case .commit: ["--no-ff", "--no-edit"]
+        // Git rejects --squash when `merge.ff` is false unless --ff overrides it.
+        case .squash: ["--ff", "--squash"]
+        }
+    }
+}
+
 enum PullMode: String, CaseIterable, Sendable {
     case merge, fastForwardOnly, rebase
 
