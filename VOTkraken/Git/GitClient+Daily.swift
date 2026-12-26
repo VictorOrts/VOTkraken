@@ -246,8 +246,7 @@ extension GitClient {
 
     /// Everything the next commit will contain. When amending, that includes what the last commit already had.
     func patchToCommit(amending: Bool) async throws -> String {
-        var arguments = ["-c", "core.quotePath=false", "diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv",
-                         "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U0"]
+        var arguments = ["diff", "--cached"] + Self.briefPatch
         if amending {
             let parent = try? await resolve("HEAD~1")
             if let parent { arguments.append(parent) } else {
@@ -256,6 +255,21 @@ extension GitClient {
         }
         // A huge patch would only slow things down: a model reads a few thousand characters.
         return String(decoding: try await GitRunner.run(arguments, in: root, outputLimit: 4_000_000), as: UTF8.self)
+    }
+
+    private static let briefPatch = ["--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U0"]
+
+    /// What a commit changes, or everything between two of them, with their messages, newest first.
+    func change(from base: String?, to head: String) async throws -> (patch: String, messages: [String]) {
+        let patch = base.map { ["diff"] + Self.briefPatch + [$0, head] }
+            // A merge is told by what it brings to its first parent.
+            ?? ["show", "--format=", "-m", "--first-parent"] + Self.briefPatch + [head]
+        let log = base.map { ["log", "-z", "-n", "60", "--no-merges", "--format=%B", "\($0)..\(head)", "--"] }
+            ?? ["log", "-z", "-n", "1", "--format=%B", head, "--"]
+        async let text = GitRunner.run(patch, in: root, outputLimit: 4_000_000)
+        async let messages = GitRunner.run(log, in: root).fields(separatedBy: 0)
+        return try await (String(decoding: text, as: UTF8.self),
+                          messages.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
     }
 
     func commitTemplate() async -> String? {

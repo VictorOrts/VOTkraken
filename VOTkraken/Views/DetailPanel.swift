@@ -116,6 +116,7 @@ private struct CommitPanel: View {
                 }
                 message
                 author
+                ExplanationCard(client: store.client, head: detail.commit.hash).id(detail.commit.hash)
                 Divider()
                 HStack(spacing: 10) {
                     Text(fileCount(files.count)).font(.headline)

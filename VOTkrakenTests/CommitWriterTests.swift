@@ -3,6 +3,14 @@ import Testing
 @testable import VOTkraken
 
 struct CommitWriterTests {
+    @Test func explanationsReadTheMessagesOfTheAuthors() {
+        #expect(ChangeExplainer.digest(["Uno\n\nCuerpo"]) == "Uno\nCuerpo")
+        #expect(ChangeExplainer.digest(["Dos\n\nCuerpo", "Uno"]) == "- Dos\n- Uno\n")
+        #expect(ChangeExplainer.digest(Array(repeating: "Título largo", count: 500)).count <= 1500)
+        let explanation = ChangeExplainer.assemble(summary: " Hace algo. ", points: ["- Uno", "uno", "", "hace algo."])
+        #expect(explanation == .init(summary: "Hace algo.", points: ["Uno"]))
+    }
+
     private let patch = """
     diff --git a/Una carpeta/a.swift b/Una carpeta/a.swift
     index 1..2 100644
