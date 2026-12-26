@@ -82,4 +82,10 @@ struct InterfaceTests {
         #expect(RefLabel.split([first, second]) == ([first], [second]))
         #expect(RefLabel.split([main, other]) == ([main], [other]))
     }
+
+    @Test func theNewestVersionComesFirst() {
+        let names = ["v1.0", "antigua", "v1.10", "v1.9", "v1.10-beta.2", "v1.10-beta.10", "release/0.9", "v2", "1.0.1rc1", "Copia"]
+        let expected = ["v2", "v1.10", "v1.10-beta.10", "v1.10-beta.2", "v1.9", "1.0.1rc1", "v1.0", "release/0.9", "antigua", "Copia"]
+        #expect(Tag.newestFirst(names.map { Tag(name: $0, hash: "a") }).map(\.name) == expected)
+    }
 }

@@ -45,6 +45,44 @@ struct Tag: Identifiable, Hashable, Sendable {
     let name: String
     let hash: String
     var id: String { name }
+
+    /// Newest version first ("v1.10", "v1.9", "v1.9-beta"), then the tags that are not versions, by name.
+    static func newestFirst(_ tags: [Tag]) -> [Tag] {
+        // Read once per tag: some repositories have thousands.
+        tags.map { ($0, Version($0.name)) }.sorted { a, b in
+            switch (a.1, b.1) {
+            case (let first?, let second?) where first != second: second < first
+            case (_?, nil): true
+            case (nil, _?): false
+            default: a.0.name.localizedStandardCompare(b.0.name) == .orderedAscending
+            }
+        }
+        .map(\.0)
+    }
+
+    private struct Version: Comparable {
+        let numbers: [Int]
+        let suffix: String
+
+        /// With at most one word in front, as in "v1.0", "app-1.0" or "release/1.0".
+        init?(_ name: String) {
+            var rest = name.drop { $0.isASCII && $0.isLetter }
+            if let first = rest.first, "-_/".contains(first), rest.startIndex > name.startIndex { rest = rest.dropFirst() }
+            let digits = rest.prefix { ("0"..."9").contains($0) || $0 == "." }
+            guard digits.first != ".", !digits.isEmpty else { return nil }
+            var numbers = digits.split(separator: ".").map { Int($0) ?? .max }
+            while numbers.count > 1, numbers.last == 0 { numbers.removeLast() }
+            self.numbers = numbers
+            suffix = String(rest.dropFirst(digits.count).drop { "-+_".contains($0) })
+        }
+
+        static func < (a: Version, b: Version) -> Bool {
+            if a.numbers != b.numbers { return a.numbers.lexicographicallyPrecedes(b.numbers) }
+            // A beta comes before the version it announces.
+            if a.suffix.isEmpty || b.suffix.isEmpty { return !a.suffix.isEmpty && b.suffix.isEmpty }
+            return a.suffix.localizedStandardCompare(b.suffix) == .orderedAscending
+        }
+    }
 }
 
 struct Stash: Identifiable, Hashable, Sendable {
