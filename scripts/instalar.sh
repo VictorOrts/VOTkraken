@@ -22,6 +22,14 @@ fi
 # Primero la copia completa y comprobada; la versión anterior no se toca hasta entonces.
 rm -rf "$new"
 ditto build/Build/Products/Release/VOTkraken.app "$new"
+# Con un certificado, macOS reconoce cada versión como la misma app y no vuelve a pedir el llavero.
+identity=$(security find-identity -v -p codesigning | awk '/"Apple Development|"Developer ID Application/ { print $2; exit }')
+if [ -n "$identity" ]; then
+    codesign --force --sign "$identity" --preserve-metadata=entitlements,flags "$new"
+    echo "Firmada con tu certificado."
+else
+    echo "Sin certificado de desarrollo: macOS puede volver a pedir permiso para el llavero."
+fi
 codesign --verify --deep --strict "$new"
 
 # Una app abierta no se cierra a la fuerza: puede tener git en marcha.
