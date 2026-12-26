@@ -136,6 +136,8 @@ final class RepositoryStore: Identifiable {
     private(set) var progress: String?
     var errorMessage: String?
     var rebaseSteps: [RebaseStep]?
+    /// The commit the workshop opens with, to split it.
+    var commitToSplit: String?
     var branchDrop: BranchDrop?
     var commitDrop: CommitDrop?
     var fragment: FragmentRequest?

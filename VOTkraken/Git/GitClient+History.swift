@@ -32,21 +32,28 @@ extension GitClient {
     /// Simulates applying the commits in order, oldest first, and returns the first one that conflicts.
     /// Only writes loose objects that git cleans up later; neither the index nor the files change.
     func firstConflict(picking commits: [Commit], onto base: String) async throws -> PickConflict? {
+        try await simulate(picking: commits, onto: base).conflict
+    }
+
+    /// Also returns the commit it would end in.
+    func simulate(picking commits: [Commit], onto base: String) async throws -> (conflict: PickConflict?, tip: String) {
         var tip = try await resolve(base)
         for commit in commits.prefix(100) {
-            guard let parent = commit.parents.first else { return nil }
+            guard let parent = commit.parents.first else { return (nil, tip) }
+            // Already in its place.
+            if parent == tip { tip = commit.hash; continue }
             let output = try await GitRunner.run(
                 ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "--merge-base=\(parent)", tip, commit.hash],
                 in: root, acceptedCodes: [0, 1]).fields(separatedBy: 0)
             let files = output.dropFirst().filter { !$0.isEmpty }
-            guard files.isEmpty, let tree = output.first else { return PickConflict(commit: commit, files: files) }
+            guard files.isEmpty, let tree = output.first else { return (PickConflict(commit: commit, files: files), tip) }
             tip = try await GitRunner.run(
                 ["commit-tree", tree, "-p", tip, "-m", "votkraken"], in: root,
                 extraEnvironment: ["GIT_AUTHOR_NAME": "votkraken", "GIT_AUTHOR_EMAIL": "votkraken@localhost",
                                    "GIT_COMMITTER_NAME": "votkraken", "GIT_COMMITTER_EMAIL": "votkraken@localhost"]
             ).trimmedString
         }
-        return nil
+        return (nil, tip)
     }
 
     /// What a rebase onto `upstream` would replay, oldest first.

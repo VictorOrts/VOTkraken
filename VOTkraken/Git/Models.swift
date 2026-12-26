@@ -134,7 +134,16 @@ struct RebaseStep: Identifiable, Hashable, Sendable {
     let commit: Commit
     var action: Action = .pick
     var message: String
+    /// The commit of the branch it comes from; the halves of a split one share it.
+    var origin: String
+    /// Whether the branches that pointed to the original go with it.
+    var carriesRefs = true
     var id: String { commit.hash }
+
+    init(commit: Commit, action: Action = .pick, message: String, origin: String? = nil, carriesRefs: Bool = true) {
+        (self.commit, self.action, self.message, self.carriesRefs) = (commit, action, message, carriesRefs)
+        self.origin = origin ?? commit.hash
+    }
 }
 
 /// Which branches and tags the graph shows, by full ref name.

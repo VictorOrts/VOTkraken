@@ -171,6 +171,16 @@
         }
       }
     },
+    "%lld cambios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld changes"
+          }
+        }
+      }
+    },
     "%lld comentarios": {
       "localizations": {
         "en": {
@@ -187,6 +197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld commits"
+          }
+        }
+      }
+    },
+    "%lld commits en uno": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld commits in one"
           }
         }
       }
@@ -277,6 +297,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 file"
+          }
+        }
+      }
+    },
+    "1 cambio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 change"
           }
         }
       }
@@ -1153,6 +1183,16 @@
         }
       }
     },
+    "Así quedará": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How it will end up"
+          }
+        }
+      }
+    },
     "Autor": {
       "extractionState": "manual",
       "localizations": {
@@ -1626,6 +1666,16 @@
         }
       }
     },
+    "Cada parte necesita al menos un cambio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each part needs at least one change."
+          }
+        }
+      }
+    },
     "Cada rama parte de la anterior y su pull request apunta a ella. Así se revisan cambios grandes por partes.": {
       "localizations": {
         "en": {
@@ -1712,6 +1762,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Change the result by hand before saving it"
+          }
+        }
+      }
+    },
+    "Cambio %lld de %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change %lld of %@"
           }
         }
       }
@@ -2545,6 +2605,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checking the token…"
+          }
+        }
+      }
+    },
+    "Comprobando si hay conflictos…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking for conflicts…"
           }
         }
       }
@@ -3785,6 +3855,16 @@
         }
       }
     },
+    "Elige una acción, reordena o parte un commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an action, reorder or split a commit."
+          }
+        }
+      }
+    },
     "Elige una issue": {
       "localizations": {
         "en": {
@@ -4401,6 +4481,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "These changes clash with later commits, so they were not added. They are still staged."
+          }
+        }
+      }
+    },
+    "Estos commits ya están en el remoto: después tendrás que forzar el push.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These commits are already on the remote: you will have to force the push afterwards."
           }
         }
       }
@@ -5176,6 +5266,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "There will be conflicts. Continue?"
+          }
+        }
+      }
+    },
+    "Habrá un conflicto al aplicar «%@» en %@. Podrás resolverlo o abortar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There will be a conflict when applying “%@” in %@. You will be able to resolve it or abort."
           }
         }
       }
@@ -6187,6 +6287,16 @@
         }
       }
     },
+    "Mensaje: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message: %@"
+          }
+        }
+      }
+    },
     "Mensajes recientes": {
       "localizations": {
         "en": {
@@ -6497,6 +6607,26 @@
         }
       }
     },
+    "No cambia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Does not change"
+          }
+        }
+      }
+    },
+    "No cambia nada hasta que inicies el rebase.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing changes until you start the rebase."
+          }
+        }
+      }
+    },
     "No disponible al corregir un commit": {
       "localizations": {
         "en": {
@@ -6793,6 +6923,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cannot be tested"
+          }
+        }
+      }
+    },
+    "No se puede saber de antemano si habrá conflictos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no way to know beforehand whether there will be conflicts."
           }
         }
       }
@@ -7208,12 +7348,72 @@
         }
       }
     },
+    "Partir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split"
+          }
+        }
+      }
+    },
+    "Partir en dos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split in two"
+          }
+        }
+      }
+    },
+    "Partir en dos commits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split into two commits"
+          }
+        }
+      }
+    },
+    "Partir en dos…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split in Two…"
+          }
+        }
+      }
+    },
+    "Partir «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split “%@”"
+          }
+        }
+      }
+    },
     "Pasa de %@. Ábrelo con otra herramienta.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "It is over %@. Open it with another tool."
+          }
+        }
+      }
+    },
+    "Pasar el archivo entero al otro commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the whole file to the other commit"
           }
         }
       }
@@ -7498,6 +7698,16 @@
         }
       }
     },
+    "Primero": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First"
+          }
+        }
+      }
+    },
     "Primero hay que enviar las ramas": {
       "localizations": {
         "en": {
@@ -7655,6 +7865,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pull: %@"
+          }
+        }
+      }
+    },
+    "Pulsa cada cambio para pasarlo al primer commit o devolverlo al segundo. Entre los dos suman lo mismo que ahora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click each change to move it to the first commit or back to the second. Together they add up to the same as now."
           }
         }
       }
@@ -7845,6 +8065,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "What it does and why it exists"
+          }
+        }
+      }
+    },
+    "Qué hacer con cada commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to do with each commit"
           }
         }
       }
@@ -8220,6 +8450,16 @@
         }
       }
     },
+    "Reescribe la historia de «%@». Se puede deshacer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rewrites the history of “%@”. It can be undone."
+          }
+        }
+      }
+    },
     "Reescribe la historia remota. Git lo rechazará si alguien envió commits que aún no has visto.": {
       "localizations": {
         "en": {
@@ -8367,6 +8607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rename…"
+          }
+        }
+      }
+    },
+    "Repartido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared out"
           }
         }
       }
@@ -8802,12 +9052,32 @@
         }
       }
     },
+    "Se vuelve a escribir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Is rewritten"
+          }
+        }
+      }
+    },
     "Seguir con LFS": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Track with LFS"
+          }
+        }
+      }
+    },
+    "Segundo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Second"
           }
         }
       }
@@ -8929,6 +9199,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "No commits in this period"
+          }
+        }
+      }
+    },
+    "Sin conflictos, pero los archivos no quedarán como están ahora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No conflicts, but the files will not stay as they are now."
+          }
+        }
+      }
+    },
+    "Sin conflictos. Los archivos quedan exactamente como están ahora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No conflicts. The files stay exactly as they are now."
           }
         }
       }
@@ -9174,6 +9464,16 @@
         }
       }
     },
+    "Solo tiene un cambio, así que no se puede partir.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It has only one change, so it cannot be split."
+          }
+        }
+      }
+    },
     "Stash": {
       "localizations": {
         "en": {
@@ -9210,6 +9510,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "It replaces everything in your file. You can get it back while the notice is showing."
+          }
+        }
+      }
+    },
+    "Taller de commits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit workshop"
           }
         }
       }
@@ -10033,6 +10343,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Viewed %lld of %lld"
+          }
+        }
+      }
+    },
+    "Volver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
           }
         }
       }
