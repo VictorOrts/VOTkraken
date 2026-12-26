@@ -378,6 +378,40 @@ import Testing
         #expect(try await GitRunner.run(["tag"], in: client.root).trimmedString == "v1")
     }
 
+    @Test func initializesAFolderWithItsFirstFiles() async throws {
+        let place = folder.appendingPathComponent("mi app")
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        try Data("mío".utf8).write(to: place.appendingPathComponent("package.json"))
+        #expect(await NewRepository.existing(in: place).isRepository == false)
+
+        var new = await NewRepository.suggestion(for: place)
+        #expect(new.ignores == .node)
+        (new.branch, new.summary, new.license, new.author) = ("principal", "Hace cosas.", .mit, "Ana")
+        // The computer's own identity may be missing.
+        new.commits = false
+        try await new.create()
+        let made = try await GitClient.open(place)
+        func text(_ name: String) throws -> String { try String(contentsOf: place.appendingPathComponent(name), encoding: .utf8) }
+        #expect(try text("README.md") == "# mi app\n\nHace cosas.\n")
+        #expect(try text(".gitignore").contains("node_modules/\n"))
+        #expect(try text("LICENSE").contains("\(Calendar(identifier: .gregorian).component(.year, from: .now)) Ana\n"))
+        #expect(try await made.status().branch == "principal")
+        let existing = await NewRepository.existing(in: place)
+        #expect(existing.isRepository && existing.readme && existing.ignore && existing.license)
+
+        // Again with the commit: what was there is neither replaced nor included.
+        try FileManager.default.removeItem(at: place.appendingPathComponent("LICENSE"))
+        for (key, value) in [("user.name", "Ana"), ("user.email", "ana@example.com"), ("commit.gpgsign", "false")] { try await made.run("config", key, value) }
+        (new.commits, new.summary) = (true, "Otra cosa.")
+        try await new.create()
+        #expect(try text("README.md").contains("Hace cosas."))
+        #expect(try await made.run("ls-tree", "--name-only", "HEAD").trimmedString == "LICENSE")
+
+        let inner = place.appendingPathComponent("dentro")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        #expect(await NewRepository.existing(in: inner).parent?.lastPathComponent == "mi app")
+    }
+
     @Test func writesTheNotesOfAVersion() async throws {
         try write("1", "a.txt"); try await commit("Crea la app")
         #expect(try await client.earlierTags(than: "HEAD").isEmpty)

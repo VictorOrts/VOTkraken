@@ -12,10 +12,6 @@ struct GitClient: Sendable {
         return GitClient(root: URL(fileURLWithPath: path.trimmedString, isDirectory: true))
     }
 
-    static func initialize(_ folder: URL) async throws {
-        try await GitRunner.run(["init"], in: folder)
-    }
-
     static func clone(_ address: String, into parent: URL, name: String, options: CloneOptions = CloneOptions(),
                       onProgress: (@Sendable (String) -> Void)? = nil) async throws -> URL {
         try await GitRunner.run(["clone", "--progress"] + options.arguments + ["--", address, name], in: parent, onProgress: onProgress)

@@ -16,6 +16,12 @@ final class AppModel {
     var selectedID: URL?
     private(set) var isGitMissing = !GitSetup.isReady()
     var isCloning = false
+    struct Initializing: Identifiable {
+        let new: NewRepository
+        let existing: NewRepository.Existing
+        var id: URL { new.id }
+    }
+    var initializing: Initializing?
     var isWorking = false
     private(set) var cloneProgress: String?
     private var cloneTask: Task<URL, Error>?
@@ -112,15 +118,26 @@ final class AppModel {
     }
 
     func initializeRepository() {
-        guard let folder = Self.chooseFolder(prompt: tr("Inicializar")) else { return }
-        Task {
-            do {
-                try await GitClient.initialize(folder)
-                await open(folder)
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
+        guard let folder = Self.chooseFolder(prompt: tr("Elegir")) else { return }
+        Task { await prepare(folder) }
+    }
+
+    /// Asks what to start with, unless there is nothing to initialise.
+    func prepare(_ folder: URL) async {
+        let existing = await NewRepository.existing(in: folder)
+        guard !existing.isRepository else { return await open(folder) }
+        var new = await NewRepository.suggestion(for: folder)
+        if existing.readme { new.addsReadme = false }
+        if existing.ignore { new.ignores = nil }
+        initializing = Initializing(new: new, existing: existing)
+    }
+
+    func create(_ new: NewRepository) async {
+        var failure: String?
+        do { try await new.create() } catch { failure = error.localizedDescription }
+        // Without a name or an email git makes the repository but not the commit: open it all the same.
+        if await NewRepository.existing(in: new.folder).isRepository { await open(new.folder) }
+        if let failure { errorMessage = failure }
     }
 
     func clone(_ address: String, into parent: URL, name: String, options: CloneOptions = CloneOptions()) async -> Bool {

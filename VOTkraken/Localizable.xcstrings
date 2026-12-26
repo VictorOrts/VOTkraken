@@ -241,6 +241,16 @@
         }
       }
     },
+    ".gitignore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".gitignore"
+          }
+        }
+      }
+    },
     "1 archivo": {
       "localizations": {
         "en": {
@@ -1204,6 +1214,16 @@
         }
       }
     },
+    "Añadir un README": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a README"
+          }
+        }
+      }
+    },
     "Añadir un coautor": {
       "localizations": {
         "en": {
@@ -1412,6 +1432,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search for a file to add"
+          }
+        }
+      }
+    },
+    "Básico": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basic"
           }
         }
       }
@@ -3745,6 +3775,16 @@
         }
       }
     },
+    "Esta carpeta ya está dentro del repositorio «%@». Quedará un repositorio dentro de otro.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder is already inside the repository “%@”. One repository will end up inside another."
+          }
+        }
+      }
+    },
     "Estado": {
       "localizations": {
         "en": {
@@ -4580,6 +4620,16 @@
         }
       }
     },
+    "Hacer el primer commit con estos archivos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make the first commit with these files"
+          }
+        }
+      }
+    },
     "Hacer push después del commit": {
       "localizations": {
         "en": {
@@ -4808,6 +4858,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Initialise"
+          }
+        }
+      }
+    },
+    "Inicializar una carpeta…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Initialize a Folder…"
+          }
+        }
+      }
+    },
+    "Inicializar «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Initialize “%@”"
           }
         }
       }
@@ -5081,6 +5151,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reading the changes…"
+          }
+        }
+      }
+    },
+    "Licencia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "License"
           }
         }
       }
@@ -5603,6 +5683,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing to redo"
+          }
+        }
+      }
+    },
+    "Ninguna": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
           }
         }
       }
@@ -6137,6 +6227,16 @@
         }
       }
     },
+    "Opcional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional"
+          }
+        }
+      }
+    },
     "Opciones": {
       "localizations": {
         "en": {
@@ -6468,6 +6568,16 @@
         }
       }
     },
+    "Primer commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First commit"
+          }
+        }
+      }
+    },
     "Primero hay que enviar las ramas": {
       "localizations": {
         "en": {
@@ -6789,6 +6899,16 @@
         }
       }
     },
+    "README (ya tienes uno)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "README (you already have one)"
+          }
+        }
+      }
+    },
     "Rama": {
       "localizations": {
         "en": {
@@ -6855,6 +6975,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stable branch"
+          }
+        }
+      }
+    },
+    "Rama principal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main branch"
           }
         }
       }
@@ -8267,6 +8397,16 @@
         }
       }
     },
+    "Tus archivos no se modifican ni se añaden al commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own files are not changed or added to the commit."
+          }
+        }
+      }
+    },
     "Título": {
       "localizations": {
         "en": {
@@ -8693,6 +8833,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is already another command at %@."
+          }
+        }
+      }
+    },
+    "Ya tienes una": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You already have one"
+          }
+        }
+      }
+    },
+    "Ya tienes uno": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You already have one"
           }
         }
       }

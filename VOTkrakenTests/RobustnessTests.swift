@@ -13,7 +13,7 @@ import Testing
 
     private func repository() async throws -> GitClient {
         let folder = try folder()
-        try await GitClient.initialize(folder)
+        try await GitRunner.run(["init"], in: folder)
         let client = try await GitClient.open(folder)
         try await client.setIdentity(GitIdentity(name: "Ana", email: "ana@example.com"))
         return client

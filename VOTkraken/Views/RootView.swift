@@ -20,6 +20,7 @@ struct RootView: View {
         }
         .background(Theme.background)
         .sheet(isPresented: $app.isCloning) { CloneSheet().sheetStyle() }
+        .sheet(item: $app.initializing) { InitializeSheet(new: $0.new, existing: $0.existing).sheetStyle() }
         .task(id: watchMinutes) { await app.watchForges(every: watchMinutes) }
         .errorAlert($app.errorMessage)
     }

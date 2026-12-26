@@ -179,3 +179,4 @@ Rendimiento y calidad
 - [x] Tras fusionar en un solo commit, el panel muestra siempre los cambios preparados
 - [x] Notas de la versión a partir de los commits entre dos etiquetas
 - [x] Cambiar entre abiertas y todas es inmediato, y las issues llegan de 25 en 25 al bajar
+- [x] Inicializar una carpeta con README, `.gitignore`, licencia y primer commit
