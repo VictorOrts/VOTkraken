@@ -71,6 +71,7 @@
 
 ## 8. Necesitan una decisión o cuenta tuya
 - [x] Iniciar sesión en GitHub desde el navegador, con renovación automática (probado con una cuenta real; la renovación, solo con test)
+- [~] Iniciar sesión en GitLab desde el navegador, con renovación automática y push por HTTPS (inicio de sesión probado con una cuenta real; renovación y push, solo con test)
 - [x] Mensajes de commit con IA, con el modelo de Apple y sin enviar nada fuera del Mac
 - [ ] Revisión de código con IA, y mensajes con un modelo externo (requiere elegir proveedor y clave de API)
 - [ ] Firma con Developer ID y notarización (requiere cuenta de Apple Developer)
@@ -169,6 +170,7 @@ Rendimiento y calidad
 - [x] Añadir lo preparado a un commit antiguo; si choca con los posteriores, todo queda como estaba
 - [x] Cherry-pick sin crear el commit, exportar como `.zip` y eliminar etiquetas también del remoto
 - [~] Publicar un repositorio en GitHub y clonar desde la lista de los tuyos (falta con una cuenta real)
+- [~] Al clonar, repositorios de GitHub, GitLab y Bitbucket con filtro por cuenta (Bitbucket, solo con respuestas simuladas)
 - [ ] Terminal integrada
 - [~] La sesión de GitHub de la app sirve también para push, pull y clonar (falta en un Mac sin otras credenciales)
 - [x] La versión de la app sale de la última etiqueta

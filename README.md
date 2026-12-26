@@ -12,7 +12,7 @@ Cliente Git nativo para macOS, escrito en SwiftUI e inspirado en GitKraken.
 
 Abre `VOTkraken.xcodeproj` y ejecuta el esquema `VOTkraken`. Para abrir un repositorio al arrancar, pasa los argumentos `-openRepo /ruta/al/repo`.
 
-Para las pull requests de repositorios privados, o para publicar revisiones, guarda un token de GitHub, GitLab o Bitbucket en Ajustes (⌘,). Ahí se añaden también los servidores propios.
+Para las pull requests de repositorios privados, o para publicar revisiones, inicia sesión en GitHub o GitLab en Ajustes (⌘,), o guarda ahí un token. Bitbucket y los servidores propios solo admiten token. Los servidores propios se añaden en la misma pantalla.
 
 La app está en español e inglés y sigue el idioma del sistema. Los textos se escriben en español en el código y su traducción está en `VOTkraken/Localizable.xcstrings`.
 

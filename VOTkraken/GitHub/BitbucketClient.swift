@@ -52,8 +52,8 @@ struct BitbucketClient: Forge {
         }
     }
 
-    private func all<T: Decodable>(_ path: String) async throws -> [T] {
-        var list: List<T> = try await http.get(path, [("pagelen", "100")]), result = list.values
+    private func all<T: Decodable>(_ path: String, _ query: [(String, String)] = []) async throws -> [T] {
+        var list: List<T> = try await http.get(path, query + [("pagelen", "100")]), result = list.values
         for _ in 0..<9 {
             // Never follow a link to another server: it would receive the token.
             guard let next = list.next, next.hasPrefix(root) else { break }
@@ -66,6 +66,30 @@ struct BitbucketClient: Forge {
     func currentUser() async throws -> String {
         let user: User = try await http.get(root + "user")
         return user.shared.login
+    }
+
+    /// Bitbucket has no single list: it goes workspace by workspace.
+    func ownRepositories() async throws -> [OwnRepository] {
+        struct Access: Decodable {
+            struct Workspace: Decodable { let slug: String }
+            let workspace: Workspace
+        }
+        struct Item: Decodable {
+            let fullName: String
+            let description: String?
+            let isPrivate: Bool
+            let updatedOn: Date?
+        }
+        var result: [OwnRepository] = []
+        let accesses: [Access] = try await all(root + "user/workspaces")
+        for access in accesses {
+            let items: [Item] = try await all(root + "repositories/\(access.workspace.slug)", [("role", "member"), ("sort", "-updated_on")])
+            result += items.map {
+                OwnRepository(host: repository.host, fullName: $0.fullName, cloneUrl: "https://bitbucket.org/\($0.fullName).git",
+                              description: $0.description, isPrivate: $0.isPrivate, updated: $0.updatedOn)
+            }
+        }
+        return result
     }
 
     // MARK: Pull requests

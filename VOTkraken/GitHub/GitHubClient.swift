@@ -26,6 +26,20 @@ struct GitHubClient: Forge {
         return user.login
     }
 
+    func ownRepositories() async throws -> [OwnRepository] {
+        struct Item: Decodable {
+            let fullName, cloneUrl: String
+            let description: String?
+            let `private`: Bool
+            let pushedAt: Date?
+        }
+        let items: [Item] = try await http.getAll(root + "user/repos", [("sort", "pushed")])
+        return items.map {
+            OwnRepository(host: repository.host, fullName: $0.fullName, cloneUrl: $0.cloneUrl, description: $0.description,
+                          isPrivate: $0.private, updated: $0.pushedAt)
+        }
+    }
+
     // MARK: Lists
 
     private static let pageSize = 50

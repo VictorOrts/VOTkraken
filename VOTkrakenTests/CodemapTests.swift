@@ -174,8 +174,20 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
             {"jobs":[{"id":51,"name":"tests","status":"completed","conclusion":"failure"},{"id":52,"name":"lint","status":"in_progress","conclusion":null}]}
             """)
         case "/user/repos" where request.httpMethod == "GET": (200, """
-            [{"id":1,"full_name":"ana/uno","clone_url":"https://github.com/ana/uno.git","description":null,"private":true}]
+            [{"id":1,"full_name":"ana/uno","clone_url":"https://github.com/ana/uno.git","description":null,"private":true,"pushed_at":"2026-12-02T10:00:00Z"}]
             """)
+        case "/api/v4/projects": (200, """
+            [{"id":1,"path_with_namespace":"grupo/sub/dos","http_url_to_repo":"https://gitlab.com/grupo/sub/dos.git","description":"x",
+              "visibility":"internal","last_activity_at":"2026-12-03T10:00:00.123Z"}]
+            """)
+        case "/2.0/user/workspaces": (200, """
+            {"values":[{"type":"workspace_access","administrator":true,"workspace":{"slug":"equipo"}},
+                       {"type":"workspace_access","administrator":false,"workspace":{"slug":"vacio"}}]}
+            """)
+        case "/2.0/repositories/equipo": (200, """
+            {"values":[{"full_name":"equipo/tres","description":"","is_private":false,"updated_on":"2026-12-01T10:00:00.123456+00:00"}]}
+            """)
+        case "/2.0/repositories/vacio": (200, #"{"values":[]}"#)
         case "/user/repos": (201, """
             {"id":2,"full_name":"ana/dos","clone_url":"https://github.com/ana/dos.git","description":"x","private":true}
             """)
@@ -257,17 +269,35 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         }
     }
 
-    @Test func listsAndCreatesRepositories() async throws {
+    @Test func createsRepositories() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
         let repositories = GitHubRepositories(session: URLSession(configuration: configuration)) { "secreto" }
-        #expect(try await repositories.all().map(\.fullName) == ["ana/uno"])
-        #expect(StubProtocol.requests.last?.0.value(forHTTPHeaderField: "Authorization") == "Bearer secreto")
         #expect(try await repositories.create("dos", description: "x", isPrivate: true).cloneUrl == "https://github.com/ana/dos.git")
+        #expect(StubProtocol.requests.last?.0.value(forHTTPHeaderField: "Authorization") == "Bearer secreto")
         let body = try #require(StubProtocol.requests.last?.1)
         let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: AnyHashable])
         #expect(json == ["name": "dos", "description": "x", "private": true])
         #expect(GitHubRepositories.validName(" Mi app ñ.js ") == "Mi-app--.js")
+    }
+
+    @Test func listsTheRepositoriesOfEachAccount() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let session = URLSession(configuration: configuration)
+        var all: [OwnRepository] = []
+        for host in ["github.com", "gitlab.com", "bitbucket.org"] {
+            all += try await #require(ForgeRepository.server(host)).client(token: "secreto", session: session).ownRepositories()
+        }
+        #expect(all.map(\.cloneUrl) == ["https://github.com/ana/uno.git", "https://gitlab.com/grupo/sub/dos.git", "https://bitbucket.org/equipo/tres.git"])
+        #expect(all.map(\.isPrivate) == [true, true, false])
+        let listing = StubProtocol.requests.last { $0.0.url?.path == "/2.0/repositories/equipo" }
+        #expect(listing?.0.url?.query()?.contains("role=member") == true)
+        // Together, the latest first; then by account and by name.
+        #expect(OwnRepository.matching("", host: nil, in: all).map(\.fullName) == ["grupo/sub/dos", "ana/uno", "equipo/tres"])
+        #expect(OwnRepository.matching("", host: "bitbucket.org", in: all).map(\.fullName) == ["equipo/tres"])
+        #expect(OwnRepository.matching("DOS", host: nil, in: all).map(\.fullName) == ["grupo/sub/dos"])
+        #expect(OwnRepository.matching("dos", host: "github.com", in: all).isEmpty)
     }
 
     @Test func issueBranchNamesAreValid() throws {

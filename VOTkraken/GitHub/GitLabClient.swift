@@ -7,12 +7,14 @@ struct GitLabClient: Forge {
     let features = ForgeFeatures(verdicts: [.comment, .approve], mergeMethods: [.merge, .squash])
     private let root: String
 
-    init(repository: ForgeRepository, token: String?, session: URLSession = .shared) {
+    init(repository: ForgeRepository, token: String?, session: URLSession = .shared,
+         freshToken: (@Sendable () async throws -> String?)? = nil) {
         self.repository = repository
         root = "https://\(repository.host)/api/v4/"
         let project = repository.path.replacingOccurrences(of: "/", with: "%2F")
-        let headers = token.flatMap { $0.isEmpty ? nil : ["PRIVATE-TOKEN": $0] } ?? [:]
-        http = ForgeHTTP(kind: .gitLab, base: "\(root)projects/\(project)/", headers: headers, session: session)
+        // Unlike PRIVATE-TOKEN, it takes both the tokens typed by hand and those of signing in.
+        let headers = token.flatMap { $0.isEmpty ? nil : ["Authorization": "Bearer \($0)"] } ?? [:]
+        http = ForgeHTTP(kind: .gitLab, base: "\(root)projects/\(project)/", headers: headers, session: session, freshToken: freshToken)
     }
 
     private struct User: Decodable {
@@ -72,6 +74,19 @@ struct GitLabClient: Forge {
     func currentUser() async throws -> String {
         let user: User = try await http.get(root + "user")
         return user.username
+    }
+
+    func ownRepositories() async throws -> [OwnRepository] {
+        struct Item: Decodable {
+            let pathWithNamespace, httpUrlToRepo: String
+            let description, visibility: String?
+            let lastActivityAt: Date?
+        }
+        let items: [Item] = try await http.getAll(root + "projects", [("membership", "true"), ("simple", "true"), ("order_by", "last_activity_at")])
+        return items.map {
+            OwnRepository(host: repository.host, fullName: $0.pathWithNamespace, cloneUrl: $0.httpUrlToRepo, description: $0.description,
+                          isPrivate: $0.visibility != "public", updated: $0.lastActivityAt)
+        }
     }
 
     // MARK: Lists

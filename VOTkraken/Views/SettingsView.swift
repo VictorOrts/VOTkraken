@@ -204,18 +204,20 @@ private struct TokenRow: View {
     @State private var status: Status?
     @State private var typesToken = false
 
-    /// Only github.com lets the app sign in from the browser.
-    private var canSignIn: Bool { host == "github.com" && !GitHubLogin.registeredClientID.isEmpty }
+    /// Where the app can sign in from the browser.
+    private var service: ForgeLogin.Service? { .at(host) }
+    private var canSignIn: Bool { service != nil }
     private var hasFailed: Bool { if case .failed = status { true } else { false } }
 
     private enum Status { case checking, connected(String), failed(String) }
 
     /// Asks the server whose token it is, so a wrong one shows here and not later.
     private func check() async {
-        // The path does not matter; the address makes sure that the server is a known one.
-        guard let token = TokenStore.read(host), let server = ForgeRepository(address: "https://\(host)/o/r") else { status = nil; return }
+        guard let stored = TokenStore.read(host), let server = ForgeRepository.server(host) else { status = nil; return }
         status = .checking
         do {
+            // A session may have expired since it was last used.
+            let token = try await ForgeAccount.at(host)?.token() ?? stored
             status = .connected(try await server.client(token: token).currentUser())
         } catch let error as ForgeError where error.status == 403 {
             status = nil // Valid, but without permission to say whose it is.
@@ -239,8 +241,8 @@ private struct TokenRow: View {
             case .failed(let reason): Label { Text(verbatim: reason) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.foregroundStyle(Theme.removed)
             }
             // Signed in, the buttons to do it again would only confuse; an expired session needs them.
-            if canSignIn, hasToken == false || hasFailed {
-                GitHubLoginRow { Task { await load() } }
+            if let service, hasToken == false || hasFailed {
+                ForgeLoginRow(service: service) { Task { await load() } }
                 if typesToken { field } else { Button("Usar un token") { typesToken = true }.buttonStyle(.link) }
             }
         }

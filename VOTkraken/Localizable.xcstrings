@@ -81,6 +81,26 @@
         }
       }
     },
+    "%@ no pudo iniciar la sesión: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ could not sign you in: %@"
+          }
+        }
+      }
+    },
+    "%@ no reconoce el Client ID de la app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ does not recognise the app's Client ID."
+          }
+        }
+      }
+    },
     "%@ rechazó el token, o hace falta uno. Revísalo en Ajustes.": {
       "localizations": {
         "en": {
@@ -1586,12 +1606,12 @@
         }
       }
     },
-    "Buscar en tus repositorios de GitHub": {
+    "Buscar en tus repositorios": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search your GitHub repositories"
+            "value": "Search your repositories"
           }
         }
       }
@@ -2891,12 +2911,12 @@
         }
       }
     },
-    "Copiar y abrir GitHub": {
+    "Copiar y abrir %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy and open GitHub"
+            "value": "Copy and open %@"
           }
         }
       }
@@ -3067,6 +3087,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anyone will be able to see the code and its whole history."
+          }
+        }
+      }
+    },
+    "Cuenta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
           }
         }
       }
@@ -4255,12 +4285,12 @@
         }
       }
     },
-    "Escribe este código en GitHub. Esperando tu permiso…": {
+    "Escribe este código en %@. Esperando tu permiso…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Type this code on GitHub. Waiting for your permission…"
+            "value": "Type this code on %@. Waiting for your permission…"
           }
         }
       }
@@ -5018,26 +5048,6 @@
         }
       }
     },
-    "GitHub no pudo iniciar la sesión: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub could not sign you in: %@"
-          }
-        }
-      }
-    },
-    "GitHub no reconoce el Client ID de la app.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub does not recognise the app's Client ID."
-          }
-        }
-      }
-    },
     "GitHub: Pull requests, Issues y Contents (lectura y escritura) y Actions (lectura). GitLab: permiso «api». Bitbucket: correo:token, o el token del repositorio.": {
       "localizations": {
         "en": {
@@ -5340,12 +5350,12 @@
         }
       }
     },
-    "Has cancelado el inicio de sesión en GitHub.": {
+    "Has cancelado el inicio de sesión en %@.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You cancelled the sign-in on GitHub."
+            "value": "You cancelled the sign-in on %@."
           }
         }
       }
@@ -5582,12 +5592,12 @@
         }
       }
     },
-    "Iniciar sesión con GitHub": {
+    "Iniciar sesión con %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in with GitHub"
+            "value": "Sign in with %@"
           }
         }
       }
@@ -9683,6 +9693,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All"
+          }
+        }
+      }
+    },
+    "Todas las cuentas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All accounts"
           }
         }
       }

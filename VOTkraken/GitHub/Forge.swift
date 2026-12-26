@@ -107,6 +107,8 @@ protocol Forge: Sendable {
     var features: ForgeFeatures { get }
 
     func currentUser() async throws -> String
+    /// Those the user can reach, not only in `repository`.
+    func ownRepositories() async throws -> [OwnRepository]
     func pullRequests(_ query: ItemQuery) async throws -> Page<PullRequest>
     func checks(for pull: PullRequest) async throws -> [CheckRun]
     func log(of check: CheckRun) async throws -> String
@@ -132,11 +134,11 @@ protocol Forge: Sendable {
 }
 
 extension ForgeRepository {
-    /// `freshToken` gives the current token when the first one can expire. Only github.com has them.
+    /// `freshToken` gives the current token when the first one can expire: those of signing in.
     func client(token: String?, session: URLSession = .shared, freshToken: (@Sendable () async throws -> String?)? = nil) -> any Forge {
         switch kind {
         case .gitHub: GitHubClient(repository: self, token: token, session: session, freshToken: freshToken)
-        case .gitLab: GitLabClient(repository: self, token: token, session: session)
+        case .gitLab: GitLabClient(repository: self, token: token, session: session, freshToken: freshToken)
         case .bitbucket: BitbucketClient(repository: self, token: token, session: session)
         }
     }
@@ -228,7 +230,7 @@ struct ForgeHTTP: Sendable {
     private func data(_ request: URLRequest) async throws -> Data {
         var request = request
         if let token = try await freshToken?() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await session.data(for: request, delegate: Redirects(["Authorization", "PRIVATE-TOKEN"]))
+        let (data, response) = try await session.data(for: request, delegate: Redirects(["Authorization"]))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             throw ForgeError(kind: kind, status: status, message: Self.message(data) ?? tr("sin detalles"))

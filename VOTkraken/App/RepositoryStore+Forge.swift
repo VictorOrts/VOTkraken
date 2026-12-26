@@ -13,10 +13,7 @@ extension RepositoryStore {
 
     var forge: (any Forge)? {
         if let testForge { return testForge }
-        guard let repository = forgeRemote?.repository else { return nil }
-        let credential = TokenStore.credential(repository.host)
-        guard repository.host == "github.com", credential?.refreshToken != nil else { return repository.client(token: credential?.token) }
-        return repository.client(token: credential?.token, freshToken: { try await GitHubAccount.shared.token() })
+        return forgeRemote?.repository.signedInClient()
     }
 
     /// Without reading the token: views ask for it every time they are drawn.

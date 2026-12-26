@@ -1,6 +1,6 @@
 import Foundation
 
-/// The user's own repositories on github.com.
+/// Creates repositories on github.com.
 struct GitHubRepositories: Sendable {
     struct Repository: Decodable, Identifiable, Hashable, Sendable {
         let id: Int
@@ -16,14 +16,11 @@ struct GitHubRepositories: Sendable {
 
     private let http: ForgeHTTP
 
-    init(session: URLSession = .shared, token: @escaping @Sendable () async throws -> String? = { try await GitHubAccount.shared.token() }) {
+    init(session: URLSession = .shared, token: @escaping @Sendable () async throws -> String? = { try await ForgeAccount.at("github.com")?.token() }) {
         http = ForgeHTTP(kind: .gitHub, base: "https://api.github.com/",
                          headers: ["Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"],
                          session: session, freshToken: token)
     }
-
-    /// Those the user can reach, the latest pushed first.
-    func all() async throws -> [Repository] { try await http.getAll("user/repos", [("sort", "pushed")]) }
 
     func create(_ name: String, description: String, isPrivate: Bool) async throws -> Repository {
         struct Payload: Encodable { let name, description: String; let `private`: Bool }

@@ -208,13 +208,15 @@ private struct CloneSheet: View {
     @State private var address = ""
     @State private var name = ""
     @State private var options = CloneOptions()
+    /// Read once: it looks in the keychain.
+    @State private var accounts = ForgeHost.signedIn
     @State private var parent = FileManager.default.homeDirectoryForCurrentUser
 
     var body: some View {
         @Bindable var app = app
         VStack(alignment: .leading, spacing: 16) {
             Text("Clonar repositorio").font(.title2.bold())
-            if GitHubRepositories.isSignedIn { GitHubRepositoryPicker(address: $address).disabled(app.isWorking) }
+            if !accounts.isEmpty { RepositoryPicker(accounts: accounts, address: $address).disabled(app.isWorking) }
             Form {
                 TextField("URL", text: $address, prompt: Text("https://… o git@…"))
                     .onChange(of: address) { name = Self.suggestedName(address) }

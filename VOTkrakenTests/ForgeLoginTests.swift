@@ -3,13 +3,14 @@ import Testing
 @testable import VOTkraken
 
 struct GitCredentialHelperTests {
-    @Test func answersOnlyForGitHub() {
-        func answer(_ operation: String?, _ input: String) -> String { GitCredentialHelper.answer(to: operation, input) { "secreto" } }
-        #expect(answer("get", "protocol=https\nhost=github.com\n") == "username=x-access-token\npassword=secreto\n")
+    @Test func answersOnlyForKnownServers() {
+        func answer(_ operation: String?, _ input: String) -> String { GitCredentialHelper.answer(to: operation, input) { "secreto de \($0)" } }
+        #expect(answer("get", "protocol=https\nhost=github.com\n") == "username=x-access-token\npassword=secreto de github.com\n")
+        #expect(answer("get", "protocol=https\nhost=gitlab.com\n") == "username=oauth2\npassword=secreto de gitlab.com\n")
         #expect(answer("get", "protocol=https\nhost=github.com.evil.com\n").isEmpty)
         #expect(answer("get", "protocol=http\nhost=github.com\n").isEmpty)
         #expect(answer("store", "protocol=https\nhost=github.com\n").isEmpty)
-        #expect(GitCredentialHelper.answer(to: "get", "protocol=https\nhost=github.com\n") { nil }.isEmpty)
+        #expect(GitCredentialHelper.answer(to: "get", "protocol=https\nhost=github.com\n") { _ in nil }.isEmpty)
     }
 
     /// Git runs a program with a difficult path and uses its answer, ignoring the user's other helpers.
@@ -20,8 +21,8 @@ struct GitCredentialHelperTests {
         let program = folder.appendingPathComponent("ayudante")
         try Data("#!/bin/sh\n[ \"$1 $2\" = '--git-credential get' ] && echo username=ana && echo password=clave\n".utf8).write(to: program)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-        let output = try await GitRunner.run(GitCredentialHelper.options(program: program.path) + ["credential", "fill"], in: folder,
-                                             input: Data("protocol=https\nhost=github.com\n\n".utf8)).trimmedString
+        let output = try await GitRunner.run(GitCredentialHelper.options(program: program.path, host: "gitlab.com") + ["credential", "fill"], in: folder,
+                                             input: Data("protocol=https\nhost=gitlab.com\n\n".utf8)).trimmedString
         #expect(output.contains("username=ana") && output.contains("password=clave"))
     }
 
@@ -33,10 +34,11 @@ struct GitCredentialHelperTests {
     }
 }
 
-/// Answers in order and never reaches GitHub.
+/// Answers in order and never reaches the server.
 private final class LoginStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var answers: [String] = []
     nonisolated(unsafe) static var bodies: [String] = []
+    nonisolated(unsafe) static var addresses: [String] = []
     nonisolated(unsafe) static var authorizations: [String?] = []
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -49,6 +51,7 @@ private final class LoginStub: URLProtocol, @unchecked Sendable {
             while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { body += buffer[..<count] }
         }
         Self.bodies.append(String(decoding: body, as: UTF8.self))
+        Self.addresses.append(request.url!.absoluteString)
         Self.authorizations.append(request.value(forHTTPHeaderField: "Authorization"))
         let answer = Self.answers.isEmpty ? "{}" : Self.answers.removeFirst()
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
@@ -58,7 +61,7 @@ private final class LoginStub: URLProtocol, @unchecked Sendable {
     }
 
     static func session(_ answers: String...) -> URLSession {
-        (self.answers, bodies, authorizations) = (answers, [], [])
+        (self.answers, bodies, addresses, authorizations) = (answers, [], [], [])
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [LoginStub.self]
         return URLSession(configuration: configuration)
@@ -76,8 +79,8 @@ private final class Box<T: Sendable>: @unchecked Sendable {
     }
 }
 
-@Suite(.serialized) struct GitHubLoginTests {
-    private let code = GitHubLogin.DeviceCode(deviceCode: "d", userCode: "WDJB-MJHT", verificationUri: URL(string: "https://github.com/login/device")!,
+@Suite(.serialized) struct ForgeLoginTests {
+    private let code = ForgeLogin.DeviceCode(deviceCode: "d", userCode: "WDJB-MJHT", verificationUri: URL(string: "https://github.com/login/device")!,
                                               expiresIn: 900, interval: 5)
 
     @Test func waitsUntilTheUserAccepts() async throws {
@@ -86,35 +89,62 @@ private final class Box<T: Sendable>: @unchecked Sendable {
             #"{"error":"authorization_pending"}"#, #"{"error":"slow_down","interval":10}"#,
             #"{"access_token":"a","token_type":"bearer","scope":"repo","expires_in":28800,"refresh_token":"r","refresh_token_expires_in":1}"#)
         let waits = Box([Int]())
-        let login = GitHubLogin(clientID: "id", session: session, sleep: { waits.value.append($0) })
+        let login = ForgeLogin(service: .gitHub, session: session, sleep: { waits.value.append($0) })
         let received = try await login.start()
         #expect(received == code)
         let credential = try await login.wait(for: received)
         #expect(credential.token == "a" && credential.refreshToken == "r" && !credential.needsRenewal)
         #expect(waits.value == [5, 5, 10])
-        #expect(Set(LoginStub.bodies[0].split(separator: "&")) == ["client_id=id", "scope=repo"])
+        #expect(Set(LoginStub.bodies[0].split(separator: "&")) == ["client_id=\(ForgeLogin.Service.gitHub.clientID)", "scope=repo"])
         #expect(LoginStub.bodies[1].contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"))
     }
 
+    @Test func signsInToGitLab() async throws {
+        let session = LoginStub.session(
+            #"{"device_code":"d","user_code":"0A44L90H","verification_uri":"https://gitlab.com/oauth/device","verification_uri_complete":"https://gitlab.com/oauth/device?user_code=0A44L90H","expires_in":300,"interval":5}"#,
+            #"{"error":"authorization_pending","error_description":"Pending"}"#,
+            #"{"access_token":"a","token_type":"Bearer","expires_in":7200,"refresh_token":"r","scope":"api write_repository","created_at":1}"#)
+        let login = ForgeLogin(service: .gitLab, session: session, sleep: { _ in })
+        let credential = try await login.wait(for: try await login.start())
+        #expect(credential.token == "a" && credential.refreshToken == "r" && !credential.needsRenewal)
+        #expect(LoginStub.addresses == ["https://gitlab.com/oauth/authorize_device", "https://gitlab.com/oauth/token", "https://gitlab.com/oauth/token"])
+        #expect(LoginStub.bodies[0].contains("scope=api%20write_repository"))
+    }
+
+    @Test func gitLabRejectsTheAddressOfAnotherServer() async {
+        let login = ForgeLogin(service: .gitLab, session: LoginStub.session(
+            #"{"device_code":"d","user_code":"x","verification_uri":"https://github.com/login/device","expires_in":300,"interval":5}"#))
+        await #expect(throws: ForgeLogin.Failure(kind: .gitLab, code: "verification_uri")) { try await login.start() }
+    }
+
+    @Test func gitLabTakesTypedAndFreshTokens() async throws {
+        let repository = try #require(ForgeRepository(address: "https://gitlab.com/o/r.git", custom: []))
+        let user = #"{"id":1,"username":"ana"}"#
+        #expect(try await repository.client(token: "typed", session: LoginStub.session(user)).currentUser() == "ana")
+        #expect(LoginStub.authorizations == ["Bearer typed"])
+        _ = try await repository.client(token: "old", session: LoginStub.session(user), freshToken: { "new" }).currentUser()
+        #expect(LoginStub.authorizations == ["Bearer new"])
+    }
+
     @Test func stopsWhenTheUserCancelsOrTheCodeExpires() async {
-        let denied = GitHubLogin(clientID: "id", session: LoginStub.session(#"{"error":"access_denied"}"#), sleep: { _ in })
-        await #expect(throws: GitHubLogin.Failure(code: "access_denied")) { try await denied.wait(for: code) }
+        let denied = ForgeLogin(service: .gitHub, session: LoginStub.session(#"{"error":"access_denied"}"#), sleep: { _ in })
+        await #expect(throws: ForgeLogin.Failure(code: "access_denied")) { try await denied.wait(for: code) }
         let pending = #"{"error":"authorization_pending"}"#
-        let slow = GitHubLogin(clientID: "id", session: LoginStub.session(pending, pending), sleep: { _ in })
-        let short = GitHubLogin.DeviceCode(deviceCode: "d", userCode: "x", verificationUri: code.verificationUri, expiresIn: 10, interval: 5)
-        await #expect(throws: GitHubLogin.Failure(code: "expired_token")) { try await slow.wait(for: short) }
+        let slow = ForgeLogin(service: .gitHub, session: LoginStub.session(pending, pending), sleep: { _ in })
+        let short = ForgeLogin.DeviceCode(deviceCode: "d", userCode: "x", verificationUri: code.verificationUri, expiresIn: 10, interval: 5)
+        await #expect(throws: ForgeLogin.Failure(code: "expired_token")) { try await slow.wait(for: short) }
     }
 
     @Test func rejectsAnotherAddress() async {
-        let login = GitHubLogin(clientID: "id", session: LoginStub.session(
+        let login = ForgeLogin(service: .gitHub, session: LoginStub.session(
             #"{"device_code":"d","user_code":"x","verification_uri":"https://example.com/","expires_in":900,"interval":5}"#))
-        await #expect(throws: GitHubLogin.Failure.self) { try await login.start() }
+        await #expect(throws: ForgeLogin.Failure.self) { try await login.start() }
     }
 
     @Test func renewsOnceForSimultaneousRequests() async throws {
         let session = LoginStub.session(#"{"access_token":"new","expires_in":28800,"refresh_token":"r2"}"#)
         let stored = Box<Credential?>(Credential(token: "old", refreshToken: "r1", expires: .now))
-        let account = GitHubAccount(login: GitHubLogin(clientID: "id", session: session), read: { stored.value }, save: { stored.value = $0 })
+        let account = ForgeAccount(login: ForgeLogin(service: .gitHub, session: session), read: { stored.value }, save: { stored.value = $0 })
         try await withThrowingTaskGroup(of: String?.self) { group in
             for _ in 0..<5 { group.addTask { try await account.token() } }
             for try await token in group { #expect(token == "new") }
@@ -126,8 +156,8 @@ private final class Box<T: Sendable>: @unchecked Sendable {
     @Test func expiredSessionAsksToSignInAgain() async {
         let old = Credential(token: "old", refreshToken: "r1", expires: .now)
         let stored = Box<Credential?>(old)
-        let login = GitHubLogin(clientID: "id", session: LoginStub.session(#"{"error":"bad_refresh_token"}"#))
-        let account = GitHubAccount(login: login, read: { stored.value }, save: { stored.value = $0 })
+        let login = ForgeLogin(service: .gitHub, session: LoginStub.session(#"{"error":"bad_refresh_token"}"#))
+        let account = ForgeAccount(login: login, read: { stored.value }, save: { stored.value = $0 })
         await #expect { try await account.token() } throws: { ($0 as? ForgeError)?.status == 401 }
         #expect(stored.value == old)
     }
