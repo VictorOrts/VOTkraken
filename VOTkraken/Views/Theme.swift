@@ -1,19 +1,26 @@
 import SwiftUI
 
 enum Theme {
-    static let background = Color(dark: 0x1B1D23, light: 0xFBFBFD)
-    static let panel = Color(dark: 0x22252D, light: 0xF1F2F5)
-    static let raised = Color(dark: 0x2D313B, light: 0xE3E6EB)
+    static let background = Color(dark: 0x161927, light: 0xFBFBFD)
+    static let panel = Color(dark: 0x1D2133, light: 0xF1F2F5)
+    static let raised = Color(dark: 0x2B3149, light: 0xE3E6EB)
     /// Main text and lines drawn by hand; the opposite of the background.
     static let ink = Color(dark: 0xFFFFFF, light: 0x16181D)
-    static let sidebar = Color(dark: 0x1F2229, light: 0xF4F5F8)
-    static let selection = accent.opacity(0.18)
+    static let sidebar = Color(dark: 0x191C2D, light: 0xF4F5F8)
     static let border = ink.opacity(0.1)
-    static let accent = Color(dark: 0x17B8C8, light: 0x0A8796)
-    static let added = Color(dark: 0x4CC38A, light: 0x1B8A52)
-    static let removed = Color(dark: 0xF2707A, light: 0xC9303D)
-    static let warning = Color(dark: 0xF0B450, light: 0xA86400)
-    static let neutral = Color(dark: 0x6B7382, light: 0x9AA2B0)
+    static let accent = Color(dark: 0x22CBDC, light: 0x0A8796)
+    /// Behind white text; the accent is too bright for that.
+    static let button = Color(dark: 0x0E7F90, light: 0x087583)
+    static let added = Color(dark: 0x4FD694, light: 0x1B8A52)
+    static let removed = Color(dark: 0xFF7582, light: 0xC9303D)
+    static let warning = Color(dark: 0xFFBE55, light: 0xA86400)
+    static let neutral = Color(dark: 0x7480A0, light: 0x9AA2B0)
+    // Only to tell things apart; they do not mean that something is right or wrong.
+    static let blue = Color(dark: 0x6AA6FF, light: 0x2563C9)
+    static let violet = Color(dark: 0xB592FF, light: 0x6A48D0)
+    static let pink = Color(dark: 0xFF7EB8, light: 0xB8327A)
+    static let orange = Color(dark: 0xFF9D66, light: 0xB4500F)
+    static let yellow = Color(dark: 0xF5D04E, light: 0x8A6A00)
 
     enum Code {
         static let comment = Color(dark: 0x7F8A9A, light: 0x6A7382)
@@ -65,14 +72,28 @@ extension Color {
     }
 }
 
+extension Workspace {
+    /// Each screen has its own, the same everywhere it is named.
+    var color: Color {
+        switch self {
+        case .changes: Theme.orange
+        case .graph: Theme.accent
+        case .codemap: Theme.violet
+        case .review: Theme.pink
+        case .pullRequests: Theme.blue
+        case .issues: Theme.added
+        }
+    }
+}
+
 extension ChangeKind {
     var color: Color {
         switch self {
         case .added, .untracked: Theme.added
         case .deleted: Theme.removed
         case .conflicted: Theme.warning
-        case .renamed, .copied: Color(dark: 0xA98BFF, light: 0x6A48D0)
-        case .modified, .typeChanged: Color(dark: 0xE3C341, light: 0x9A7A00)
+        case .renamed, .copied: Theme.violet
+        case .modified, .typeChanged: Theme.yellow
         }
     }
 

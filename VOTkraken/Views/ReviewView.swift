@@ -43,7 +43,7 @@ struct ReviewOverview: View {
                         .help("Todas las diferencias entre las dos, no solo lo que aporta la rama")
                 }
                 Button("Empezar revisión") { Task { await store.startReview(base: base, head: head, isDirect: isDirect) } }
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     .disabled(base.isEmpty || head.isEmpty || base == head)
                 if names.count < 2 { Text("Solo hay una rama. Crea otra para poder compararlas.").foregroundStyle(Theme.warning) }
             }
@@ -123,7 +123,7 @@ struct ReviewPanel: View {
                     ForEach(store.forge?.features.verdicts ?? [.comment], id: \.self) { Text($0.title).tag($0) }
                 }
                 Button { isConfirming = true } label: { Text("Enviar a \(store.forgeName)…").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     .disabled(isSending || (verdict != .approve && summary.isEmpty))
                     .help("Comentar y pedir cambios necesitan un resumen")
             }
@@ -185,7 +185,7 @@ struct CommentEditor: View {
                     }
                 }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     .disabled(isSaving || text.allSatisfy(\.isWhitespace))
             }
             .controlSize(.small)

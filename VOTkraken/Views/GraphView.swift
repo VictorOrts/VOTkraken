@@ -334,9 +334,9 @@ private struct RefChip: View {
         HStack(spacing: 4) {
             if label.isCurrent { Image(systemName: "checkmark") }
             Text(label.name).lineLimit(1).truncationMode(.middle)
-            if label.isTag { Image(systemName: "tag") }
+            if label.isTag { Image(systemName: "tag.fill").foregroundStyle(Theme.yellow) }
             if label.isLocal { Image(systemName: "laptopcomputer") }
-            if label.isRemote { Image(systemName: "cloud") }
+            if label.isRemote { Image(systemName: "cloud.fill").foregroundStyle(Theme.blue) }
         }
         .font(.caption.weight(label.isCurrent ? .bold : .medium))
         .padding(.horizontal, 7)

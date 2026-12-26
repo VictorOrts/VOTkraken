@@ -32,7 +32,7 @@ struct SidebarView: View {
     @ViewBuilder
     private var navigation: some View {
         ForEach(Workspace.allCases, id: \.self) { section in
-            navigationRow(tr(title: section.rawValue), section.symbol, isActive: store.workspace == section, badge: badge(section)) {
+            navigationRow(tr(title: section.rawValue), section.symbol, section.color, isActive: store.workspace == section, badge: badge(section)) {
                 await store.setWorkspace(section)
             }
         }
@@ -47,23 +47,23 @@ struct SidebarView: View {
         }
     }
 
-    private func navigationRow(_ title: String, _ symbol: String, isActive: Bool, badge: Int,
+    private func navigationRow(_ title: String, _ symbol: String, _ color: Color, isActive: Bool, badge: Int,
                                action: @escaping () async -> Void) -> some View {
         Button { Task { await action() } } label: {
-            Label(title, systemImage: symbol)
+            TintedLabel(title, symbol, color)
                 .fontWeight(isActive ? .semibold : .regular)
-                .foregroundStyle(isActive ? Theme.accent : .primary)
+                .foregroundStyle(isActive ? color : .primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .badge(badge)
-        .listRowBackground(highlight(isActive))
+        .listRowBackground(highlight(isActive ? color : nil))
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
-    private func highlight(_ isOn: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 7).fill(isOn ? Theme.selection : .clear).padding(.horizontal, 10).padding(.vertical, 1)
+    private func highlight(_ color: Color?) -> some View {
+        RoundedRectangle(cornerRadius: 7).fill(color?.opacity(0.18) ?? .clear).padding(.horizontal, 10).padding(.vertical, 1)
     }
 
     private func matches(_ name: String) -> Bool { filter.isEmpty || name.localizedStandardContains(filter) }
@@ -87,7 +87,7 @@ struct SidebarView: View {
 
     private func remoteRow(_ branch: RemoteBranch, title: String) -> some View {
         row(ref: branch.fullRef, hash: branch.hash) { Task { await store.checkout(branch) } } label: {
-            Label(title, systemImage: "cloud").lineLimit(1).truncationMode(.middle).help(branch.fullName)
+            TintedLabel(title, "cloud", Theme.blue).lineLimit(1).truncationMode(.middle).help(branch.fullName)
         }
         .contextMenu {
             Button("Checkout") { Task { await store.checkout(branch) } }
@@ -125,7 +125,7 @@ struct SidebarView: View {
             Section("Etiquetas · \(store.references.tags.count)", isExpanded: $showTags) {
                 ForEach(store.references.tags.filter { matches($0.name) }) { tag in
                     row(ref: tag.fullRef, hash: tag.hash) { Task { await store.checkout(commit: tag.hash) } } label: {
-                        Label(tag.name, systemImage: "tag").lineLimit(1)
+                        TintedLabel(tag.name, "tag", Theme.yellow).lineLimit(1)
                     }
                     .contextMenu {
                         visibilityButtons(tag.fullRef)
@@ -140,7 +140,7 @@ struct SidebarView: View {
             Section("Stashes · \(store.stashes.count)", isExpanded: $showStashes) {
                 ForEach(store.stashes) { stash in
                     row(ref: nil, hash: stash.hash) {} label: {
-                        Label(stash.message, systemImage: "tray").lineLimit(1).help(stash.message)
+                        TintedLabel(stash.message, "tray", Theme.violet).lineLimit(1).help(stash.message)
                     }
                     .contextMenu {
                         Button("Ver contenido") { Task { await store.showInGraph(stash.hash) } }
@@ -184,7 +184,7 @@ struct SidebarView: View {
                 )) {
                     refs(tree.first { $0.id == remote.name + "/" }?.children ?? [], branches)
                 } label: {
-                    Label(remote.name, systemImage: "server.rack").help(remote.address)
+                    TintedLabel(remote.name, "server.rack", Theme.blue).help(remote.address)
                         .contextMenu {
                             Button("Cambiar URL…") { editedRemote = RemoteEdit(remote: remote) }
                             Button("Quitar…", role: .destructive) { store.confirmDelete(remote) }
@@ -228,7 +228,7 @@ struct SidebarView: View {
     private func worktreeRow(_ worktree: Worktree) -> some View {
         let isCurrent = worktree.path == store.id.path
         return HStack {
-            Label(worktree.branch ?? worktree.name, systemImage: worktree.isMissing ? "folder.badge.questionmark" : "folder")
+            TintedLabel(worktree.branch ?? worktree.name, worktree.isMissing ? "folder.badge.questionmark" : "folder", Theme.orange)
                 .lineLimit(1).truncationMode(.middle)
                 .fontWeight(isCurrent ? .bold : .regular)
             Spacer(minLength: 0)
@@ -274,18 +274,21 @@ struct SidebarView: View {
                 Text(title).fontWeight(branch.isCurrent ? .bold : .regular)
                     .lineLimit(1).truncationMode(.middle)
             } icon: {
-                Image(systemName: branch.isCurrent ? "checkmark.circle.fill" : "arrow.triangle.branch")
+                Image(systemName: branch.isCurrent ? "checkmark.circle.fill" : "arrow.triangle.branch").foregroundStyle(Theme.accent)
             }
             .foregroundStyle(branch.isCurrent ? Theme.accent : .primary)
             Spacer(minLength: 0)
-            Group {
-                if branch.behind > 0 { Text("\(branch.behind)↓").help("Commits por recibir") }
-                if branch.ahead > 0 { Text("\(branch.ahead)↑").help("Commits por enviar") }
+            HStack(spacing: 4) {
+                if branch.behind > 0 { count("\(branch.behind)↓", Theme.blue).help("Commits por recibir") }
+                if branch.ahead > 0 { count("\(branch.ahead)↑", Theme.added).help("Commits por enviar") }
             }
-            .font(.caption2.weight(.semibold).monospacedDigit())
-            .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(Theme.raised, in: .capsule)
         }
+    }
+
+    private func count(_ text: String, _ color: Color) -> some View {
+        Text(verbatim: text).font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(color)
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(color.opacity(0.16), in: .capsule)
     }
 
     @ViewBuilder
@@ -362,7 +365,7 @@ private struct RemoteSheet: View {
                     dismiss()
                     Task { await store.saveRemote(Remote(name: name, address: address), isNew: edit.remote == nil) }
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).tint(Theme.button)
                 .disabled(name.isEmpty || address.isEmpty)
             }
         }

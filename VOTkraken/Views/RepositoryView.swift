@@ -165,11 +165,11 @@ struct RepositoryView: View {
         FileView(store: store, selection: file).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func counted(_ title: String, _ symbol: String, _ count: Int) -> some View {
+    private func counted(_ title: String, _ symbol: String, _ count: Int, _ color: Color) -> some View {
         HStack(spacing: 3) {
             Image(systemName: symbol)
             Text(LocalizedStringKey(title))
-            if count > 0 { Text("\(count)").font(.caption.bold().monospacedDigit()) }
+            if count > 0 { Text("\(count)").font(.caption.bold().monospacedDigit()).foregroundStyle(color) }
         }
         .accessibilityLabel(countedLabel(title, count))
     }
@@ -197,7 +197,7 @@ struct RepositoryView: View {
                         Button(mode.title) { Task { await store.pull(mode) } }
                     }
                 } label: {
-                    counted(tr("Pull"), "arrow.down.to.line", store.currentBranch?.behind ?? 0)
+                    counted(tr("Pull"), "arrow.down.to.line", store.currentBranch?.behind ?? 0, Theme.blue)
                 } primaryAction: {
                     Task { await store.pull(pullMode) }
                 }
@@ -207,7 +207,7 @@ struct RepositoryView: View {
                     Button("Push") { Task { await store.push() } }
                     Button("Force push (with lease)…") { store.confirmForcePush() }
                 } label: {
-                    counted(tr("Push"), "arrow.up.to.line", store.currentBranch?.ahead ?? 0)
+                    counted(tr("Push"), "arrow.up.to.line", store.currentBranch?.ahead ?? 0, Theme.added)
                 } primaryAction: {
                     Task { await store.push() }
                 }
@@ -267,7 +267,7 @@ private struct ChangesPlaceholder: View {
             } description: {
                 Text(ahead > 0 ? "No hay cambios sin commit. Quedan \(ahead) commits por enviar." : "No hay cambios sin commit.")
             } actions: {
-                if ahead > 0 { Button("Push") { Task { await store.push() } }.buttonStyle(.borderedProminent).disabled(store.isBusy) }
+                if ahead > 0 { Button("Push") { Task { await store.push() } }.mainButton().disabled(store.isBusy) }
                 Button("Ver el grafo") { Task { await store.setWorkspace(.graph) } }
             }
         } else {
@@ -382,7 +382,7 @@ private struct OperationBanner: View {
                 Button("Falla") { Task { await store.markBisect(.bad) } }
                 Button("No se puede probar") { Task { await store.markBisect(.skip) } }
             }
-            Button("Terminar") { Task { await store.finishBisect() } }.buttonStyle(.borderedProminent)
+            Button("Terminar") { Task { await store.finishBisect() } }.mainButton()
         }
     }
 
@@ -393,7 +393,7 @@ private struct OperationBanner: View {
             Spacer()
             Button("Abortar") { store.confirmAbortOperation() }
             Button("Continuar") { Task { await store.continueOperation() } }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(store.status.hasConflicts)
         }
     }
@@ -435,7 +435,7 @@ private struct NameSheet: View {
             HStack {
                 Spacer()
                 Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Guardar", action: create).keyboardShortcut(.defaultAction).disabled(name.isEmpty)
+                Button("Guardar", action: create).keyboardShortcut(.defaultAction).tint(Theme.button).disabled(name.isEmpty)
             }
         }
         .padding(20)

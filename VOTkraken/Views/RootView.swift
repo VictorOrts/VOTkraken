@@ -37,7 +37,7 @@ struct TabStrip: View {
                         HStack(spacing: 8) {
                             Button { app.selectedID = store.id } label: {
                                 HStack(spacing: 6) {
-                                    Label(store.name, systemImage: "folder").lineLimit(1)
+                                    TintedLabel(store.name, isSelected ? "folder.fill" : "folder", Theme.blue).lineLimit(1)
                                     if !store.status.isClean {
                                         Circle().fill(Theme.warning).frame(width: 6, height: 6).accessibilityLabel("Con cambios sin commit")
                                     }
@@ -93,9 +93,9 @@ struct WelcomeView: View {
                 Text("VOTkraken").font(.largeTitle.bold())
             }
             HStack(spacing: 12) {
-                action(tr("Abrir"), "folder") { app.chooseRepository() }
-                action(tr("Clonar"), "square.and.arrow.down") { app.isCloning = true }
-                action(tr("Inicializar"), "plus.square") { app.initializeRepository() }
+                action(tr("Abrir"), "folder", Theme.accent) { app.chooseRepository() }
+                action(tr("Clonar"), "square.and.arrow.down", Theme.violet) { app.isCloning = true }
+                action(tr("Inicializar"), "plus.square", Theme.added) { app.initializeRepository() }
             }
             if !app.recents.isEmpty || !app.groups.isEmpty {
                 ScrollView {
@@ -149,7 +149,7 @@ struct WelcomeView: View {
     private func row(_ path: String, @ViewBuilder menu: () -> some View) -> some View {
         HoverRow { Task { await app.open(URL(fileURLWithPath: path)) } } content: {
             HStack(spacing: 10) {
-                Image(systemName: "folder.fill").foregroundStyle(Theme.accent)
+                Image(systemName: "folder.fill").foregroundStyle(Theme.blue)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: (path as NSString).lastPathComponent).fontWeight(.medium)
                     Text(verbatim: (path as NSString).abbreviatingWithTildeInPath)
@@ -168,15 +168,15 @@ struct WelcomeView: View {
         }
     }
 
-    private func action(_ title: String, _ icon: String, perform: @escaping () -> Void) -> some View {
+    private func action(_ title: String, _ icon: String, _ color: Color, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             VStack(spacing: 10) {
-                Image(systemName: icon).font(.title2).foregroundStyle(Theme.accent).frame(height: 26)
+                Image(systemName: icon).font(.title2).foregroundStyle(color).frame(height: 26)
                 Text(title)
             }
             .frame(width: 130, height: 88)
-            .background(Theme.panel, in: .rect(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).stroke(Theme.border) }
+            .background(color.opacity(0.1), in: .rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).stroke(color.opacity(0.35)) }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -230,7 +230,7 @@ private struct CloneSheet: View {
                 Button("Clonar") {
                     Task { if await app.clone(address, into: parent, name: name) { dismiss() } }
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).tint(Theme.button)
                 .disabled(address.isEmpty || name.isEmpty || app.isWorking)
             }
         }

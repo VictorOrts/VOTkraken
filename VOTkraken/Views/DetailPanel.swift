@@ -170,6 +170,7 @@ private struct StagingPanel: View {
                          action: @escaping () async -> Void) -> some View {
         VStack(spacing: 0) {
             HStack {
+                Circle().fill(source == .staged ? Theme.added : Theme.orange).frame(width: 8, height: 8).accessibilityHidden(true)
                 Text("\(title) · \(files.count)").font(.headline)
                 Spacer()
                 if !files.isEmpty { FileListModeButton() }
@@ -287,7 +288,7 @@ private struct StagingPanel: View {
                 Text(commitTitle)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .mainButton()
             .controlSize(.large)
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(!store.canCommit)

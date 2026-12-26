@@ -54,7 +54,7 @@ struct ReflogSheet: View {
                     // Two sheets cannot swap in the same update.
                     Task { try? await Task.sleep(for: .milliseconds(400)); store.prompt = .branch(at: entry.hash) }
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(entry == nil)
             }
         }
@@ -140,7 +140,7 @@ struct IdentitySheet: View {
                     dismiss()
                     Task { await store.setIdentity(local) }
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).tint(Theme.button)
             }
         }
         .padding(20)
@@ -168,7 +168,7 @@ struct CommandOutputSheet: View {
             HStack {
                 Button("Copiar") { ExternalApp.copy(output.text) }
                 Spacer()
-                Button("Cerrar") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Cerrar") { dismiss() }.keyboardShortcut(.defaultAction).tint(Theme.button)
             }
         }
         .padding(20)

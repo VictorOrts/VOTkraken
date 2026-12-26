@@ -14,7 +14,7 @@ struct PullRequestsView: View {
                     Button("Pila…") { store.sheet = .stack }.help("Ramas apiladas")
                     Button("Actualizar") { Task { await store.loadPullRequests() } }
                     Button("Nueva pull request…") { isCreating = true }
-                        .buttonStyle(.borderedProminent)
+                        .mainButton()
                         .disabled(store.currentBranch == nil)
                 }
                 .padding(.horizontal, 12)
@@ -263,7 +263,7 @@ private struct CreatePullRequestSheet: View {
                         openURL(url)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(title.isEmpty || base.isEmpty || !isPushed || isSending || base == store.currentBranch?.name)
             }
         }

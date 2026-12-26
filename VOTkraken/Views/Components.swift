@@ -1,5 +1,27 @@
 import SwiftUI
 
+extension View {
+    /// The one button of a screen that does what the screen is for.
+    func mainButton() -> some View { buttonStyle(.borderedProminent).tint(Theme.button) }
+}
+
+/// Coloured symbol next to text in the usual colour.
+struct TintedLabel: View {
+    let title: String
+    let symbol: String
+    let color: Color
+
+    init(_ title: String, _ symbol: String, _ color: Color) {
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+    }
+
+    var body: some View {
+        Label { Text(verbatim: title) } icon: { Image(systemName: symbol).foregroundStyle(color) }
+    }
+}
+
 /// Initials on a colour that is always the same for one person.
 struct Avatar: View {
     let name: String
@@ -153,7 +175,7 @@ private struct FolderRow: View {
             Button(action: toggle) {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right").font(.caption2.bold()).rotationEffect(.degrees(isClosed ? 0 : 90)).frame(width: 10)
-                    Image(systemName: "folder.fill").foregroundStyle(Theme.neutral)
+                    Image(systemName: "folder.fill").foregroundStyle(Theme.blue)
                     Text(row.name).lineLimit(1).truncationMode(.middle)
                     if isClosed { Text("\(files.count)").font(.caption.monospacedDigit()) }
                     Spacer(minLength: 0)

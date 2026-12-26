@@ -42,7 +42,7 @@ struct StashSheet: View {
                     dismiss()
                     Task { await store.stash(named: name, files: excluded.isEmpty ? nil : chosen) }
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).tint(Theme.button)
                 .disabled(chosen.isEmpty || store.status.hasConflicts)
             }
         }
@@ -107,7 +107,7 @@ struct WorktreeSheet: View {
                     dismiss()
                     Task { if await store.addWorktree(at: folder, branch: branch, isNew: isNew) { open(folder) } }
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).tint(Theme.button)
                 .disabled(branch.isEmpty)
             }
         }

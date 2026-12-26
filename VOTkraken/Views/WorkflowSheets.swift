@@ -50,7 +50,7 @@ struct GitFlowSheet: View {
                     let config = draft, branches = store.references.branches.map(\.name)
                     act(closing: false, tr("Configurando Git Flow")) { try await $0.setUpGitFlow(config, branches: branches) }
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(store.isBusy || draft.main.isEmpty || draft.develop.isEmpty || draft.main == draft.develop)
             }
         }

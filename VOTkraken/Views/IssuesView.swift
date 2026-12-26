@@ -15,7 +15,7 @@ struct IssuesView: View {
                     ItemSearch(prompt: "Buscar issues", query: store.issueQuery) { await store.loadIssues($0) }
                     Spacer()
                     Button("Actualizar") { Task { await store.loadIssues() } }
-                    Button("Nueva issue…") { isCreating = true }.buttonStyle(.borderedProminent)
+                    Button("Nueva issue…") { isCreating = true }.mainButton()
                 }
                 .padding(.horizontal, 12).frame(height: 44).background(Theme.panel)
                 if let error = store.issuesError {
@@ -150,7 +150,7 @@ private struct CreateIssueSheet: View {
                         isSending = false
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .disabled(title.isEmpty || isSending)
             }
         }

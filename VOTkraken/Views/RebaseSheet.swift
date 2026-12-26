@@ -66,7 +66,7 @@ struct RebaseSheet: View {
                     dismiss()
                     Task { await store.rebaseInteractively(steps, originalFirst: original[0].commit) }
                 }
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).tint(Theme.button)
                 .disabled(problem != nil || steps == original)
             }
         }

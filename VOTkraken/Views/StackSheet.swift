@@ -37,7 +37,7 @@ struct StackSheet: View {
                 }
                 .disabled(entries?.allSatisfy(\.isPushed) != false)
                 Button("Crear y ordenar las pull requests") { run { await store.syncStack(entries ?? []) } }
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     .disabled(pending == 0 || entries?.allSatisfy(\.isPushed) != true || store.pullRequests == nil)
                     .help("Primero hay que enviar las ramas")
             }

@@ -77,7 +77,7 @@ struct TourEditor: View {
                 Spacer()
                 Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Guardar") { save(tour); dismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     .disabled(tour.name.isEmpty || tour.steps.isEmpty)
             }
         }

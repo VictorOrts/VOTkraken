@@ -50,10 +50,10 @@ struct GitSetupView: View {
     private var options: some View {
         VStack(spacing: 12) {
             if let homebrew {
-                Button("Instalar con Homebrew") { install(with: homebrew) }.buttonStyle(.borderedProminent).controlSize(.large)
+                Button("Instalar con Homebrew") { install(with: homebrew) }.mainButton().controlSize(.large)
             } else {
                 Button("Instalar Homebrew y git") { attempt { try GitSetup.installHomebrewInTerminal() } }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .mainButton().controlSize(.large)
                 Text("Se abre la Terminal con el instalador oficial de Homebrew. Te pedirá la contraseña del Mac.")
                     .font(.caption).foregroundStyle(.secondary)
             }

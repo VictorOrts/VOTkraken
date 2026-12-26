@@ -39,7 +39,7 @@ struct ConflictView: View {
                      : "Pendientes: \(conflict.unresolvedCount) de \(conflict.conflicts.count)")
                     .foregroundStyle(conflict.unresolvedCount == 0 ? Theme.added : Theme.warning)
                 Button("Guardar y preparar") { Task { await store.save(conflict, to: file.path) } }
-                    .buttonStyle(.borderedProminent)
+                    .mainButton()
                     .disabled(conflict.unresolvedCount > 0)
             }
         }
