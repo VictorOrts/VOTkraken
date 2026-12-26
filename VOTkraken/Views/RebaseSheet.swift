@@ -45,7 +45,7 @@ struct RebaseSheet: View {
                             Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
                         }
                         if step.action == .reword {
-                            TextField("Mensaje", text: $step.message, axis: .vertical).lineLimit(1...6)
+                            TextField("Mensaje", text: $step.message, axis: .vertical).accessibilityLabel("Mensaje").lineLimit(1...6)
                                 .textFieldStyle(.roundedBorder)
                         }
                     }

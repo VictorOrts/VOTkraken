@@ -24,6 +24,7 @@ struct CommandPalette: View {
             Item(title: tr("Push"), symbol: "arrow.up.to.line") { await store.push() },
             Item(title: tr("Nueva rama…"), symbol: "arrow.triangle.branch") { store.prompt = .branch(at: nil) },
             Item(title: tr("Guardar stash…"), symbol: "tray.and.arrow.down") { store.sheet = .stash },
+            Item(title: tr("Nuevo worktree…"), symbol: "folder.badge.plus") { store.sheet = .worktree },
             Item(title: tr("Git Flow…"), symbol: "arrow.triangle.merge") { store.sheet = .gitFlow },
             Item(title: tr("Ramas apiladas…"), symbol: "square.stack.3d.up") { store.sheet = .stack },
             Item(title: tr("Estadísticas…"), symbol: "chart.bar") { store.sheet = .statistics },
@@ -58,7 +59,7 @@ struct CommandPalette: View {
     var body: some View {
         let items = Array(items.prefix(60))
         VStack(spacing: 0) {
-            TextField("Buscar acciones y ramas", text: $query)
+            TextField("Buscar acciones y ramas", text: $query).accessibilityLabel("Buscar acciones y ramas")
                 .textFieldStyle(.plain).font(.title3).padding(14)
                 .focused($isFocused)
                 .onSubmit { if items.indices.contains(highlighted) { run(items[highlighted]) } }

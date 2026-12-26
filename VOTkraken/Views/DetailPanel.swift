@@ -197,7 +197,7 @@ private struct StagingPanel: View {
 
     private var commitBox: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Mensaje del commit", text: $store.commitMessage, axis: .vertical)
+            TextField("Mensaje del commit", text: $store.commitMessage, axis: .vertical).accessibilityLabel("Mensaje del commit")
                 .textFieldStyle(.plain)
                 .lineLimit(4...8)
                 .padding(8)

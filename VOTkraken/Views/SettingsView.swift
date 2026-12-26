@@ -15,68 +15,121 @@ struct SettingsView: View {
     @State private var version: String?
 
     var body: some View {
-        Form {
-            Section("Aspecto") {
-                Picker("Tema", selection: $appearance) {
-                    ForEach(Appearance.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) }
-                }
-            }
-            Section("Git") {
-                TextField("Ejecutable", text: $gitPath, prompt: Text(GitRunner.defaultExecutablePath))
-                LabeledContent("En uso", value: version ?? tr("No se pudo ejecutar git"))
-                if !gitPath.isEmpty, !FileManager.default.isExecutableFile(atPath: gitPath) {
-                    Text("La ruta no es un ejecutable. Se usa \(GitRunner.defaultExecutablePath).")
-                        .foregroundStyle(Theme.warning)
-                }
-            }
-            Section("Remotos") {
-                Picker("Pull por defecto", selection: $pullMode) {
-                    ForEach(PullMode.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                Toggle("Apartar los cambios sin commit al hacer pull", isOn: $pullAutostash)
-                    .help("Los guarda en un stash y los recupera al terminar (--autostash)")
-                Toggle("Mover las ramas intermedias al hacer rebase", isOn: $updateRefs)
-                    .help("Útil con ramas apiladas (--update-refs)")
-                Picker("Fetch automático", selection: $autoFetchMinutes) {
-                    Text("Nunca").tag(0)
-                    ForEach([1, 5, 15, 30], id: \.self) { Text("Cada \($0) min").tag($0) }
-                }
-            }
-            Section("Aplicaciones") {
-                Picker("Editor", selection: $editor) {
-                    Text("La de cada tipo de archivo").tag("")
-                    ForEach(ExternalApp.editors) { Text($0.name).tag($0.id) }
-                }
-                Picker("Terminal", selection: $terminal) { ForEach(ExternalApp.terminals) { Text($0.name).tag($0.id) } }
-                Picker("Comparar archivos con", selection: $diffTool) {
-                    ForEach(ExternalApp.diffTools, id: \.0) { Text($0.1).tag($0.0) }
-                }
-            }
-            Section {
-                ForEach($commands) { $command in
-                    HStack(alignment: .top) {
-                        VStack {
-                            TextField("Nombre", text: $command.name)
-                            TextField("Script", text: $command.script, axis: .vertical).font(.body.monospaced()).lineLimit(1...6)
+        TabView {
+            Tab("General", systemImage: "gearshape") {
+                Form {
+                    Section("Aspecto") {
+                        Picker("Tema", selection: $appearance) {
+                            ForEach(Appearance.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) }
                         }
-                        Button("Quitar", systemImage: "trash") { commands.removeAll { $0.id == command.id } }.labelStyle(.iconOnly)
+                    }
+                    Section("Diff") { Toggle("Mostrar lado a lado", isOn: $sideBySide) }
+                    Section("Aplicaciones") {
+                        Picker("Editor", selection: $editor) {
+                            Text("La de cada tipo de archivo").tag("")
+                            ForEach(ExternalApp.editors) { Text($0.name).tag($0.id) }
+                        }
+                        Picker("Terminal", selection: $terminal) { ForEach(ExternalApp.terminals) { Text($0.name).tag($0.id) } }
+                        Picker("Comparar archivos con", selection: $diffTool) {
+                            ForEach(ExternalApp.diffTools, id: \.0) { Text($0.1).tag($0.0) }
+                        }
                     }
                 }
-                Button("Añadir comando") { commands.append(CustomCommand(name: tr("Nuevo comando"))) }
-            } header: { Text("Comandos propios") } footer: {
-                Text("Se ejecutan con zsh en la carpeta del repositorio. Disponen de $BRANCH, $SHA y $REPO.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
-            .onChange(of: commands) { CustomCommand.save(commands) }
-            ForgeSettings()
-            Section("Diff") { Toggle("Mostrar lado a lado", isOn: $sideBySide) }
+            Tab("Git", systemImage: "arrow.triangle.branch") {
+                Form {
+                    Section("Git") {
+                        TextField("Ejecutable", text: $gitPath, prompt: Text(GitRunner.defaultExecutablePath))
+                        LabeledContent("En uso", value: version ?? tr("No se pudo ejecutar git"))
+                        if !gitPath.isEmpty, !FileManager.default.isExecutableFile(atPath: gitPath) {
+                            Text("La ruta no es un ejecutable. Se usa \(GitRunner.defaultExecutablePath).")
+                                .foregroundStyle(Theme.warning)
+                        }
+                    }
+                    GlobalFilesSection()
+                    Section("Remotos") {
+                        Picker("Pull por defecto", selection: $pullMode) {
+                            ForEach(PullMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        Toggle("Apartar los cambios sin commit al hacer pull", isOn: $pullAutostash)
+                            .help("Los guarda en un stash y los recupera al terminar (--autostash)")
+                        Toggle("Mover las ramas intermedias al hacer rebase", isOn: $updateRefs)
+                            .help("Útil con ramas apiladas (--update-refs)")
+                        Picker("Fetch automático", selection: $autoFetchMinutes) {
+                            Text("Nunca").tag(0)
+                            ForEach([1, 5, 15, 30], id: \.self) { Text("Cada \($0) min").tag($0) }
+                        }
+                    }
+                }
+            }
+            Tab("Cuentas", systemImage: "person.crop.circle") { Form { ForgeSettings() } }
+            Tab("Comandos", systemImage: "terminal") {
+                Form {
+                    Section {
+                        ForEach($commands) { $command in
+                            HStack(alignment: .top) {
+                                VStack {
+                                    TextField("Nombre", text: $command.name)
+                                    TextField("Script", text: $command.script, axis: .vertical).font(.body.monospaced()).lineLimit(1...6)
+                                }
+                                Button("Quitar", systemImage: "trash") { commands.removeAll { $0.id == command.id } }.labelStyle(.iconOnly)
+                            }
+                        }
+                        Button("Añadir comando") { commands.append(CustomCommand(name: tr("Nuevo comando"))) }
+                    } header: { Text("Comandos propios") } footer: {
+                        Text("Se ejecutan con zsh en la carpeta del repositorio. Disponen de $BRANCH, $SHA y $REPO.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .onChange(of: commands) { CustomCommand.save(commands) }
+                }
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 720)
+        .frame(width: 560, height: 560)
         .task(id: gitPath) {
             let output = try? await GitRunner.run(["--version"], in: FileManager.default.temporaryDirectory)
             version = output?.trimmedString
         }
+    }
+}
+
+/// Quick access to the user's global git configuration and ignore list.
+private struct GlobalFilesSection: View {
+    @State private var files = GlobalGitFiles(excludesFile: nil)
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            row("Configuración global", files.config)
+            row("Gitignore global", files.ignore)
+            if let error { Text(verbatim: error).foregroundStyle(Theme.warning) }
+        } header: { Text("Archivos globales de git") } footer: {
+            Text("Se aplican a todos tus repositorios. Si el archivo no existe, se crea vacío al abrirlo.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .task { files = await GlobalGitFiles.load() }
+    }
+
+    private func row(_ title: LocalizedStringKey, _ url: URL) -> some View {
+        LabeledContent {
+            Button("Abrir") { open(url) { ExternalApp.openText(url) } }
+            Button("Mostrar en Finder", systemImage: "folder") {
+                open(url) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            }
+            .labelStyle(.iconOnly)
+            .help("Mostrar en Finder")
+        } label: {
+            Text(title)
+            Text(verbatim: (url.path as NSString).abbreviatingWithTildeInPath).textSelection(.enabled)
+        }
+    }
+
+    private func open(_ url: URL, _ action: () -> Void) {
+        do {
+            try GlobalGitFiles.createIfMissing(url)
+            error = nil
+            action()
+        } catch { self.error = error.localizedDescription }
     }
 }
 
@@ -85,10 +138,13 @@ private struct ForgeSettings: View {
     @State private var hosts = ForgeHost.custom
     @AppStorage(Notifier.minutesKey) private var minutes = 0
     @State private var isDenied = false
+    @State private var signIns = 0
 
     var body: some View {
         Section {
-            ForEach(ForgeHost.known, id: \.host) { TokenRow(host: $0.host, kind: $0.kind) }
+            if !GitHubLogin.registeredClientID.isEmpty { GitHubLoginRow { signIns += 1 } }
+            // A new identity makes the rows read the keychain again.
+            ForEach(ForgeHost.known, id: \.host) { TokenRow(host: $0.host, kind: $0.kind) }.id(signIns)
             ForEach($hosts) { $host in
                 HStack {
                     TextField("Servidor", text: $host.host, prompt: Text(verbatim: "git.example.com"))

@@ -12,7 +12,10 @@ extension RepositoryStore {
     }
 
     var forge: (any Forge)? {
-        forgeRemote.map { $0.repository.client(token: TokenStore.read($0.repository.host)) }
+        guard let repository = forgeRemote?.repository else { return nil }
+        let credential = TokenStore.credential(repository.host)
+        guard repository.host == "github.com", credential?.refreshToken != nil else { return repository.client(token: credential?.token) }
+        return repository.client(token: credential?.token, freshToken: { try await GitHubAccount.shared.token() })
     }
 
     var forgeName: String { forgeRemote?.repository.kind.rawValue ?? "GitHub" }

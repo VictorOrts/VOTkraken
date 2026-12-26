@@ -1,6 +1,16 @@
 import Foundation
 import Security
 
+/// A token, and how to renew it when it came from signing in and expires.
+struct Credential: Codable, Equatable, Sendable {
+    var token: String
+    var refreshToken: String?
+    var expires: Date?
+
+    /// With some margin, so it does not expire halfway through a request.
+    var needsRenewal: Bool { expires.map { $0.timeIntervalSinceNow < 300 } ?? false }
+}
+
 /// Keeps one token per server in the login keychain, never in preferences.
 enum TokenStore {
     private static func query(_ host: String) -> [String: Any] { [
@@ -10,11 +20,20 @@ enum TokenStore {
         kSecAttrAccount as String: host == "github.com" ? "token" : host,
     ] }
 
-    static func read(_ host: String) -> String? {
+    static func read(_ host: String) -> String? { credential(host)?.token }
+
+    static func credential(_ host: String) -> Credential? {
         var item: CFTypeRef?
         let search = query(host).merging([kSecReturnData as String: true]) { $1 }
         guard SecItemCopyMatching(search as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        // Tokens typed by hand are stored as they are.
+        return (try? JSONDecoder().decode(Credential.self, from: data)) ?? String(data: data, encoding: .utf8).map { Credential(token: $0) }
+    }
+
+    @discardableResult
+    static func save(_ credential: Credential, for host: String) -> Bool {
+        guard credential.refreshToken != nil, let data = try? JSONEncoder().encode(credential) else { return save(credential.token, for: host) }
+        return save(String(decoding: data, as: UTF8.self), for: host)
     }
 
     @discardableResult

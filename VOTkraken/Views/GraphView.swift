@@ -106,9 +106,9 @@ struct GraphView: View {
                 Divider()
                 Toggle("Plegar todos los merges", isOn: Binding(
                     get: { store.folding.foldsAll }, set: { value in Task { await store.setFoldsAllMerges(value) } }))
-            } label: { Image(systemName: "gearshape") }
+            } label: { Label("Columnas y merges", systemImage: "gearshape").labelStyle(.iconOnly) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 18)
-            .help("Columnas y merges").accessibilityLabel("Columnas y merges")
+            .help("Columnas y merges")
         }
         .font(.caption).foregroundStyle(.secondary)
         .padding(.horizontal, 10)
@@ -148,6 +148,7 @@ struct GraphView: View {
                             }
                             Task { await store.select(RepositoryStore.selection(for: row.commit)) }
                         })
+                        .accessibilityAction { Task { await store.select(RepositoryStore.selection(for: row.commit)) } }
                         .contextMenu { if !row.commit.isWIP { menu(for: row.commit) } }
                         .modifier(CommitDragging(store: store, commit: row.commit))
                     }

@@ -8,13 +8,13 @@ enum FileCategory: String, CaseIterable, Sendable {
 
     private static let assetTypes: Set<String> = [
         "png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "icns", "pdf", "ttf", "otf", "woff", "woff2",
-        "mp3", "wav", "ogg", "mp4", "mov", "glb", "gltf", "obj", "fbx", "blend",
+        "strings", "xcstrings", "mp3", "wav", "ogg", "mp4", "mov", "glb", "gltf", "obj", "fbx", "blend",
     ]
     private static let interfaceTypes: Set<String> = [
         "css", "scss", "less", "html", "tsx", "jsx", "vue", "svelte", "storyboard", "xib",
     ]
     private static let configurationTypes: Set<String> = [
-        "json", "yml", "yaml", "toml", "plist", "pbxproj", "lock", "ini", "cfg", "xml", "entitlements", "xcscheme",
+        "json", "yml", "yaml", "toml", "plist", "pbxproj", "lock", "ini", "cfg", "xml", "entitlements", "xcscheme", "xcworkspacedata",
     ]
     private static let interfaceFolders: Set<String> = ["views", "view", "ui", "components", "pages", "screens", "widgets", "styles"]
 
@@ -26,7 +26,7 @@ enum FileCategory: String, CaseIterable, Sendable {
             self = .assets
         } else if ["md", "txt", "rst", "adoc"].contains(type) || name.hasPrefix("license") {
             self = .documents
-        } else if name.hasPrefix(".") || Self.configurationTypes.contains(type) {
+        } else if name.hasPrefix(".") || type.isEmpty || Self.configurationTypes.contains(type) {
             self = .configuration
         } else if parts.dropLast().contains(where: { $0 == "test" || $0.hasSuffix("tests") || $0 == "spec" })
                     || name.contains(".test.") || name.contains(".spec.") || name.hasPrefix("test_") {
@@ -48,6 +48,8 @@ struct CodemapDiagram: Sendable {
         let isExpanded: Bool
         let depth: Int
         let note: String?
+        /// Files inside a folder.
+        let fileCount: Int
         var id: String { path }
     }
 
@@ -57,13 +59,18 @@ struct CodemapDiagram: Sendable {
     }
 
     static let headerHeight: CGFloat = 30
-    private static let padding: CGFloat = 16
-    private static let rowGap: CGFloat = 14
-    private static let columnGap: CGFloat = 54
+    private static let padding: CGFloat = 18
+    private static let rowGap: CGFloat = 16
+    private static let columnGap: CGFloat = 64
 
     /// Parents come before their children.
     private(set) var nodes: [Node] = []
+    /// Between the boxes on screen, one by one.
     private(set) var edges: Set<Edge> = []
+    /// The same relations between siblings only, with how many files they stand for. Readable at a glance.
+    private(set) var overview: [Edge: Int] = [:]
+    /// Relations of the overview that go back and close a cycle.
+    private(set) var cycles: Set<Edge> = []
     private(set) var size = CGSize.zero
 
     init(_ map: Codemap, root: CodemapNode, expanded: Set<String>, notes: [String: String]) {
@@ -79,29 +86,40 @@ struct CodemapDiagram: Sendable {
         for file in map.files.values {
             guard let source = visible[file.path] else { continue }
             for dependency in file.dependencies {
-                if let target = visible[dependency], target != source { edges.insert(Edge(source: source, target: target)) }
+                guard let target = visible[dependency], target != source else { continue }
+                edges.insert(Edge(source: source, target: target))
+                overview[Self.siblings(source, target), default: 0] += 1
             }
         }
 
-        let layout = Self.arrange(root, expanded: expanded, notes: notes, edges: edges, depth: 0)
+        let layout = Self.arrange(root, expanded: expanded, notes: notes, links: overview, depth: 0)
         nodes = layout.nodes
         size = layout.size
+        cycles = layout.cycles
     }
 
-    /// Opens folders level by level while the map stays readable. Folders without code start closed.
-    static func initialExpansion(_ root: CodemapNode, limit: Int = 60) -> Set<String> {
+    /// The two boxes of the same folder that contain each end.
+    private static func siblings(_ source: String, _ target: String) -> Edge {
+        let a = source.split(separator: "/"), b = target.split(separator: "/")
+        let shared = zip(a, b).prefix { $0 == $1 }.count
+        return Edge(source: a.prefix(shared + 1).joined(separator: "/"), target: b.prefix(shared + 1).joined(separator: "/"))
+    }
+
+    /// Opens whole levels while the map stays readable, so it starts as an overview of the architecture.
+    /// Tests and folders without code start closed.
+    static func initialExpansion(_ root: CodemapNode, limit: Int = 18) -> Set<String> {
         var expanded: Set<String> = [], count = root.children.count, level = root.children
-        while !level.isEmpty {
-            var next: [CodemapNode] = []
-            for node in level where node.isFolder && containsCode(node) {
-                guard count + node.children.count - 1 <= limit else { continue }
-                count += node.children.count - 1
-                expanded.insert(node.path)
-                next += node.children
-            }
-            level = next
+        while true {
+            let folders = level.filter { $0.isFolder && containsCode($0) && !isTests($0) }
+            count += folders.reduce(0) { $0 + $1.children.count - 1 }
+            guard !folders.isEmpty, count <= limit else { return expanded }
+            expanded.formUnion(folders.map(\.path))
+            level = folders.flatMap(\.children)
         }
-        return expanded
+    }
+
+    private static func isTests(_ node: CodemapNode) -> Bool {
+        node.isFolder ? node.children.allSatisfy(isTests) : FileCategory(path: node.path) == .tests
     }
 
     private static func containsCode(_ node: CodemapNode) -> Bool {
@@ -113,117 +131,70 @@ struct CodemapDiagram: Sendable {
     private static func cardSize(_ node: CodemapNode, note: String?) -> CGSize {
         let name = (node.path as NSString).lastPathComponent
         let text = (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
-        let width = min(max(text.rounded(.up) + (node.isFolder ? 38 : 26), 84), 230)
-        guard let note else { return CGSize(width: width, height: 32) }
+        let width = min(max(text.rounded(.up) + (node.isFolder ? 44 : 26), node.isFolder ? 130 : 84), 230)
+        let height: CGFloat = node.isFolder ? 48 : 32
+        guard let note else { return CGSize(width: width, height: height) }
         let lines = min((note.count + 27) / 28, 4)
-        return CGSize(width: max(width, 190), height: 36 + CGFloat(lines) * 14)
+        return CGSize(width: max(width, 190), height: height + 4 + CGFloat(lines) * 14)
+    }
+
+    private static func fileCount(_ node: CodemapNode) -> Int {
+        node.isFolder ? node.children.reduce(0) { $0 + fileCount($1) } : 1
     }
 
     private static func arrange(_ node: CodemapNode, expanded: Set<String>, notes: [String: String],
-                                edges: Set<Edge>, depth: Int) -> (nodes: [Node], size: CGSize) {
+                                links: [Edge: Int], depth: Int) -> (nodes: [Node], size: CGSize, cycles: Set<Edge>) {
         let children = node.children.sorted { $0.path < $1.path }
-        var inner: [String: [Node]] = [:], sizes: [String: CGSize] = [:]
+        var inner: [String: [Node]] = [:], sizes: [String: CGSize] = [:], cycles: Set<Edge> = []
         for child in children {
             if child.isFolder, expanded.contains(child.path) {
-                let content = arrange(child, expanded: expanded, notes: notes, edges: edges, depth: depth + 1)
+                let content = arrange(child, expanded: expanded, notes: notes, links: links, depth: depth + 1)
                 inner[child.path] = content.nodes
-                sizes[child.path] = CGSize(width: max(content.size.width + padding * 2, 110),
+                cycles.formUnion(content.cycles)
+                sizes[child.path] = CGSize(width: max(content.size.width + padding * 2, 130),
                                            height: content.size.height + headerHeight + padding)
             } else {
                 sizes[child.path] = cardSize(child, note: notes[child.path])
             }
         }
 
-        // Dependencies between files, lifted to the children of this folder.
-        let prefix = node.path.isEmpty ? 0 : node.path.count + 1
-        func child(of path: String) -> String? {
-            guard prefix == 0 || path.hasPrefix(node.path + "/") else { return nil }
-            let rest = path.dropFirst(prefix)
-            return String(path.prefix(prefix) + (rest.firstIndex(of: "/").map { rest[..<$0] } ?? rest))
+        let names = Set(children.map(\.path))
+        var weights: [String: [String: Int]] = [:]
+        for (edge, count) in links where names.contains(edge.source) && names.contains(edge.target) {
+            weights[edge.source, default: [:]][edge.target] = count
         }
-        var links: [String: Set<String>] = [:]
-        for edge in edges {
-            guard let source = child(of: edge.source), let target = child(of: edge.target), source != target else { continue }
-            links[source, default: []].insert(target)
-        }
-
-        let names = children.map(\.path)
-        let (positions, size) = place(names, sizes: sizes, links: links)
+        let placed = place(children.map(\.path), sizes: sizes, links: weights)
+        cycles.formUnion(placed.cycles)
         var nodes: [Node] = []
         for child in children {
-            let origin = positions[child.path]!
+            let origin = placed.positions[child.path]!
             nodes.append(Node(path: child.path, rect: CGRect(origin: origin, size: sizes[child.path]!),
                               isFolder: child.isFolder, isExpanded: inner[child.path] != nil, depth: depth,
-                              note: inner[child.path] == nil ? notes[child.path] : nil))
+                              note: inner[child.path] == nil ? notes[child.path] : nil, fileCount: fileCount(child)))
             for item in inner[child.path] ?? [] {
                 nodes.append(Node(path: item.path,
                                   rect: item.rect.offsetBy(dx: origin.x + padding, dy: origin.y + headerHeight),
-                                  isFolder: item.isFolder, isExpanded: item.isExpanded, depth: item.depth, note: item.note))
+                                  isFolder: item.isFolder, isExpanded: item.isExpanded, depth: item.depth, note: item.note,
+                                  fileCount: item.fileCount))
             }
         }
-        return (nodes, size)
+        return (nodes, placed.size, cycles)
     }
 
     private static let targetAspect: CGFloat = 1.5
 
-    /// Dependencies set the order; the shape stays close to a window so the whole map can be read at once.
+    /// Always the same reading order: each box is to the left of what it uses. Only cycles go back.
+    /// Boxes without relations go below, in rows.
     private static func place(_ names: [String], sizes: [String: CGSize],
-                              links: [String: Set<String>]) -> ([String: CGPoint], CGSize) {
-        guard !names.isEmpty else { return ([:], .zero) }
-        let linked = Set(links.keys).union(links.values.joined())
-        let ranked = columns(names.filter(linked.contains), links: links)
-        let loose = names.filter { !linked.contains($0) }
-        let hasBoxes = sizes.values.contains { $0.height > 120 }
+                              links: [String: [String: Int]]) -> (positions: [String: CGPoint], size: CGSize, cycles: Set<Edge>) {
+        let linked = Set(links.keys).union(links.values.flatMap(\.keys))
+        let (columns, cycles) = columns(names.filter(linked.contains), links: links)
+        let area = names.reduce(0) { $0 + (sizes[$1]!.width + columnGap) * (sizes[$1]!.height + rowGap) }
+        let maxHeight = max((area / targetAspect).squareRoot(), names.map { sizes[$0]!.height }.max() ?? 0, 260)
 
-        if hasBoxes, names.count <= 80 {
-            // Big loose boxes first among the loose ones, so small cards fill the gaps.
-            let order = ranked.flatMap { $0 } + loose.sorted { (sizes[$0]!.height, $1) > (sizes[$1]!.height, $0) }
-            return pack(order, sizes: sizes)
-        }
-        return flow(ranked, loose: loose, sizes: sizes)
-    }
-
-    /// Drops each box into the highest free spot, trying several widths and keeping the best shape.
-    private static func pack(_ names: [String], sizes: [String: CGSize]) -> ([String: CGPoint], CGSize) {
-        let gap: CGFloat = 26
-        let area = names.reduce(0) { $0 + (sizes[$1]!.width + gap) * (sizes[$1]!.height + gap) }
-        let widest = names.map { sizes[$0]!.width }.max() ?? 0
-        var best: ([String: CGPoint], CGSize)?, bestScore = CGFloat.infinity
-
-        for factor in [1.0, 1.15, 1.3, 1.5, 1.75, 2.0] as [CGFloat] {
-            let limit = max(widest, area.squareRoot() * factor)
-            var placed: [(name: String, rect: CGRect)] = [], size = CGSize.zero
-            for name in names {
-                let item = sizes[name]!
-                var spot: CGPoint?
-                for x in Set([0] + placed.flatMap { [$0.rect.minX, $0.rect.maxX + gap] }).sorted() where x + item.width <= limit + 0.5 {
-                    let y = placed.filter { $0.rect.minX < x + item.width + gap && $0.rect.maxX + gap > x }
-                        .map { $0.rect.maxY + gap }.max() ?? 0
-                    if y < spot?.y ?? .infinity { spot = CGPoint(x: x, y: y) }
-                }
-                let rect = CGRect(origin: spot ?? CGPoint(x: 0, y: size.height + gap), size: item)
-                placed.append((name, rect))
-                size = CGSize(width: max(size.width, rect.maxX), height: max(size.height, rect.maxY))
-            }
-            // The side that limits the zoom in a window of the target shape.
-            let score = max(size.width / targetAspect, size.height)
-            if score < bestScore {
-                bestScore = score
-                best = (Dictionary(uniqueKeysWithValues: placed.map { ($0.name, $0.rect.origin) }), size)
-            }
-        }
-        return best ?? ([:], .zero)
-    }
-
-    /// Cards in columns, users on the left of what they use; columns wrap like words in a paragraph.
-    private static func flow(_ ranked: [[String]], loose: [String], sizes: [String: CGSize]) -> ([String: CGPoint], CGSize) {
-        let all = ranked.flatMap { $0 } + loose
-        let area = all.reduce(0) { $0 + (sizes[$1]!.width + columnGap) * (sizes[$1]!.height + rowGap) }
-        let maxHeight = max((area / targetAspect).squareRoot(), 180)
-        let maxWidth = max((area * targetAspect).squareRoot() * 1.1, 240)
-
+        // A column that is too tall continues in another one next to it.
         var blocks: [[String]] = []
-        for column in ranked {
+        for column in columns {
             var block: [String] = [], height: CGFloat = 0
             for name in column {
                 if !block.isEmpty, height + sizes[name]!.height > maxHeight {
@@ -235,69 +206,96 @@ struct CodemapDiagram: Sendable {
             }
             if !block.isEmpty { blocks.append(block) }
         }
+        func height(_ block: [String]) -> CGFloat { block.reduce(-rowGap) { $0 + sizes[$1]!.height + rowGap } }
 
-        var positions: [String: CGPoint] = [:], cursor = CGPoint.zero, rowHeight: CGFloat = 0, right: CGFloat = 0
-        func advance(_ width: CGFloat, by gap: CGFloat, height: CGFloat) -> CGPoint {
-            if cursor.x > 0, cursor.x + width > maxWidth {
-                cursor = CGPoint(x: 0, y: cursor.y + rowHeight + rowGap * 2)
-                rowHeight = 0
-            }
-            defer { cursor.x += width + gap }
-            rowHeight = max(rowHeight, height)
-            right = max(right, cursor.x + width)
-            return cursor
-        }
+        var positions: [String: CGPoint] = [:], x: CGFloat = 0, right: CGFloat = 0
+        let tallest = blocks.map(height).max() ?? 0
         for block in blocks {
             let width = block.map { sizes[$0]!.width }.max()!
-            let height = block.reduce(-rowGap) { $0 + sizes[$1]!.height + rowGap }
-            var origin = advance(width, by: columnGap, height: height)
+            var y = (tallest - height(block)) / 2
             for name in block {
-                positions[name] = origin
-                origin.y += sizes[name]!.height + rowGap
+                positions[name] = CGPoint(x: x, y: y)
+                y += sizes[name]!.height + rowGap
             }
+            right = x + width
+            x = right + columnGap
         }
-        if !blocks.isEmpty, !loose.isEmpty {
-            cursor = CGPoint(x: 0, y: cursor.y + rowHeight + rowGap * 2)
-            rowHeight = 0
+
+        // Tall boxes first, so each row wastes little space.
+        let loose = names.filter { !linked.contains($0) }.sorted { (sizes[$0]!.height, $1) > (sizes[$1]!.height, $0) }
+        let maxWidth = max(right, (area * targetAspect).squareRoot(), 240)
+        var cursor = CGPoint(x: 0, y: blocks.isEmpty ? 0 : tallest + rowGap * 2), rowHeight: CGFloat = 0
+        for name in loose {
+            let item = sizes[name]!
+            if cursor.x > 0, cursor.x + item.width > maxWidth {
+                cursor = CGPoint(x: 0, y: cursor.y + rowHeight + rowGap)
+                rowHeight = 0
+            }
+            positions[name] = cursor
+            right = max(right, cursor.x + item.width)
+            cursor.x += item.width + rowGap
+            rowHeight = max(rowHeight, item.height)
         }
-        for name in loose { positions[name] = advance(sizes[name]!.width, by: rowGap, height: sizes[name]!.height) }
-        return (positions, CGSize(width: right, height: cursor.y + rowHeight))
+        return (positions, CGSize(width: right, height: loose.isEmpty ? tallest : cursor.y + rowHeight), cycles)
     }
 
-    private static func columns(_ names: [String], links: [String: Set<String>]) -> [[String]] {
-        // Drop the edges that close a cycle, then use the longest path from a root as the column.
-        var state: [String: Int] = [:], order: [String] = [], forward: [String: [String]] = [:]
-        func visit(_ name: String) {
-            state[name] = 1
-            for target in (links[name] ?? []).sorted() where state[target] != 1 {
-                forward[name, default: []].append(target)
-                if state[target] == nil { visit(target) }
+    /// An order in which the relations that go back weigh as little as possible (Eades, Lin and Smyth).
+    private static func sequence(_ names: [String], links: [String: [String: Int]]) -> [String] {
+        var incoming: [String: [String: Int]] = [:]
+        for (source, targets) in links { for (target, weight) in targets { incoming[target, default: [:]][source] = weight } }
+        var out = links.mapValues { $0.values.reduce(0, +) }, into = incoming.mapValues { $0.values.reduce(0, +) }
+        var remaining = names, first: [String] = [], last: [String] = []
+        while !remaining.isEmpty {
+            let index: Int
+            if let sink = remaining.firstIndex(where: { out[$0, default: 0] == 0 }) {
+                index = sink
+                last.append(remaining[sink])
+            } else {
+                index = remaining.firstIndex { into[$0, default: 0] == 0 } ?? remaining.indices.max {
+                    let a = remaining[$0], b = remaining[$1]
+                    return (out[a, default: 0] - into[a, default: 0], b) < (out[b, default: 0] - into[b, default: 0], a)
+                }!
+                first.append(remaining[index])
             }
-            state[name] = 2
-            order.append(name)
+            let name = remaining.remove(at: index)
+            for (target, weight) in links[name] ?? [:] { into[target, default: 0] -= weight }
+            for (source, weight) in incoming[name] ?? [:] { out[source, default: 0] -= weight }
         }
-        for name in names where state[name] == nil { visit(name) }
-        var rank: [String: Int] = [:]
-        for name in order.reversed() {
+        return first + last.reversed()
+    }
+
+    private static func columns(_ names: [String], links: [String: [String: Int]]) -> ([[String]], Set<Edge>) {
+        guard !names.isEmpty else { return ([], []) }
+        let order = sequence(names, links: links)
+        let position = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        var forward: [String: [String]] = [:], cycles: Set<Edge> = [], rank: [String: Int] = [:]
+        for (source, targets) in links {
+            for target in targets.keys {
+                if position[source]! < position[target]! { forward[source, default: []].append(target) }
+                else { cycles.insert(Edge(source: source, target: target)) }
+            }
+        }
+        // The longest path from a root is the column.
+        for name in order {
             for target in forward[name] ?? [] { rank[target] = max(rank[target] ?? 0, (rank[name] ?? 0) + 1) }
         }
-        var columns = Array(repeating: [String](), count: (rank.values.max() ?? -1) + 1)
-        if columns.isEmpty, !names.isEmpty { columns = [[]] }
+        var columns = Array(repeating: [String](), count: (rank.values.max() ?? 0) + 1)
         for name in names { columns[rank[name] ?? 0].append(name) }
 
         // Order each column by the average position of its users, which removes most crossings.
-        for index in columns.indices.dropFirst() {
-            let previous = columns[..<index].reduce(into: [String: Double]()) { result, column in
-                for (row, name) in column.enumerated() { result[name] = Double(row) / Double(column.count) }
+        var users: [String: [String]] = [:], row: [String: Double] = [:]
+        for (source, targets) in forward { for target in targets { users[target, default: []].append(source) } }
+        for index in columns.indices {
+            if index > 0 {
+                let weights = Dictionary(uniqueKeysWithValues: columns[index].map { name in
+                    let rows = (users[name] ?? []).compactMap { row[$0] }.sorted()
+                    return (name, rows.isEmpty ? 1 : rows.reduce(0, +) / Double(rows.count))
+                })
+                columns[index].sort { (weights[$0]!, $0) < (weights[$1]!, $1) }
             }
-            func weight(_ name: String) -> Double {
-                let rows = previous.filter { forward[$0.key]?.contains(name) == true }.map(\.value)
-                return rows.isEmpty ? 1 : rows.reduce(0, +) / Double(rows.count)
-            }
-            let weights = Dictionary(uniqueKeysWithValues: columns[index].map { ($0, weight($0)) })
-            columns[index].sort { (weights[$0]!, $0) < (weights[$1]!, $1) }
+            for (position, name) in columns[index].enumerated() { row[name] = Double(position) / Double(columns[index].count) }
         }
-        return columns
+        return (columns, cycles)
     }
 }
 

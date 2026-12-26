@@ -37,6 +37,7 @@
 
 ## 5. App
 - [~] Ajustes: ruta de git, pull por defecto y fetch automático
+- [~] Ajustes: abrir el gitignore y la configuración globales de git
 - [~] Icono
 - [~] Reabrir las pestañas de la sesión anterior
 - [~] Paleta de comandos
@@ -69,7 +70,7 @@
 - [~] Pull requests apiladas (ramas y push con test; falta crear las pull requests con un token real)
 
 ## 8. Necesitan una decisión o cuenta tuya
-- [ ] Iniciar sesión en GitHub desde el navegador (requiere registrar una app OAuth; hoy se usa un token)
+- [~] Iniciar sesión en GitHub desde el navegador, con renovación automática (con test; falta el Client ID de la app OAuth en `GitHubLogin.swift` y probarlo con una cuenta)
 - [ ] Revisión y mensajes de commit con IA (requiere elegir proveedor y clave de API)
 - [ ] Firma con Developer ID y notarización (requiere cuenta de Apple Developer)
 - [ ] Actualizaciones automáticas (requiere un sitio donde publicar versiones)
@@ -104,7 +105,8 @@ Rendimiento y calidad
 - [x] No refrescar por cambios en carpetas ignoradas, como `build/` o `node_modules/`
 - [~] Cargar más commits al llegar al final, sin pulsar el botón
 - [x] Pedir confirmación antes de mostrar diffs de más de 20.000 líneas y recortar líneas enormes
-- [~] Tests de interfaz y auditoría de accesibilidad (escritos; macOS pide permiso para ejecutarlos y falta un repaso con VoiceOver)
+- [x] Tests de interfaz: preparar y hacer commit, y abrir todas las pantallas en inglés
+- [~] Accesibilidad: nombres en campos, menús y diagrama, y activar commits del grafo (falta repetir la auditoría y un repaso con VoiceOver)
 - [~] Integración continua en `.github/workflows/ci.yml` (falta el primer push para verla funcionar)
 
 ## 10. Ideas de Fork
@@ -122,3 +124,14 @@ Rendimiento y calidad
 - [x] Historial de un fragmento de código
 - [x] Estadísticas del repositorio
 - [~] Grupos de repositorios
+
+## 11. Codemap e interfaz
+
+- [x] Relaciones reales: sin contar comentarios, textos, tipos privados ni anidados; con alias `@/` y nombres `.js` de TypeScript
+- [x] Vista general por carpetas, siempre de izquierda (quien usa) a derecha (lo usado), con las dependencias circulares marcadas
+- [x] A qué archivos puede afectar un cambio, y relaciones de carpetas enteras
+- [x] Archivos nuevos sin `git add`, solo código, y recordar lo abierto al cambiar de pantalla
+- [~] Un clic selecciona y doble clic abre la carpeta, con zoom hacia ella
+- [x] Barra lateral: ramas remotas dentro de su remoto y sin secciones vacías
+- [x] Ajustes en pestañas y revisión sin panel vacío
+- [~] ⌘1 a ⌘6 para cambiar de pantalla; buscar commits lleva al grafo

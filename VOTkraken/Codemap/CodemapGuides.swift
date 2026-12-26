@@ -27,6 +27,23 @@ struct CodemapTour: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+enum CodemapMode: String, CaseIterable, Sendable {
+    case dependencies = "Dependencias", size = "Tamaño"
+}
+
+/// What the user has open in the map.
+struct CodemapState: Sendable {
+    var mode = CodemapMode.dependencies
+    var coloring = CodemapColoring.category
+    /// `nil` until the first map is ready.
+    var expanded: Set<String>?
+    var selected: String?
+    /// Folder shown by the size view.
+    var directory = ""
+    var codeOnly = true
+    var showsFiles = false
+}
+
 /// How the map was arranged, to come back to it.
 struct CodemapBookmark: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()

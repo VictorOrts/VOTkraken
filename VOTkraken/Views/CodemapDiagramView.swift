@@ -22,9 +22,16 @@ struct CodemapPalette {
     let map: Codemap
     let coloring: CodemapColoring
     let changed: Set<String>
+    /// Unchanged files that use something changed.
+    private let affected: Set<String>
+
+    init(map: Codemap, coloring: CodemapColoring, changed: Set<String>) {
+        (self.map, self.coloring, self.changed) = (map, coloring, changed)
+        affected = coloring == .changes ? Set(changed.flatMap { map.files[$0]?.dependents ?? [] }).subtracting(changed) : []
+    }
 
     func color(_ path: String, isFolder: Bool) -> Color {
-        let files = isFolder ? map.files.values.filter { $0.path.hasPrefix(path + "/") } : [map.files[path]].compactMap { $0 }
+        let files = map.files(in: path)
         switch coloring {
         case .category:
             guard isFolder else { return FileCategory(path: path).color }
@@ -38,7 +45,8 @@ struct CodemapPalette {
             let heat = log(Double(activity) + 1) / log(Double(map.maxActivity) + 1)
             return Color(hue: 0.55 - 0.53 * heat, saturation: 0.7, brightness: 0.6 + 0.35 * heat)
         case .changes:
-            return files.contains { changed.contains($0.path) } ? Theme.warning : Theme.neutral
+            if files.contains(where: { changed.contains($0.path) }) { return Theme.warning }
+            return files.contains { affected.contains($0.path) } ? Theme.accent : Theme.neutral
         }
     }
 }
@@ -57,9 +65,11 @@ struct CodemapDiagramView: View {
     @State private var viewport = CGSize.zero
     /// Until the user moves the map, it keeps fitting the window.
     @State private var hasMoved = false
+    /// A folder about to change size and where its corner is on screen.
+    @State private var anchor: (path: String, point: CGPoint)?
 
     /// The node whose relations are highlighted.
-    private var focus: String? { hovered ?? selected }
+    private var focus: String? { selected ?? hovered }
 
     var body: some View {
         let byPath = Dictionary(uniqueKeysWithValues: diagram.nodes.map { ($0.path, $0) })
@@ -69,21 +79,27 @@ struct CodemapDiagramView: View {
             context.scaleBy(x: scale, y: scale)
             let shown = CGRect(x: -offset.width / scale, y: -offset.height / scale,
                                width: size.width / scale, height: size.height / scale)
-            let edges = diagram.edges.filter { touches($0, focus) }
+            // Without a selection only siblings are joined; the exact relations appear for the chosen box.
+            let edges = diagram.edges.filter { belongs($0.source, to: focus) != belongs($0.target, to: focus) }
             let related = Set(edges.flatMap { [$0.source, $0.target] })
             let isFocused = !related.isEmpty
 
             for node in diagram.nodes where node.isExpanded && node.rect.intersects(shown) { drawFolder(node, in: context) }
-            for edge in diagram.edges {
+            if !isFocused {
+                for (edge, count) in diagram.overview {
+                    guard let source = byPath[edge.source]?.rect, let target = byPath[edge.target]?.rect else { continue }
+                    let isCycle = diagram.cycles.contains(edge)
+                    draw(from: source, to: target, color: isCycle ? Theme.removed.opacity(0.65) : Theme.ink.opacity(0.32),
+                         width: 1 + min(log2(CGFloat(count)), 4) * 0.55, goesBack: isCycle, in: context)
+                }
+            }
+            for edge in edges {
                 guard let source = byPath[edge.source]?.rect, let target = byPath[edge.target]?.rect else { continue }
-                let color: Color = !isFocused ? Theme.ink.opacity(0.22)
-                    : !edges.contains(edge) ? Theme.ink.opacity(0.05)
-                    : belongs(edge.source, to: focus) ? Theme.accent : Theme.warning
-                draw(from: source, to: target, color: color, width: edges.contains(edge) ? 1.8 : 1, in: context)
+                draw(from: source, to: target, color: belongs(edge.source, to: focus) ? Theme.accent : Theme.warning, width: 1.8, in: context)
             }
             for node in diagram.nodes where !node.isExpanded && node.rect.intersects(shown) {
                 var layer = context
-                layer.opacity = isFocused && !related.contains(node.path) ? 0.35 : 1
+                layer.opacity = isFocused && !related.contains(node.path) && node.path != selected ? 0.3 : 1
                 drawCard(node, color: colors[node.path] ?? .gray, in: layer)
             }
         }
@@ -94,19 +110,33 @@ struct CodemapDiagramView: View {
                 offset.height += $0.height
             } onZoom: { zoom($0, around: $1) } onHover: { point in
                 hovered = point.flatMap(node(at:)).flatMap { $0.isExpanded ? nil : $0.path }
-            } onClick: { click($0) }
+            } onClick: { click($0, count: $1) }
         }
+        // Before the controls: a label on the whole view would replace theirs.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Diagrama de dependencias. El árbol de archivos permite recorrerlo.")
         .overlay(alignment: .bottomTrailing) { controls }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             viewport = size
             if !hasMoved { fit() }
         }
         .onChange(of: revealed) { reveal(byPath) }
-        .onChange(of: diagram.nodes.map(\.path)) {
-            if revealed != nil { reveal(byPath) } else if !hasMoved { fit() }
+        .onChange(of: diagram.nodes.map { $0.isExpanded ? $0.path + "/" : $0.path }) { old, new in
+            let opened = Set(new.filter { $0.hasSuffix("/") }).subtracting(old)
+            if revealed != nil {
+                reveal(byPath)
+            } else if opened.count == 1, let path = opened.first, let rect = byPath[String(path.dropLast())]?.rect {
+                show(rect)
+            } else if hasMoved, let anchor, let rect = byPath[anchor.path]?.rect {
+                // The folder that was just closed stays under the pointer.
+                offset = CGSize(width: anchor.point.x - rect.minX * scale, height: anchor.point.y - rect.minY * scale)
+            } else {
+                hasMoved = false
+                fit()
+            }
+            anchor = nil
         }
         .clipped()
-        .accessibilityLabel("Diagrama de dependencias. El árbol de archivos permite recorrerlo.")
     }
 
     private var controls: some View {
@@ -137,9 +167,20 @@ struct CodemapDiagramView: View {
 
     private func fit() {
         guard diagram.size.width > 0, diagram.size.height > 0, viewport.width > 48 else { return }
-        scale = min(max(min((viewport.width - 48) / diagram.size.width, (viewport.height - 48) / diagram.size.height), 0.15), 1.2)
+        scale = min(max(min((viewport.width - 64) / diagram.size.width, (viewport.height - 64) / diagram.size.height), 0.15), 1.2)
         offset = CGSize(width: (viewport.width - diagram.size.width * scale) / 2,
                         height: (viewport.height - diagram.size.height * scale) / 2)
+    }
+
+    /// Keeps the whole map if it is readable; otherwise moves to the folder that was just opened.
+    private func show(_ rect: CGRect) {
+        fit()
+        guard scale < 0.7, viewport.width > 48 else { return }
+        hasMoved = true
+        scale = min(max(min((viewport.width - 48) / rect.width, (viewport.height - 48) / rect.height), 0.7), 1)
+        // A folder larger than the window starts at its top left corner.
+        offset = CGSize(width: rect.width * scale > viewport.width ? 24 - rect.minX * scale : center.x - rect.midX * scale,
+                        height: rect.height * scale > viewport.height ? 24 - rect.minY * scale : center.y - rect.midY * scale)
     }
 
     private func reveal(_ nodes: [String: CodemapDiagram.Node]) {
@@ -155,16 +196,18 @@ struct CodemapDiagramView: View {
         return diagram.nodes.last { $0.rect.contains(position) }
     }
 
-    private func click(_ point: CGPoint) {
+    /// One click selects; a second one, or the arrow, opens and closes folders.
+    private func click(_ point: CGPoint, count: Int) {
         guard let node = node(at: point) else { selected = nil; return }
-        if node.isFolder {
-            // The body of an open folder is background; only its title closes it.
-            let y = (point.y - offset.height) / scale
-            guard !node.isExpanded || y < node.rect.minY + CodemapDiagram.headerHeight else { selected = nil; return }
+        let position = CGPoint(x: (point.x - offset.width) / scale - node.rect.minX, y: (point.y - offset.height) / scale - node.rect.minY)
+        // The body of an open folder is background.
+        guard !node.isExpanded || position.y < CodemapDiagram.headerHeight else { selected = nil; return }
+        if node.isFolder, count == 2 || (count == 1 && position.x < 24) {
+            anchor = (node.path, CGPoint(x: node.rect.minX * scale + offset.width, y: node.rect.minY * scale + offset.height))
             toggle(node.path)
             selected = node.path
-        } else {
-            selected = selected == node.path ? nil : node.path
+        } else if count == 1 {
+            selected = selected == node.path && !node.isFolder ? nil : node.path
         }
     }
 
@@ -174,10 +217,6 @@ struct CodemapDiagramView: View {
     private func belongs(_ path: String, to focus: String?) -> Bool {
         guard let focus else { return false }
         return path == focus || path.hasPrefix(focus + "/")
-    }
-
-    private func touches(_ edge: CodemapDiagram.Edge, _ focus: String?) -> Bool {
-        belongs(edge.source, to: focus) || belongs(edge.target, to: focus)
     }
 
     private func drawFolder(_ node: CodemapDiagram.Node, in context: GraphicsContext) {
@@ -196,40 +235,69 @@ struct CodemapDiagramView: View {
         let name = (node.path as NSString).lastPathComponent
         var clipped = context
         clipped.clip(to: Path(node.rect.insetBy(dx: 6, dy: 2)))
+        if node.isFolder {
+            clipped.draw(Text(verbatim: fileCount(node.fileCount)).font(.system(size: 10)).foregroundStyle(Theme.ink.opacity(0.65)),
+                         at: CGPoint(x: node.rect.minX + 21, y: node.rect.minY + 33), anchor: .leading)
+        }
         clipped.draw(Text(node.isFolder ? "› \(name)/" : name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink),
                      at: CGPoint(x: node.rect.minX + 12, y: node.rect.minY + 16), anchor: .leading)
         if let note = node.note {
             clipped.draw(Text(note).font(.system(size: 10)).foregroundStyle(Theme.ink.opacity(0.65)),
-                         in: CGRect(x: node.rect.minX + 12, y: node.rect.minY + 30,
-                                    width: node.rect.width - 24, height: node.rect.height - 34))
+                         in: CGRect(x: node.rect.minX + 12, y: node.rect.minY + (node.isFolder ? 46 : 30),
+                                    width: node.rect.width - 24, height: node.rect.height - (node.isFolder ? 50 : 34)))
         }
     }
 
-    private func draw(from source: CGRect, to target: CGRect, color: Color, width: CGFloat, in context: GraphicsContext) {
-        let start: CGPoint, end: CGPoint, bend: CGVector
-        if target.minX >= source.maxX || target.maxX <= source.minX {
+    /// Lines go from side to side and pass around the boxes in between. Those that close a cycle go back underneath.
+    private func draw(from source: CGRect, to target: CGRect, color: Color, width: CGFloat, goesBack: Bool = false, in context: GraphicsContext) {
+        var start: CGPoint, end: CGPoint, first: CGVector, second: CGVector
+        if goesBack {
+            start = CGPoint(x: source.midX, y: source.maxY)
+            end = CGPoint(x: target.midX, y: target.maxY)
+            let depth = max(start.y, end.y) + 30
+            (first, second) = (CGVector(dx: 0, dy: depth - start.y), CGVector(dx: 0, dy: depth - end.y))
+        } else if target.minX >= source.maxX || target.maxX <= source.minX {
             let direction: CGFloat = target.minX >= source.maxX ? 1 : -1
             start = CGPoint(x: direction > 0 ? source.maxX : source.minX, y: source.midY)
             end = CGPoint(x: direction > 0 ? target.minX : target.maxX, y: target.midY)
-            bend = CGVector(dx: direction * max(abs(end.x - start.x) * 0.45, 20), dy: 0)
+            let reach = direction * max(abs(end.x - start.x) * 0.45, 20), detour = detour(from: start, to: end)
+            // Leaves from the edge closest to the detour, so it does not cross its own box.
+            start.y += min(max(detour, -source.height / 3), source.height / 3)
+            end.y += min(max(detour, -target.height / 3), target.height / 3)
+            (first, second) = (CGVector(dx: reach, dy: detour), CGVector(dx: -reach, dy: detour))
         } else {
             let direction: CGFloat = target.midY >= source.midY ? 1 : -1
             start = CGPoint(x: source.midX, y: direction > 0 ? source.maxY : source.minY)
             end = CGPoint(x: target.midX, y: direction > 0 ? target.minY : target.maxY)
-            bend = CGVector(dx: 0, dy: direction * max(abs(end.y - start.y) * 0.45, 12))
+            let reach = direction * max(abs(end.y - start.y) * 0.45, 12)
+            (first, second) = (CGVector(dx: 0, dy: reach), CGVector(dx: 0, dy: -reach))
         }
         var line = Path()
         line.move(to: start)
-        line.addCurve(to: end, control1: CGPoint(x: start.x + bend.dx, y: start.y + bend.dy),
-                      control2: CGPoint(x: end.x - bend.dx, y: end.y - bend.dy))
-        context.stroke(line, with: .color(color), lineWidth: width)
+        line.addCurve(to: end, control1: CGPoint(x: start.x + first.dx, y: start.y + first.dy),
+                      control2: CGPoint(x: end.x + second.dx, y: end.y + second.dy))
+        context.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: width, dash: goesBack ? [6, 4] : []))
 
-        let length = max(hypot(bend.dx, bend.dy), 1), ux = bend.dx / length, uy = bend.dy / length
+        let length = max(hypot(second.dx, second.dy), 1), ux = -second.dx / length, uy = -second.dy / length
         var head = Path()
         head.move(to: end)
-        head.addLine(to: CGPoint(x: end.x - ux * 7 - uy * 3.5, y: end.y - uy * 7 + ux * 3.5))
-        head.addLine(to: CGPoint(x: end.x - ux * 7 + uy * 3.5, y: end.y - uy * 7 - ux * 3.5))
+        head.addLine(to: CGPoint(x: end.x - ux * 8 - uy * 4, y: end.y - uy * 8 + ux * 4))
+        head.addLine(to: CGPoint(x: end.x - ux * 8 + uy * 4, y: end.y - uy * 8 - ux * 4))
         head.closeSubpath()
         context.fill(head, with: .color(color))
+    }
+
+    /// How far a line must bend to avoid the cards on its way: up or down, whichever is shorter.
+    private func detour(from start: CGPoint, to end: CGPoint) -> CGFloat {
+        let left = min(start.x, end.x) + 1, right = max(start.x, end.x) - 1
+        var above: CGFloat = 0, below: CGFloat = 0
+        for node in diagram.nodes where !node.isExpanded && node.rect.minX > left && node.rect.maxX < right {
+            let y = start.y + (end.y - start.y) * (node.rect.midX - start.x) / (end.x - start.x)
+            guard node.rect.insetBy(dx: 0, dy: -3).minY < y, node.rect.maxY + 3 > y else { continue }
+            above = max(above, y - node.rect.minY + 10)
+            below = max(below, node.rect.maxY - y + 10)
+        }
+        // The middle of the curve only reaches three quarters of the way to its control points.
+        return (above <= below ? -above : below) / 0.75
     }
 }

@@ -7,7 +7,8 @@ struct PanZoomArea: NSViewRepresentable {
     /// Zoom factor and the point that must stay still.
     let onZoom: (CGFloat, CGPoint) -> Void
     let onHover: (CGPoint?) -> Void
-    let onClick: (CGPoint) -> Void
+    /// The point and the number of clicks so far.
+    let onClick: (CGPoint, Int) -> Void
 
     func makeNSView(context: Context) -> InputView { InputView() }
     func updateNSView(_ view: InputView, context: Context) { view.area = self }
@@ -47,7 +48,7 @@ struct PanZoomArea: NSViewRepresentable {
         }
 
         override func mouseUp(with event: NSEvent) {
-            if !isDragging { area?.onClick(point(event)) }
+            if !isDragging { area?.onClick(point(event), event.clickCount) }
         }
     }
 }

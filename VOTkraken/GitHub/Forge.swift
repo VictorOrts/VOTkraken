@@ -103,9 +103,10 @@ protocol Forge: Sendable {
 }
 
 extension ForgeRepository {
-    func client(token: String?, session: URLSession = .shared) -> any Forge {
+    /// `freshToken` gives the current token when the first one can expire. Only github.com has them.
+    func client(token: String?, session: URLSession = .shared, freshToken: (@Sendable () async throws -> String?)? = nil) -> any Forge {
         switch kind {
-        case .gitHub: GitHubClient(repository: self, token: token, session: session)
+        case .gitHub: GitHubClient(repository: self, token: token, session: session, freshToken: freshToken)
         case .gitLab: GitLabClient(repository: self, token: token, session: session)
         case .bitbucket: BitbucketClient(repository: self, token: token, session: session)
         }
@@ -135,6 +136,7 @@ struct ForgeHTTP: Sendable {
     let base: String
     let headers: [String: String]
     let session: URLSession
+    var freshToken: (@Sendable () async throws -> String?)?
 
     /// A redirect to another server must not carry the token.
     private final class Redirects: NSObject, URLSessionTaskDelegate {
@@ -195,6 +197,8 @@ struct ForgeHTTP: Sendable {
     }
 
     private func data(_ request: URLRequest) async throws -> Data {
+        var request = request
+        if let token = try await freshToken?() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let (data, response) = try await session.data(for: request, delegate: Redirects(["Authorization", "PRIVATE-TOKEN"]))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {

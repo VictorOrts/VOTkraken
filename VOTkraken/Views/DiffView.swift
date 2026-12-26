@@ -200,7 +200,7 @@ private struct DiffView: View {
 
     private func findBar(_ matches: [DiffLine.ID]) -> some View {
         HStack {
-            TextField("Buscar en el diff", text: $query).textFieldStyle(.roundedBorder).frame(maxWidth: 280)
+            TextField("Buscar en el diff", text: $query).accessibilityLabel("Buscar en el diff").textFieldStyle(.roundedBorder).frame(maxWidth: 280)
                 .focused($isQueryFocused)
                 .onSubmit { move(in: matches, by: 1) }
                 .onChange(of: query) { match = 0 }
@@ -406,6 +406,16 @@ struct DiffLineRow: View {
     /// Present when the line can be staged on its own or commented.
     let toggle: (() -> Void)?
 
+    private var numberLabel: String {
+        let number = line.newNumber ?? line.oldNumber ?? 0
+        return switch line.kind {
+        case .added: tr("Línea \(number), añadida")
+        case .removed: tr("Línea \(number), eliminada")
+        case .context: tr("Línea \(number)")
+        case .note: tr("Nota")
+        }
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             HStack(spacing: 0) {
@@ -416,7 +426,8 @@ struct DiffLineRow: View {
             .contentShape(.rect)
             .onTapGesture { toggle?() }
             .help(toggle == nil ? "" : hint)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(numberLabel)
             .accessibilityAddTraits(toggle == nil ? [] : isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { toggle?() }
             CodeText(text: line.text, highlighter: line.kind == .note ? nil : highlighter,

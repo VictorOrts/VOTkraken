@@ -24,7 +24,9 @@ import XCTest
     @discardableResult
     private func git(_ arguments: String...) throws -> String {
         let process = Process(), output = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        // The test runner is sandboxed, where the `/usr/bin/git` shim refuses to work.
+        process.executableURL = URL(fileURLWithPath: "/var/db/xcode_select_link/usr/bin/git")
+        process.environment = ProcessInfo.processInfo.environment.merging(["GIT_CONFIG_GLOBAL": "/dev/null"]) { $1 }
         process.arguments = arguments
         process.currentDirectoryURL = folder
         process.standardOutput = output
@@ -80,6 +82,14 @@ import XCTest
         }
         app.typeKey("k", modifierFlags: .command)
         wait(for: app.textFields["Search actions and branches"].firstMatch)
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["Git"].firstMatch.click()
+        wait(for: app.buttons["Show in Finder"].firstMatch)
+        let capture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        capture.name = "settings"
+        capture.lifetime = .keepAlways
+        add(capture)
     }
 
     func testAccessibility() throws {
@@ -93,7 +103,9 @@ import XCTest
             try app.performAccessibilityAudit(for: [.elementDetection, .sufficientElementDescription, .action, .parentChild]) { issue in
                 XCTContext.runActivity(named: "\(title): \(issue.compactDescription) \(issue.element?.debugDescription.prefix(300) ?? "")") { _ in }
                 print("AUDIT", title, issue.compactDescription, issue.element?.debugDescription.components(separatedBy: "\n").prefix(6).joined(separator: " ") ?? "sin elemento")
-                return true
+                // Groups come from SwiftUI's own layout. A field without a name is ours to fix.
+                let isUnnamedField = issue.auditType == .sufficientElementDescription && issue.element?.elementType == .textField
+                return !isUnnamedField
             }
         }
     }

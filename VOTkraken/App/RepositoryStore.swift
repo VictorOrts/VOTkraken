@@ -165,6 +165,9 @@ final class RepositoryStore: Identifiable {
     private(set) var isBuildingCodemap = false
     private(set) var codemapNotes: [String: String] = [:]
     private(set) var codemapGuides = CodemapGuides()
+    /// Lives here so the map is as the user left it when they come back.
+    var codemapState = CodemapState()
+    @ObservationIgnored private var codemapDate = Date.distantPast
 
     var review: ReviewTarget?
     private(set) var reviewFiles: [FileChange] = []
@@ -632,7 +635,9 @@ final class RepositoryStore: Identifiable {
             else if let file = status.staged.first { await show(FileSelection(file: file, source: .staged)) }
         case .graph:
             if selection == .wip, let head = status.headHash { await select(.commit(head)) }
-        case .codemap: if codemap == nil { await buildCodemap() }
+        case .codemap:
+            // The previous map stays on screen while a newer one is made.
+            if codemap == nil || codemapDate.timeIntervalSinceNow < -30 { await buildCodemap() }
         case .review: break
         case .pullRequests: if pullRequests == nil { await loadPullRequests() }
         case .issues: if issues == nil { await loadIssues() }
@@ -655,6 +660,7 @@ final class RepositoryStore: Identifiable {
             codemapNotes = CodemapNotes.load(directory)
             codemapGuides = CodemapGuides.load(directory)
             codemap = try await Codemap.build(client)
+            codemapDate = .now
         } catch {
             errorMessage = error.localizedDescription
         }

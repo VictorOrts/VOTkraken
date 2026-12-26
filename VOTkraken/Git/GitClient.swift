@@ -165,8 +165,9 @@ struct GitClient: Sendable {
 
     // MARK: Codemap
 
-    func trackedFiles() async throws -> [String] {
-        try await git("ls-files", "-z").fields(separatedBy: 0).filter { !$0.isEmpty }
+    /// Tracked files and new ones that are not ignored.
+    func projectFiles() async throws -> [String] {
+        try await git("ls-files", "-z", "--cached", "--others", "--exclude-standard").fields(separatedBy: 0).filter { !$0.isEmpty }
     }
 
     func fileActivity(days: Int) async throws -> [String: Int] {

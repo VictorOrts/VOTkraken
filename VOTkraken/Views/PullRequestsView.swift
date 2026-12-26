@@ -155,7 +155,7 @@ struct ItemSearch: View {
     @State private var text = ""
 
     var body: some View {
-        TextField(prompt, text: $text).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+        TextField(prompt, text: $text).accessibilityLabel(Text(prompt)).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
             .onSubmit { run(text, includesClosed: query.includesClosed) }
             .onChange(of: text) { if text.isEmpty, !query.text.isEmpty { run("", includesClosed: query.includesClosed) } }
             .onAppear { text = query.text }

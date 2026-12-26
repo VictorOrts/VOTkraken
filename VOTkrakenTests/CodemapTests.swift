@@ -38,6 +38,35 @@ import Testing
         #expect(Set(map.tree(at: "").children.map(\.path)) == ["App", "web", "src", "include", "py"])
         #expect(Set(map.tree(at: "py").children.map(\.path)) == ["py/app"])
     }
+
+    @Test func ignoresNamesThatOtherFilesCannotMean() {
+        let files = [
+            // SwiftUI has a `Group` too: a nested or private one says nothing about who uses it.
+            "Api.swift": "struct Api {\n    struct Group {}\n}\nprivate struct Row {}\n",
+            "View.swift": "// Api in a comment\n/* Api */\nlet a = \"Api\"\nlet b = \"\"\"\nApi\n\"\"\"\nGroup { Row() }\n",
+            "Text.swift": #"let c = "total: \(Api.count(of: "x"))""#,
+            "After.swift": "let url = \"https://x\"\nlet api: Api",
+        ]
+        #expect(DependencyAnalyzer.analyze(files.mapValues { Data($0.utf8) }) == ["Text.swift": ["Api.swift"], "After.swift": ["Api.swift"]])
+    }
+
+    @Test func resolvesAliasesAndCompiledNames() {
+        let files = [
+            "web/src/app/page.tsx": "import { a } from '@/lib/a'\nimport b from '../b.js'\n// import c from './c'\nimport d from '@scope/d'",
+            "web/src/lib/a.ts": "", "web/src/b.ts": "", "web/src/app/c.ts": "", "web/src/d.ts": "",
+        ]
+        #expect(DependencyAnalyzer.analyze(files.mapValues { Data($0.utf8) }) == ["web/src/app/page.tsx": ["web/src/lib/a.ts", "web/src/b.ts"]])
+    }
+
+    @Test func followsAChangeThroughItsUsers() {
+        let map = Codemap(sizes: ["A/a.swift": 1, "A/b.swift": 1, "B/c.swift": 1, "d.swift": 1, "README.md": 1], activity: [:],
+                          dependencies: ["A/b.swift": ["A/a.swift"], "B/c.swift": ["A/b.swift"], "d.swift": ["B/c.swift"], "A/a.swift": ["d.swift"]])
+        #expect(map.affected(by: "A/a.swift") == ["A/b.swift", "B/c.swift", "d.swift"]) // A cycle ends too.
+        #expect(map.affected(by: "A") == ["B/c.swift", "d.swift"])
+        let relations = map.relations(of: "A")
+        #expect(relations.uses == ["d.swift"] && relations.usedBy == ["B/c.swift"])
+        #expect(!map.tree(at: "", codeOnly: true).children.contains { $0.path == "README.md" })
+    }
 }
 
 @Suite struct CodemapDiagramTests {
@@ -65,17 +94,20 @@ import Testing
                 #expect(!rect.intersects(frame), "\(path) / \(other)")
             }
         }
-        // Users come before what they use: to the left, or above when the row is full.
-        for (user, used) in [("App", "Git"), ("App/Main.swift", "App/Store.swift")] {
-            let a = rects[user]!, b = rects[used]!
-            #expect(a.maxX < b.minX || a.maxY < b.minY, "\(user) / \(used)")
+        // Users are always to the left of what they use, except where a cycle goes back.
+        for edge in diagram.overview.keys {
+            let isBefore = rects[edge.source]!.maxX < rects[edge.target]!.minX
+            #expect(isBefore != diagram.cycles.contains(edge), "\(edge)")
         }
+        #expect(diagram.cycles.count == 1)
     }
 
     @Test func collapsedFoldersInheritTheArrowsOfTheirFiles() {
         let diagram = CodemapDiagram(map, root: map.tree(at: ""), expanded: ["App"], notes: [:])
         #expect(diagram.edges == [.init(source: "App/Main.swift", target: "App/Store.swift"),
                                   .init(source: "App/Store.swift", target: "Git")])
+        // From afar, folders are joined with folders, and the count says how many files are behind.
+        #expect(diagram.overview == [.init(source: "App/Main.swift", target: "App/Store.swift"): 1, .init(source: "App", target: "Git"): 2])
     }
 
     @Test func classifiesFiles() {

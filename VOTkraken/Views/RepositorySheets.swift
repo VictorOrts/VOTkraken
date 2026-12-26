@@ -17,7 +17,7 @@ struct StashSheet: View {
         let chosen = files.filter { !excluded.contains($0.path) }
         VStack(alignment: .leading, spacing: 12) {
             Text("Guardar stash").font(.title2.bold())
-            TextField("Nombre (opcional)", text: $name).textFieldStyle(.roundedBorder)
+            TextField("Nombre (opcional)", text: $name).accessibilityLabel("Nombre (opcional)").textFieldStyle(.roundedBorder)
             HStack {
                 Text("\(chosen.count) de \(fileCount(files.count))").foregroundStyle(.secondary)
                 Spacer()
@@ -147,7 +147,7 @@ struct LFSSheet: View {
     private func content(_ info: LFSInfo) -> some View {
         Group {
             HStack {
-                TextField("Patrón, por ejemplo *.psd", text: $pattern).textFieldStyle(.roundedBorder)
+                TextField("Patrón, por ejemplo *.psd", text: $pattern).accessibilityLabel("Patrón, por ejemplo *.psd").textFieldStyle(.roundedBorder)
                 Button("Seguir con LFS") {
                     Task {
                         await store.trackWithLFS(pattern)

@@ -8,7 +8,8 @@ struct GitHubClient: Forge {
     private let graphQL: String
     private let hasToken: Bool
 
-    init(repository: ForgeRepository, token: String?, session: URLSession = .shared) {
+    init(repository: ForgeRepository, token: String?, session: URLSession = .shared,
+         freshToken: (@Sendable () async throws -> String?)? = nil) {
         self.repository = repository
         // GitHub Enterprise serves the same API under its own address.
         let isPublic = repository.host == "github.com"
@@ -17,7 +18,7 @@ struct GitHubClient: Forge {
         hasToken = token?.isEmpty == false
         var headers = ["Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"]
         if let token, !token.isEmpty { headers["Authorization"] = "Bearer \(token)" }
-        http = ForgeHTTP(kind: .gitHub, base: "\(root)repos/\(repository.path)/", headers: headers, session: session)
+        http = ForgeHTTP(kind: .gitHub, base: "\(root)repos/\(repository.path)/", headers: headers, session: session, freshToken: freshToken)
     }
 
     func currentUser() async throws -> String {

@@ -45,12 +45,17 @@ struct ReviewOverview: View {
                 Button("Empezar revisión") { Task { await store.startReview(base: base, head: head, isDirect: isDirect) } }
                     .buttonStyle(.borderedProminent)
                     .disabled(base.isEmpty || head.isEmpty || base == head)
+                if names.count < 2 { Text("Solo hay una rama. Crea otra para poder compararlas.").foregroundStyle(Theme.warning) }
             }
             .frame(width: 420)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onAppear {
                 if base.isEmpty { base = store.references.defaultBranch ?? names.first ?? "" }
-                if head.isEmpty { head = store.currentBranch?.name ?? names.first ?? "" }
+                if head.isEmpty { 
+                    // Comparing a branch with itself says nothing.
+                    let current = store.currentBranch?.name
+                    head = (current == base ? nil : current) ?? names.first { $0 != base && !$0.hasSuffix("/" + base) } ?? base
+                }
             }
         }
     }
@@ -111,7 +116,7 @@ struct ReviewPanel: View {
                 .controlSize(.small)
             }
             if review.pullRequest != nil {
-                TextField("Resumen de la revisión", text: $summary, axis: .vertical)
+                TextField("Resumen de la revisión", text: $summary, axis: .vertical).accessibilityLabel("Resumen de la revisión")
                     .lineLimit(3...6)
                     .textFieldStyle(.roundedBorder)
                 Picker("Veredicto", selection: $verdict) {
@@ -168,7 +173,7 @@ struct CommentEditor: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
-            TextField("Comentario", text: $text, axis: .vertical).lineLimit(3...10).textFieldStyle(.roundedBorder)
+            TextField("Comentario", text: $text, axis: .vertical).accessibilityLabel("Comentario").lineLimit(3...10).textFieldStyle(.roundedBorder)
                 .focused($isFocused)
             HStack {
                 Button("Cancelar", action: cancel)

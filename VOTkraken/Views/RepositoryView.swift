@@ -23,6 +23,8 @@ struct RepositoryView: View {
                 NoticeBar(store: store)
                 switch store.workspace {
                 case .changes: changes
+                case .review where store.review == nil && store.selectedFile == nil:
+                    ReviewOverview(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .graph, .review: split
                 case .codemap: CodemapView(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .issues: IssuesView(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,6 +36,8 @@ struct RepositoryView: View {
         .navigationTitle(store.name)
         .navigationSubtitle(store.status.branch ?? tr("HEAD separado"))
         .searchable(text: $search, prompt: "Buscar commits")
+        // The results are marked on the graph.
+        .onChange(of: search) { if !search.isEmpty, store.workspace != .graph { Task { await store.setWorkspace(.graph) } } }
         .task(id: [search, scope.rawValue]) { await store.search(search, scope: scope) }
         .toolbar { toolbar }
         .task {
@@ -88,6 +92,7 @@ struct RepositoryView: View {
             case .gitFlow: GitFlowSheet(store: store)
             case .statistics: StatisticsSheet(store: store)
             case .stack: StackSheet(store: store)
+            case .worktree: WorktreeSheet(store: store) { folder in Task { await app.open(folder) } }
             }
         }
         .sheet(item: $store.commandOutput) { CommandOutputSheet(output: $0) }
@@ -167,7 +172,11 @@ struct RepositoryView: View {
             Text(LocalizedStringKey(title))
             if count > 0 { Text("\(count)").font(.caption.bold().monospacedDigit()) }
         }
-        .accessibilityLabel(count > 0 ? "\(title), \(count) commits" : title)
+        .accessibilityLabel(countedLabel(title, count))
+    }
+
+    private func countedLabel(_ title: String, _ count: Int) -> String {
+        count > 0 ? "\(title), \(count) commits" : title
     }
 
     @ToolbarContentBuilder
@@ -175,10 +184,10 @@ struct RepositoryView: View {
         ToolbarItemGroup(placement: .primaryAction) {
             Group {
                 Button("Deshacer", systemImage: "arrow.uturn.backward") { Task { await store.undo() } }
-                    .help(store.undoTitle.map { "Deshacer: \($0)" } ?? "Nada que deshacer")
+                    .help(store.undoTitle.map { tr("Deshacer: \($0)") } ?? tr("Nada que deshacer"))
                     .disabled(store.undoTitle == nil)
                 Button("Rehacer", systemImage: "arrow.uturn.forward") { Task { await store.redo() } }
-                    .help(store.redoTitle.map { "Rehacer: \($0)" } ?? "Nada que rehacer")
+                    .help(store.redoTitle.map { tr("Rehacer: \($0)") } ?? tr("Nada que rehacer"))
                     .disabled(store.redoTitle == nil)
                 Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { Task { await store.fetch() } }
                     .help("Fetch de todos los remotos")
@@ -193,6 +202,7 @@ struct RepositoryView: View {
                     Task { await store.pull(pullMode) }
                 }
                 .help("Pull: \(pullMode.title)")
+                .accessibilityLabel(countedLabel(tr("Pull"), store.currentBranch?.behind ?? 0))
                 Menu {
                     Button("Push") { Task { await store.push() } }
                     Button("Force push (with lease)…") { store.confirmForcePush() }
@@ -202,6 +212,7 @@ struct RepositoryView: View {
                     Task { await store.push() }
                 }
                 .help("Push")
+                .accessibilityLabel(countedLabel(tr("Push"), store.currentBranch?.ahead ?? 0))
                 Button("Rama", systemImage: "arrow.triangle.branch") { store.prompt = .branch(at: nil) }
                     .help("Nueva rama").labelStyle(.titleAndIcon)
                 Button("Stash", systemImage: "tray.and.arrow.down") { store.sheet = .stash }
@@ -394,7 +405,7 @@ private struct NameSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title).font(.title3.bold())
             Text(origin).foregroundStyle(.secondary)
-            TextField("Nombre", text: $name).textFieldStyle(.roundedBorder).onSubmit(create)
+            TextField("Nombre", text: $name).accessibilityLabel("Nombre").textFieldStyle(.roundedBorder).onSubmit(create)
             HStack {
                 Spacer()
                 Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)

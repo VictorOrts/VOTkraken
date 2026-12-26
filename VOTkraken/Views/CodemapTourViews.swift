@@ -49,7 +49,7 @@ struct TourEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Recorrido").font(.title2.bold())
-            TextField("Nombre", text: $tour.name).textFieldStyle(.roundedBorder)
+            TextField("Nombre", text: $tour.name).accessibilityLabel("Nombre").textFieldStyle(.roundedBorder)
             List {
                 ForEach($tour.steps) { $step in
                     VStack(alignment: .leading, spacing: 5) {
@@ -59,14 +59,14 @@ struct TourEditor: View {
                             Button("Quitar", systemImage: "trash") { tour.steps.removeAll { $0.id == step.id } }
                                 .labelStyle(.iconOnly).buttonStyle(.borderless)
                         }
-                        TextField("Explicación", text: $step.text, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder)
+                        TextField("Explicación", text: $step.text, axis: .vertical).accessibilityLabel("Explicación").lineLimit(1...5).textFieldStyle(.roundedBorder)
                     }
                     .padding(.vertical, 4)
                 }
                 .onMove { tour.steps.move(fromOffsets: $0, toOffset: $1) }
             }
             .overlay { if tour.steps.isEmpty { Text("Añade archivos con el buscador.").foregroundStyle(.secondary) } }
-            TextField("Buscar un archivo para añadirlo", text: $search).textFieldStyle(.roundedBorder)
+            TextField("Buscar un archivo para añadirlo", text: $search).accessibilityLabel("Buscar un archivo para añadirlo").textFieldStyle(.roundedBorder)
             ForEach(matches, id: \.self) { path in
                 Button { tour.steps.append(.init(path: path)); search = "" } label: {
                     Label { Text(verbatim: path) } icon: { Image(systemName: "plus") }.lineLimit(1)

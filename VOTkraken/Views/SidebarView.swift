@@ -4,10 +4,8 @@ struct SidebarView: View {
     let store: RepositoryStore
     @Environment(AppModel.self) private var app
     @State private var editedRemote: RemoteEdit?
-    @State private var isAddingWorktree = false
     @AppStorage("sidebar.worktrees") private var showWorktrees = true
     @AppStorage("sidebar.submodules") private var showSubmodules = true
-    @AppStorage("sidebar.remotes") private var showRemotes = false
     @AppStorage("sidebar.local") private var showLocal = true
     @AppStorage("sidebar.remote") private var showRemote = true
     @AppStorage("sidebar.tags") private var showTags = false
@@ -21,14 +19,11 @@ struct SidebarView: View {
         List {
             Section { navigation }
             Section {
-                TextField("Filtrar ramas y etiquetas", text: $filter).textFieldStyle(.roundedBorder)
+                TextField("Filtrar ramas y etiquetas", text: $filter).accessibilityLabel("Filtrar ramas y etiquetas").textFieldStyle(.roundedBorder)
             }
             Group { references }.disabled(store.isBusy)
         }
         .listStyle(.sidebar)
-        .sheet(isPresented: $isAddingWorktree) {
-            WorktreeSheet(store: store) { folder in Task { await app.open(folder) } }
-        }
         .sheet(item: $editedRemote) { RemoteSheet(store: store, edit: $0) }
     }
 
@@ -118,11 +113,8 @@ struct SidebarView: View {
                     if let branch = local[node.id] { branchRow(branch, title: node.name) }
                 }
             }
-            Section("Remoto · \(remote.count)", isExpanded: $showRemote) {
-                RefTree(nodes: nodes(store.references.remoteBranches.map(\.fullName)), prefix: "remote:", collapsed: $collapsed) { node in
-                    if let branch = remote[node.id] { remoteRow(branch, title: node.name) }
-                }
-            }
+            Section("Remotos · \(remote.count)", isExpanded: $showRemote) { remotes(remote) }
+            if !store.references.tags.isEmpty {
             Section("Etiquetas · \(store.references.tags.count)", isExpanded: $showTags) {
                 ForEach(store.references.tags.filter { matches($0.name) }) { tag in
                     row(ref: tag.fullRef, hash: tag.hash) { Task { await store.checkout(commit: tag.hash) } } label: {
@@ -136,6 +128,8 @@ struct SidebarView: View {
                     }
                 }
             }
+            }
+            if !store.stashes.isEmpty {
             Section("Stashes · \(store.stashes.count)", isExpanded: $showStashes) {
                 ForEach(store.stashes) { stash in
                     row(ref: nil, hash: stash.hash) {} label: {
@@ -150,11 +144,15 @@ struct SidebarView: View {
                     }
                 }
             }
+            }
+            // The first one is the repository itself.
+            if store.worktrees.count > 1 {
             Section("Worktrees · \(store.worktrees.count)", isExpanded: $showWorktrees) {
                 ForEach(store.worktrees) { worktree in worktreeRow(worktree) }
-                Button("Nuevo worktree…", systemImage: "plus") { isAddingWorktree = true }
+                Button("Nuevo worktree…", systemImage: "plus") { store.sheet = .worktree }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .disabled(store.status.headHash == nil)
+            }
             }
             if !store.submodules.isEmpty {
                 Section("Submódulos · \(store.submodules.count)", isExpanded: $showSubmodules) {
@@ -163,19 +161,42 @@ struct SidebarView: View {
                         .buttonStyle(.plain).foregroundStyle(.secondary)
                 }
             }
-            Section("Remotos · \(store.remotes.count)", isExpanded: $showRemotes) {
-                ForEach(store.remotes) { remote in
-                    Label(remote.name, systemImage: "server.rack")
-                        .help(remote.address)
+    }
+
+    /// Each server with its branches inside.
+    @ViewBuilder
+    private func remotes(_ branches: [String: RemoteBranch]) -> some View {
+        let tree = nodes(store.references.remoteBranches.map(\.fullName))
+        let servers = Set(filter.isEmpty ? store.remotes.map { $0.name + "/" } : [])
+        if filter.isEmpty {
+            ForEach(store.remotes) { remote in
+                let key = "remote:\(remote.name)/"
+                DisclosureGroup(isExpanded: Binding(
+                    get: { !collapsed.contains(key) },
+                    set: { if $0 { collapsed.remove(key) } else { collapsed.insert(key) } }
+                )) {
+                    refs(tree.first { $0.id == remote.name + "/" }?.children ?? [], branches)
+                } label: {
+                    Label(remote.name, systemImage: "server.rack").help(remote.address)
                         .contextMenu {
                             Button("Cambiar URL…") { editedRemote = RemoteEdit(remote: remote) }
                             Button("Quitar…", role: .destructive) { store.confirmDelete(remote) }
                         }
                 }
-                Button("Añadir remoto…", systemImage: "plus") { editedRemote = RemoteEdit(remote: nil) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
             }
+        }
+        refs(tree.filter { !servers.contains($0.id) }, branches)
+        if filter.isEmpty {
+            Button("Añadir remoto…", systemImage: "plus") { editedRemote = RemoteEdit(remote: nil) }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func refs(_ nodes: [PathNode], _ branches: [String: RemoteBranch]) -> some View {
+        RefTree(nodes: nodes, prefix: "remote:", collapsed: $collapsed) { node in
+            if let branch = branches[node.id] { remoteRow(branch, title: node.name) }
+        }
     }
 
     private func row(ref: String?, hash: String, onDoubleClick: @escaping () -> Void,

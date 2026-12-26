@@ -187,7 +187,7 @@ struct FileTreePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Buscar archivo", text: $search).textFieldStyle(.roundedBorder).padding(10)
+            TextField("Buscar archivo", text: $search).accessibilityLabel("Buscar archivo").textFieldStyle(.roundedBorder).padding(10)
             List(search.isEmpty ? nodes : matches, children: \.children, selection: $selected) { node in
                 Label(node.name, systemImage: node.children == nil ? "doc" : "folder")
                     .lineLimit(1).truncationMode(.head).help(node.id)

@@ -63,7 +63,8 @@ struct GitFlowSheet: View {
                     Picker("Tipo", selection: $kind) { ForEach(GitFlowKind.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) } }
                         .pickerStyle(.segmented).labelsHidden()
                     HStack {
-                        TextField(kind.isPublished ? "Versión" : "Nombre", text: $name).textFieldStyle(.roundedBorder)
+                        TextField(kind.isPublished ? "Versión" : "Nombre", text: $name)
+                            .accessibilityLabel(kind.isPublished ? Text("Versión") : Text("Nombre")).textFieldStyle(.roundedBorder)
                         Button("Crear") {
                             let kind = kind, name = name
                             act(tr("Creando rama")) { try await $0.startFlow(kind, name: name, config: config) }

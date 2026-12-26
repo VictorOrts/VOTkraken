@@ -311,6 +311,16 @@
         }
       }
     },
+    "A usa B: A → B": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A uses B: A → B"
+          }
+        }
+      }
+    },
     "Abiertas": {
       "localizations": {
         "en": {
@@ -357,6 +367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "Abrir carpeta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Folder"
           }
         }
       }
@@ -441,6 +461,16 @@
         }
       }
     },
+    "Abrir todas las carpetas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open All Folders"
+          }
+        }
+      }
+    },
     "Abrir todo": {
       "localizations": {
         "en": {
@@ -502,6 +532,16 @@
         }
       }
     },
+    "Actualizando el mapa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating the map"
+          }
+        }
+      }
+    },
     "Actualizando remoto": {
       "localizations": {
         "en": {
@@ -538,6 +578,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Update all"
+          }
+        }
+      }
+    },
+    "Afecta a": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affects"
           }
         }
       }
@@ -859,6 +909,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files"
+          }
+        }
+      }
+    },
+    "Archivos globales de git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global git files"
           }
         }
       }
@@ -1286,6 +1346,26 @@
         }
       }
     },
+    "Cada bloque ocupa lo que pesa el archivo. Pulsa el nombre de una carpeta para entrar en ella.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each block is as big as its file. Click a folder name to go into it."
+          }
+        }
+      }
+    },
+    "Cada caja está a la izquierda de lo que usa. Pulsa una para ver sus relaciones y haz doble clic en una carpeta para abrirla.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each box is to the left of what it uses. Click one to see its relations, and double-click a folder to open it."
+          }
+        }
+      }
+    },
     "Cada rama parte de la anterior y su pull request apunta a ella. Así se revisan cambios grandes por partes.": {
       "localizations": {
         "en": {
@@ -1477,6 +1557,16 @@
         }
       }
     },
+    "Cerrar carpeta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Folder"
+          }
+        }
+      }
+    },
     "Cerrar la issue": {
       "localizations": {
         "en": {
@@ -1493,6 +1583,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close tab"
+          }
+        }
+      }
+    },
+    "Cerrar todas las carpetas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close All Folders"
           }
         }
       }
@@ -1675,6 +1775,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Columns and merges"
+          }
+        }
+      }
+    },
+    "Comandos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commands"
           }
         }
       }
@@ -1890,6 +2000,16 @@
         }
       }
     },
+    "Configuración global": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global config"
+          }
+        }
+      }
+    },
     "Configurando Git Flow": {
       "localizations": {
         "en": {
@@ -2061,6 +2181,16 @@
         }
       }
     },
+    "Copiar y abrir GitHub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy and open GitHub"
+          }
+        }
+      }
+    },
     "Corregir commit": {
       "localizations": {
         "en": {
@@ -2221,6 +2351,16 @@
         }
       }
     },
+    "De código": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code files"
+          }
+        }
+      }
+    },
     "Dejar de aislar": {
       "localizations": {
         "en": {
@@ -2251,12 +2391,12 @@
         }
       }
     },
-    "Depende de": {
+    "Dependencia circular": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Depends on"
+            "value": "Circular dependency"
           }
         }
       }
@@ -2675,6 +2815,16 @@
         }
       }
     },
+    "El código ha caducado. Inicia sesión otra vez.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The code has expired. Sign in again."
+          }
+        }
+      }
+    },
     "El portapapeles no contiene un parche de git.": {
       "localizations": {
         "en": {
@@ -3085,6 +3235,16 @@
         }
       }
     },
+    "Escribe este código en GitHub. Esperando tu permiso…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type this code on GitHub. Waiting for your permission…"
+          }
+        }
+      }
+    },
     "Escribe un mensaje para cada commit con reword.": {
       "localizations": {
         "en": {
@@ -3161,6 +3321,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This file no longer exists."
+          }
+        }
+      }
+    },
+    "Este repositorio aún no tiene archivos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This repository has no files yet"
           }
         }
       }
@@ -3497,6 +3667,16 @@
         }
       }
     },
+    "General": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        }
+      }
+    },
     "Git": {
       "localizations": {
         "en": {
@@ -3578,6 +3758,26 @@
         }
       }
     },
+    "GitHub no pudo iniciar la sesión: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub could not sign you in: %@"
+          }
+        }
+      }
+    },
+    "GitHub no reconoce el Client ID de la app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub does not recognise the app's Client ID."
+          }
+        }
+      }
+    },
     "GitHub: Pull requests, Issues y Contents (lectura y escritura), Checks y Actions (lectura). GitLab: permiso «api». Bitbucket: correo:token, o el token del repositorio.": {
       "localizations": {
         "en": {
@@ -3595,6 +3795,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitLab"
+          }
+        }
+      }
+    },
+    "Gitignore global": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global gitignore"
           }
         }
       }
@@ -3790,6 +4000,26 @@
         }
       }
     },
+    "Has cancelado el inicio de sesión en GitHub.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You cancelled the sign-in on GitHub."
+          }
+        }
+      }
+    },
+    "Hasta dónde puede llegar un cambio: los archivos que lo usan, los que usan a esos, y así sucesivamente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How far a change can reach: the files that use it, the ones that use those, and so on"
+          }
+        }
+      }
+    },
     "Hay coincidencias más antiguas. Usa «Cargar más commits» al final del grafo.": {
       "localizations": {
         "en": {
@@ -3952,6 +4182,16 @@
         }
       }
     },
+    "Iniciar sesión con GitHub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with GitHub"
+          }
+        }
+      }
+    },
     "Instálalo en la terminal con «brew install git-lfs» y vuelve a abrir esta ventana.": {
       "localizations": {
         "en": {
@@ -4000,6 +4240,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Issues"
+          }
+        }
+      }
+    },
+    "La app OAuth no tiene activado «Enable Device Flow» en GitHub.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The OAuth app does not have “Enable Device Flow” turned on at GitHub."
           }
         }
       }
@@ -4115,32 +4365,12 @@
         }
       }
     },
-    "Las flechas van de cada archivo a lo que usa. Pulsa una carpeta para abrirla o cerrarla. Arrastra para moverte y pellizca para acercar.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arrows go from each file to what it uses. Click a folder to open or close it. Drag to move and pinch to zoom."
-          }
-        }
-      }
-    },
     "Letras del título. Con más de 72, GitHub lo corta.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Characters in the title. Beyond 72, GitHub cuts it."
-          }
-        }
-      }
-    },
-    "Leyenda": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Legend"
           }
         }
       }
@@ -4255,6 +4485,36 @@
         }
       }
     },
+    "Línea %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld"
+          }
+        }
+      }
+    },
+    "Línea %lld, añadida": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld, added"
+          }
+        }
+      }
+    },
+    "Línea %lld, eliminada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld, deleted"
+          }
+        }
+      }
+    },
     "Lógica": {
       "extractionState": "manual",
       "localizations": {
@@ -4286,12 +4546,12 @@
         }
       }
     },
-    "Mapa de archivos. Usa el panel lateral para recorrerlo.": {
+    "Mapa de archivos por tamaño. La lista de archivos permite recorrerlo.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File map. Use the side panel to go through it."
+            "value": "Map of files by size. Use the file list to explore it."
           }
         }
       }
@@ -4453,6 +4713,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show the conversation"
+          }
+        }
+      }
+    },
+    "Mostrar la lista de archivos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the file list"
           }
         }
       }
@@ -4707,6 +4977,16 @@
         }
       }
     },
+    "No se han encontrado relaciones con otros archivos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No relations with other files were found."
+          }
+        }
+      }
+    },
     "No se pudieron cargar": {
       "localizations": {
         "en": {
@@ -4723,6 +5003,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not run git"
+          }
+        }
+      }
+    },
+    "No se pudo guardar en el llavero.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save to the keychain."
           }
         }
       }
@@ -5017,6 +5307,16 @@
         }
       }
     },
+    "Opciones del mapa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map options"
+          }
+        }
+      }
+    },
     "Oscuro": {
       "extractionState": "manual",
       "localizations": {
@@ -5184,16 +5484,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fold merge"
-          }
-        }
-      }
-    },
-    "Plegar todo": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Collapse all"
           }
         }
       }
@@ -5649,16 +5939,6 @@
         }
       }
     },
-    "Reanalizar": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Analyse again"
-          }
-        }
-      }
-    },
     "Rebase de %@ sobre %@": {
       "localizations": {
         "en": {
@@ -5887,16 +6167,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Release"
-          }
-        }
-      }
-    },
-    "Remoto · %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remote · %lld"
           }
         }
       }
@@ -6212,6 +6482,16 @@
         }
       }
     },
+    "Se aplican a todos tus repositorios. Si el archivo no existe, se crea vacío al abrirlo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They apply to all your repositories. If a file does not exist, it is created empty when you open it."
+          }
+        }
+      }
+    },
     "Se aplican de arriba abajo, del más antiguo al más reciente. Arrastra para reordenar.": {
       "localizations": {
         "en": {
@@ -6328,16 +6608,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next"
-          }
-        }
-      }
-    },
-    "Sin archivos con seguimiento": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No tracked files"
           }
         }
       }
@@ -6564,12 +6834,32 @@
         }
       }
     },
+    "Solo código": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code Only"
+          }
+        }
+      }
+    },
     "Solo fast-forward": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Fast-forward only"
+          }
+        }
+      }
+    },
+    "Solo hay una rama. Crea otra para poder compararlas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is only one branch. Create another one to compare them."
           }
         }
       }
@@ -6927,6 +7217,26 @@
         }
       }
     },
+    "Usa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses"
+          }
+        }
+      }
+    },
+    "Usa algo que ha cambiado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses something that changed"
+          }
+        }
+      }
+    },
     "Usa la clave GPG o SSH que tengas configurada en git (user.signingkey)": {
       "localizations": {
         "en": {
@@ -6997,6 +7307,16 @@
         }
       }
     },
+    "Ver cambios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Changes"
+          }
+        }
+      }
+    },
     "Ver como imagen": {
       "localizations": {
         "en": {
@@ -7033,6 +7353,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "View in the graph"
+          }
+        }
+      }
+    },
+    "Ver historial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View History"
           }
         }
       }
@@ -7123,6 +7453,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Analyse again"
+          }
+        }
+      }
+    },
+    "Volver a la vista general": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Overview"
           }
         }
       }

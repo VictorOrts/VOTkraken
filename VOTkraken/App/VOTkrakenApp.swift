@@ -36,7 +36,15 @@ struct VOTkrakenApp: App {
                     .keyboardShortcut("w")
                     .disabled(app.selected == nil)
             }
-            CommandGroup(before: .sidebar) { PanelLayout() }
+            CommandGroup(before: .sidebar) {
+                ForEach(Array(Workspace.allCases.enumerated()), id: \.element) { index, section in
+                    Button(tr(title: section.rawValue)) { run { await $0.setWorkspace(section) } }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+                .disabled(app.selected == nil)
+                Divider()
+                PanelLayout()
+            }
             CommandMenu("Repositorio") {
                 Group {
                     Button("Paleta de comandos…") { app.selected?.showsPalette = true }.keyboardShortcut("k")
@@ -53,6 +61,7 @@ struct VOTkrakenApp: App {
                         .keyboardShortcut("z", modifiers: [.command, .option, .shift])
                     Divider()
                     Button("Guardar stash…") { app.selected?.sheet = .stash }
+                    Button("Nuevo worktree…") { app.selected?.sheet = .worktree }.disabled(app.selected?.status.headHash == nil)
                     Button("Git Flow…") { app.selected?.sheet = .gitFlow }
                     Button("Ramas apiladas…") { app.selected?.sheet = .stack }
                     Button("Estadísticas…") { app.selected?.sheet = .statistics }

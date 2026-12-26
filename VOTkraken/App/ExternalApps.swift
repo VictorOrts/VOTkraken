@@ -42,6 +42,14 @@ struct ExternalApp: Identifiable, Hashable {
         NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 
+    /// For files without extension, which macOS may not know how to open: falls back to TextEdit.
+    @MainActor static func openText(_ url: URL) {
+        let id = UserDefaults.standard.string(forKey: editorKey) ?? ""
+        guard let app = editors.first(where: { $0.id == id })?.url
+            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") else { return }
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
     @MainActor static func openInTerminal(_ folder: URL) {
         let id = UserDefaults.standard.string(forKey: terminalKey) ?? ""
         guard let app = (terminals.first { $0.id == id } ?? terminals.first)?.url else { return }

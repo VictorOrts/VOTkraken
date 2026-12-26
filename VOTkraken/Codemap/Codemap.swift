@@ -9,16 +9,18 @@ struct CodemapFile: Identifiable, Hashable, Sendable {
     var dependencies: [String] = []
     var dependents: [String] = []
     var id: String { path }
+    /// Neither documents, settings nor images: what a map of the program is about.
+    var isCode: Bool { [.logic, .interface, .tests].contains(FileCategory(path: path)) }
 }
 
-/// The tracked files of a repository with their weight, activity and relations.
+/// The files of a repository with their weight, activity and relations.
 struct Codemap: Sendable {
     static let activityDays = 90
     let files: [String: CodemapFile]
     let maxActivity: Int
 
     static func build(_ client: GitClient) async throws -> Codemap {
-        async let pathsTask = client.trackedFiles()
+        async let pathsTask = client.projectFiles()
         async let activityTask = client.fileActivity(days: activityDays)
         let (paths, activity) = try await (pathsTask, activityTask)
         var sizes: [String: Int] = [:], sources: [String: Data] = [:]
@@ -49,9 +51,32 @@ struct Codemap: Sendable {
     }
 
     /// The file tree below `directory` ("" for the root).
-    func tree(at directory: String) -> CodemapNode {
-        let prefix = directory.isEmpty ? "" : directory + "/"
-        return Self.node(directory, files.values.filter { $0.path.hasPrefix(prefix) }, depth: prefix.count)
+    func tree(at directory: String, codeOnly: Bool = false) -> CodemapNode {
+        let inside = files(in: directory), code = codeOnly ? inside.filter(\.isCode) : inside
+        // A folder of documents alone is still worth showing.
+        return Self.node(directory, code.isEmpty ? inside : code, depth: directory.isEmpty ? 0 : directory.count + 1)
+    }
+
+    /// Every file below a folder, or the file itself.
+    func files(in path: String) -> [CodemapFile] {
+        if let file = files[path] { return [file] }
+        return path.isEmpty ? Array(files.values) : files.values.filter { $0.path.hasPrefix(path + "/") }
+    }
+
+    /// Files outside `path` that its contents use directly, and the reverse.
+    func relations(of path: String) -> (uses: [String], usedBy: [String]) {
+        let inside = files(in: path), own = Set(inside.map(\.path))
+        return (Set(inside.flatMap(\.dependencies)).subtracting(own).sorted(), Set(inside.flatMap(\.dependents)).subtracting(own).sorted())
+    }
+
+    /// Everything that a change here could reach, step by step through the files that use it.
+    func affected(by path: String) -> Set<String> {
+        let own = Set(files(in: path).map(\.path))
+        var reached = own, pending = Array(own)
+        while let next = pending.popLast() {
+            for user in files[next]?.dependents ?? [] where reached.insert(user).inserted { pending.append(user) }
+        }
+        return reached.subtracting(own)
     }
 
     private static func node(_ path: String, _ files: [CodemapFile], depth: Int) -> CodemapNode {
@@ -157,9 +182,9 @@ enum Treemap {
 }
 
 /// Approximates relations between files without compiling: relative imports, plus references to
-/// types that a single file declares. Names in comments count too, so treat it as a guide.
+/// types that a single file declares at its top level. It does not resolve scopes, so treat it as a guide.
 enum DependencyAnalyzer {
-    private static let typed: Set<String> = ["swift", "kt", "java", "cs", "rs", "ts", "tsx", "dart"]
+    private static let typed: Set<String> = ["swift", "kt", "java", "cs", "rs", "dart"]
     private static let script: Set<String> = ["js", "jsx", "mjs", "cjs", "ts", "tsx", "css", "scss"]
     private static let native: Set<String> = ["c", "h", "cc", "cpp", "hpp", "m", "mm", "metal"]
 
@@ -178,7 +203,7 @@ enum DependencyAnalyzer {
         for (path, data) in sources {
             let ext = fileExtension(path)
             if typed.contains(ext) {
-                let (declared, used) = typeNames(data)
+                let (declared, used) = typeNames(data, topLevelIndent: ext == "cs" ? 4 : 0)
                 for name in declared { declarations["\(ext):\(name)", default: []].insert(path) }
                 references[path] = used
             }
@@ -207,26 +232,89 @@ enum DependencyAnalyzer {
         "class", "struct", "enum", "protocol", "actor", "interface", "trait", "typealias", "type", "object", "record",
     ]
 
-    private static func typeNames(_ data: Data) -> (declared: Set<String>, used: Set<String>) {
+    /// Skips comments and strings. Nested and private types are left out: other files cannot name them on their own,
+    /// and they often share a name with something from the system.
+    private static func typeNames(_ data: Data, topLevelIndent: Int) -> (declared: Set<String>, used: Set<String>) {
+        /// A string interrupted by an interpolation, whose contents are code.
+        struct Interpolation { let isMultiline: Bool; var depth = 1 }
+        let bytes = [UInt8](data), quote = UInt8(ascii: "\""), slash = UInt8(ascii: "/"), star = UInt8(ascii: "*")
         var declared: Set<String> = [], used: Set<String> = []
-        var word: [UInt8] = [], previous = ""
+        var word: [UInt8] = [], previous = "", indent = 0, isLineStart = true, isPrivate = false
+        var isString = false, isMultiline = false, interpolations: [Interpolation] = []
+
         func finish() {
             guard let first = word.first else { return }
             let text = String(decoding: word, as: UTF8.self)
             if (0x41...0x5a).contains(first) {
-                if declarationKeywords.contains(previous) { declared.insert(text) }
+                if declarationKeywords.contains(previous), indent <= topLevelIndent, !isPrivate { declared.insert(text) }
                 used.insert(text)
+            } else if text == "private" || text == "fileprivate" {
+                isPrivate = true
             }
             previous = text
             word.removeAll(keepingCapacity: true)
         }
-        for byte in data {
+        func isTriple(_ index: Int) -> Bool { index + 2 < bytes.count && bytes[index + 1] == quote && bytes[index + 2] == quote }
+
+        var index = 0
+        while index < bytes.count {
+            let byte = bytes[index], next = index + 1 < bytes.count ? bytes[index + 1] : 0
+            index += 1
+            if byte == 0x0a {
+                finish()
+                (previous, indent, isLineStart, isPrivate) = ("", 0, true, false)
+                // Ordinary strings end with their line, which also recovers from quotes misread before.
+                if !isMultiline { isString = false }
+                if interpolations.last?.isMultiline == false { interpolations = [] }
+                continue
+            }
+            if isString {
+                if byte == UInt8(ascii: "\\") {
+                    if next == UInt8(ascii: "(") {
+                        interpolations.append(Interpolation(isMultiline: isMultiline))
+                        (isString, isMultiline) = (false, false)
+                    }
+                    index += 1
+                } else if byte == quote, !isMultiline {
+                    isString = false
+                } else if byte == quote, isTriple(index - 1) {
+                    (isString, isMultiline) = (false, false)
+                    index += 2
+                }
+                continue
+            }
             switch byte {
-            case 0x30...0x39, 0x41...0x5a, 0x61...0x7a, 0x5f: word.append(byte)
-            case 0x20, 0x09: finish()
+            case 0x30...0x39, 0x41...0x5a, 0x61...0x7a, 0x5f:
+                word.append(byte)
+                isLineStart = false
+                continue
+            case 0x20, 0x09:
+                finish()
+                if isLineStart { indent += byte == 0x09 ? 4 : 1 }
+                continue
             default:
                 finish()
                 previous = "" // A declaration keyword must be directly before the name.
+                isLineStart = false
+            }
+            if byte == slash, next == slash {
+                while index < bytes.count, bytes[index] != 0x0a { index += 1 }
+            } else if byte == slash, next == star {
+                index += 1
+                while index + 1 < bytes.count, !(bytes[index] == star && bytes[index + 1] == slash) { index += 1 }
+                index += 2
+            } else if byte == quote {
+                isMultiline = isTriple(index - 1)
+                isString = true
+                if isMultiline { index += 2 }
+            } else if !interpolations.isEmpty, byte == UInt8(ascii: "(") {
+                interpolations[interpolations.count - 1].depth += 1
+            } else if !interpolations.isEmpty, byte == UInt8(ascii: ")") {
+                interpolations[interpolations.count - 1].depth -= 1
+                if let last = interpolations.last, last.depth == 0 {
+                    interpolations.removeLast()
+                    (isString, isMultiline) = (true, last.isMultiline)
+                }
             }
         }
         finish()
@@ -236,16 +324,33 @@ enum DependencyAnalyzer {
     /// `from './a'`, `require("./a")`, `import './a'`, `@use './a'`, `#include "a.h"`
     private static func quotedImports(_ data: Data) -> [String] {
         String(decoding: data, as: UTF8.self)
+            .replacing(/(?m)^\s*\/\/.*$/, with: "")
             .matches(of: /(?:\bfrom|\bimport|\brequire|\binclude|@use|@forward)\s*\(?\s*["']([^"'\n]+)["']/)
             .map { String($0.output.1) }
     }
 
     private static func resolve(_ name: String, from path: String, in paths: Set<String>) -> String? {
         let isNative = native.contains(fileExtension(path))
+        let folder = (path as NSString).deletingLastPathComponent
+        func find(_ base: String) -> String? {
+            // TypeScript may name the compiled file: './a.js' for a.ts.
+            let source = base.replacing(/\.(?:m|c)?jsx?$/, with: "")
+            let types = ["ts", "tsx", "js", "jsx", "mjs", "css", "scss"]
+            return ([base] + types.flatMap { ["\(base).\($0)", "\(base)/index.\($0)", "\(source).\($0)"] }).first(where: paths.contains)
+        }
+        if !isNative, let alias = name.prefixMatch(of: /[@~]\//) {
+            // The usual aliases of a project's own sources, looked up from the closest folder.
+            var ancestor = folder
+            while true {
+                for root in [ancestor, normalize(ancestor + "/src")] {
+                    if let match = find(normalize(root + "/" + name[alias.range.upperBound...])) { return match }
+                }
+                if ancestor.isEmpty { return nil }
+                ancestor = (ancestor as NSString).deletingLastPathComponent
+            }
+        }
         guard isNative || name.hasPrefix(".") else { return nil }
-        let base = normalize((path as NSString).deletingLastPathComponent + "/" + name)
-        let candidates = [base] + ["ts", "tsx", "js", "jsx", "mjs", "css", "scss"].flatMap { ["\(base).\($0)", "\(base)/index.\($0)"] }
-        if let match = candidates.first(where: paths.contains) { return match }
+        if let match = find(normalize(folder + "/" + name)) { return match }
         guard isNative else { return nil }
         // Headers are often found through search paths.
         let matches = paths.filter { $0 == name || $0.hasSuffix("/" + name) }

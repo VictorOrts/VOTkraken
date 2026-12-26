@@ -279,3 +279,29 @@ import Testing
         #expect(CodemapGuides.load(directory) == guides)
     }
 }
+
+@Suite struct GlobalGitFilesTests {
+    @Test func findsAndCreatesTheFiles() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("votkraken-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        func files(_ excludes: String? = nil, _ environment: [String: String] = [:]) -> GlobalGitFiles {
+            GlobalGitFiles(excludesFile: excludes, environment: environment, home: home)
+        }
+        #expect(files().config.path == home.path + "/.gitconfig")
+        #expect(files().ignore.path == home.path + "/.config/git/ignore")
+        #expect(files("").ignore == files().ignore)
+        #expect(files("/x/ignore").ignore.path == "/x/ignore")
+        #expect(files(nil, ["XDG_CONFIG_HOME": "/xdg"]).ignore.path == "/xdg/git/ignore")
+        #expect(files(nil, ["GIT_CONFIG_GLOBAL": "/x/config"]).config.path == "/x/config")
+
+        // git only writes to the modern path when it is the only one that exists.
+        let modern = home.appendingPathComponent(".config/git/config")
+        try GlobalGitFiles.createIfMissing(modern)
+        #expect(files().config.path == modern.path)
+        try Data("[user]".utf8).write(to: modern)
+        try GlobalGitFiles.createIfMissing(modern)
+        #expect(try String(contentsOf: modern, encoding: .utf8) == "[user]")
+        try GlobalGitFiles.createIfMissing(home.appendingPathComponent(".gitconfig"))
+        #expect(files().config.path == home.path + "/.gitconfig")
+    }
+}
