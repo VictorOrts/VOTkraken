@@ -1446,6 +1446,16 @@
         }
       }
     },
+    "Cambiar el mensaje (reword)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the message (reword)"
+          }
+        }
+      }
+    },
     "Cambio anterior": {
       "localizations": {
         "en": {
@@ -2146,6 +2156,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep at least one commit."
+          }
+        }
+      }
+    },
+    "Conservar (pick)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep (pick)"
           }
         }
       }
@@ -3141,6 +3161,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete %lld branches"
+          }
+        }
+      }
+    },
+    "Eliminar (drop)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove (drop)"
           }
         }
       }
@@ -7607,12 +7637,32 @@
         }
       }
     },
+    "Unir al anterior (squash)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join the previous one (squash)"
+          }
+        }
+      }
+    },
     "Unir los dos commits (squash)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Join the two commits (squash)"
+          }
+        }
+      }
+    },
+    "Unir sin su mensaje (fixup)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join without its message (fixup)"
           }
         }
       }
@@ -8123,6 +8173,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "usually contains credentials"
+          }
+        }
+      }
+    },
+    "tiene conflictos sin resolver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "has unresolved conflicts"
           }
         }
       }

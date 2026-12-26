@@ -33,10 +33,10 @@ struct RebaseSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Picker("Acción", selection: $step.action) {
-                                ForEach(RebaseStep.Action.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) }
+                                ForEach(RebaseStep.Action.allCases, id: \.self) { Text(verbatim: $0.title).tag($0) }
                             }
                             .labelsHidden()
-                            .frame(width: 100)
+                            .frame(width: 220)
                             Text(step.commit.shortHash).font(.caption.monospaced()).foregroundStyle(.secondary)
                             Text(step.commit.subject).lineLimit(1)
                                 .strikethrough(step.action == .drop)
@@ -53,6 +53,7 @@ struct RebaseSheet: View {
                 }
                 .onMove { steps.move(fromOffsets: $0, toOffset: $1) }
             }
+            .listWell()
             Toggle("Mover también las ramas intermedias (--update-refs)", isOn: $updateRefs)
             HStack {
                 if let problem {
@@ -71,6 +72,6 @@ struct RebaseSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 680, height: 460)
+        .frame(width: 740, height: 480)
     }
 }

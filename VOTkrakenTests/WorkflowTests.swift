@@ -198,6 +198,42 @@ import Testing
         #expect(store.graph.rows.count == 3 && store.selection == .commit(hidden))
     }
 
+    @Test func conflictsOpenInsteadOfAnError() async throws {
+        try await commit("0", "a.txt", "base")
+        try await client.run("switch", "-c", "rama")
+        try await commit("1", "a.txt", "rama")
+        try await client.run("switch", "main")
+        try await commit("2", "a.txt", "main")
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.merge("rama")
+        #expect(store.errorMessage == nil && store.operation == .merge)
+        #expect(store.workspace == .changes && store.selectedFile?.file.path == "a.txt")
+
+        // The marks must not get into a commit unnoticed, not even the second time.
+        for _ in 0..<2 {
+            store.confirmation = nil
+            await store.stage(store.status.unstaged)
+            #expect(store.confirmation != nil && store.status.hasConflicts)
+        }
+        try Data("resuelto\n".utf8).write(to: client.root.appendingPathComponent("a.txt"))
+        store.confirmation = nil
+        await store.stage(store.status.unstaged)
+        #expect(store.confirmation == nil && !store.status.hasConflicts)
+        store.commitMessage = ""
+    }
+
+    @Test func theSelectionLeavesARemovedCommit() async throws {
+        let first = try await commit("0", "a.txt", "base")
+        let gone = try await commit("1", "b.txt", "sobra")
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.select(.commit(gone))
+        try await client.run("reset", "--hard", first)
+        await store.refresh()
+        #expect(store.selection == .commit(first) && store.detail?.commit.hash == first)
+    }
+
     @Test func squashingLeavesTheCommitReadyToWrite() async throws {
         try await commit("0", "a.txt", "base")
         try await client.run("switch", "-c", "rama")

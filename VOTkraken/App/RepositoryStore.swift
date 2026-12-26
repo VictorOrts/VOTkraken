@@ -349,11 +349,19 @@ final class RepositoryStore: Identifiable {
             if self.worktrees != worktrees { self.worktrees = worktrees }
             if self.submodules != submodules { self.submodules = submodules }
             if operation != .bisect { bisectMessage = nil }
-            if self.commits != commits { self.commits = commits }
+            var isGone = false
+            if self.commits != commits {
+                // After a rebase or an amend, the selected commit is no longer in the history.
+                if case .commit(let hash) = selection {
+                    isGone = self.commits.contains { $0.hash == hash } && !commits.contains { $0.hash == hash }
+                }
+                self.commits = commits
+            }
             loadedLog = readsEarly ? nil : request
             show(graph, folded)
             canLoadMore = commits.count == limit
             hasLoaded = true
+            if isGone, let head = status.headHash { await select(.commit(head)) }
             await reconcileSelection()
             await predictConflicts()
         } catch is CancellationError {
@@ -684,7 +692,7 @@ final class RepositoryStore: Identifiable {
         switch workspace {
         case .changes:
             await select(.wip)
-            if let file = status.unstaged.first { await show(FileSelection(file: file, source: .unstaged)) }
+            if let file = status.unstaged.first(where: { $0.kind == .conflicted }) ?? status.unstaged.first { await show(FileSelection(file: file, source: .unstaged)) }
             else if let file = status.staged.first { await show(FileSelection(file: file, source: .staged)) }
         case .graph:
             if selection == .wip, let head = status.headHash { await select(.commit(head)) }
@@ -819,17 +827,23 @@ final class RepositoryStore: Identifiable {
         }
         let task = Task { [client] in try await work(client) }
         runningTask = task
-        var succeeded = true
+        var succeeded = true, failure: String?
         do {
             try await task.value
         } catch is CancellationError {
             succeeded = false
         } catch {
             succeeded = false
-            errorMessage = error.localizedDescription
+            failure = error.localizedDescription
         }
         runningTask = nil
         await refresh()
+        if !succeeded, status.hasConflicts, !before.hasConflicts || before.headHash != status.headHash {
+            // Not an error but the next step: the conflicts say more than git's message.
+            await setWorkspace(.changes)
+        } else if let failure {
+            errorMessage = failure
+        }
         if recordsUndo, operationBefore == nil, operation == nil, before.headHash != nil,
            before.headHash != status.headHash || before.branch != status.branch {
             undoStack.append(HeadChange(title: title, before: before, after: status, isCommit: isCommit,
@@ -919,7 +933,7 @@ final class RepositoryStore: Identifiable {
         guard !risks.isEmpty else { await stageUnchecked(files); return }
         let list = risks.prefix(8).map { "• \($0.path): \($0.reason)" } + (risks.count > 8 ? [tr("y \(risks.count - 8) más")] : [])
         confirmation = Confirmation(title: tr("¿Preparar igualmente?"), message: list.joined(separator: "\n"), button: tr("Preparar")) {
-            self.acceptedRisks.formUnion(risks)
+            self.acceptedRisks.formUnion(risks.filter { !$0.isConflict })
             await self.stageUnchecked(files)
         }
     }
