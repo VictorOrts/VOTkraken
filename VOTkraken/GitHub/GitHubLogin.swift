@@ -4,7 +4,7 @@ import Foundation
 /// It needs no client secret, so nothing in the app has to stay hidden.
 struct GitHubLogin: Sendable {
     /// Public identifier of the OAuth app registered on GitHub. Empty hides the sign-in button.
-    static let registeredClientID = ""
+    static let registeredClientID = "Ov23lipEka20W3vjjljp"
 
     struct DeviceCode: Decodable, Sendable, Equatable {
         let deviceCode: String
