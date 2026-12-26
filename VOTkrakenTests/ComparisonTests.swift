@@ -127,4 +127,90 @@ import Testing
         await store.undoRevert()
         #expect(text(try client.readFile("f.swift")) == "A\nb\nc\nd\nE\n")
     }
+
+    /// Opens a file of the repository as the user would.
+    private func open(_ file: FileChange, _ source: DiffSource) async throws -> (store: RepositoryStore, diff: FileDiff, comparison: Comparison) {
+        let store = RepositoryStore(client: client), selection = FileSelection(file: file, source: source)
+        await store.refresh()
+        await store.compare(selection)
+        #expect(store.isComparing)
+        let (diff, comparison) = try await client.wholeDiff(selection, ignoresWhitespace: false)
+        return (store, diff, comparison)
+    }
+
+    @Test func takesOneChangeOutOfWhatIsStaged() async throws {
+        _ = try await compare("a\nb\nc\nd\ne\n", "A\nb\nc\nd\nE\n")
+        _ = try await client.run("add", "-A")
+        let (store, diff, comparison) = try await open(FileChange(path: "f.swift", kind: .modified), .staged)
+        await store.toggleStaging(comparison.lines(of: comparison.blocks[0]), of: diff)
+        #expect(store.errorMessage == nil)
+        #expect(text(try await client.run("show", ":f.swift")) == "a\nb\nc\nd\nE\n")
+        #expect(text(try client.readFile("f.swift")) == "A\nb\nc\nd\nE\n")
+    }
+
+    @Test func savesFromACommitOnlyAfterAsking() async throws {
+        _ = try await compare("a\nb\nc\nd\ne\n", "A\nb\nc\nd\nE\n")
+        _ = try await client.run("commit", "-am", "Cambia")
+        let hash = text(try await client.run("rev-parse", "HEAD")).trimmingCharacters(in: .whitespacesAndNewlines)
+        let mine = "algo posterior\n"
+        try Data(mine.utf8).write(to: folder.appendingPathComponent("f.swift"))
+        let (store, diff, comparison) = try await open(FileChange(path: "f.swift", kind: .modified), .commit(hash))
+        store.isMerging = true
+        await store.save(comparison, [1: .onlyLeft], of: diff)
+        #expect(text(try client.readFile("f.swift")) == mine)
+        let confirmation = try #require(store.confirmation)
+        await confirmation.action()
+        #expect(store.errorMessage == nil)
+        #expect(text(try client.readFile("f.swift")) == "A\nb\nc\nd\ne\n")
+        await store.undoRevert()
+        #expect(text(try client.readFile("f.swift")) == mine)
+    }
+
+    @Test func savesBetweenBranches() async throws {
+        _ = try await compare("a\nb\nc\nd\ne\n", "a\nb\nc\nd\ne\n")
+        _ = try await client.run("switch", "-c", "otra")
+        try Data("A\nb\nc\nd\nE\n".utf8).write(to: folder.appendingPathComponent("f.swift"))
+        _ = try await client.run("commit", "-am", "Cambia")
+        let (store, diff, comparison) = try await open(FileChange(path: "f.swift", kind: .modified), .range(base: "main", head: "otra"))
+        await store.save(comparison, [0: .init(left: true, right: true)], of: diff)
+        await store.confirmation?.action()
+        #expect(text(try client.readFile("f.swift")) == "a\nA\nb\nc\nd\nE\n")
+    }
+
+    @Test func comparesRenamedFiles() async throws {
+        let body = (1...20).map { "linea \($0)\n" }.joined()
+        _ = try await compare(body, body)
+        _ = try await client.run("mv", "f.swift", "nuevo.swift")
+        try Data(body.replacingOccurrences(of: "linea 7\n", with: "otra 7\n").utf8).write(to: folder.appendingPathComponent("nuevo.swift"))
+        _ = try await client.run("add", "-A")
+        let (store, diff, comparison) = try await open(FileChange(path: "nuevo.swift", originalPath: "f.swift", kind: .renamed), .staged)
+        #expect(comparison.blocks.map(\.kind) == [.changed])
+        #expect(comparison.left.count == 20)
+        await store.save(comparison, [0: .onlyLeft], of: diff)
+        await store.confirmation?.action()
+        #expect(text(try client.readFile("nuevo.swift")) == body)
+    }
+
+    @Test func leavesOutSpacesWhenAsked() async throws {
+        let (selection, _, comparison) = try await compare("a\n  b\nc\n", "a\n      b\nC\n")
+        #expect(comparison.left.count { $0.block != nil } == 2)
+        let (_, without) = try await client.wholeDiff(selection, ignoresWhitespace: true)
+        #expect(without.left.compactMap { $0.block == nil ? nil : $0.text } == ["c"])
+        #expect(without.left.map(\.text) == ["a", "  b", "c"])
+        #expect(without.right.map(\.text) == ["a", "      b", "C"])
+    }
+
+    @Test func neverChangesLineEndingsBehindTheUser() async throws {
+        // Git hides these CR when comparing, so a result made from the comparison would lose them.
+        _ = try await compare("a\nb\nc\n", "a\nb\nc\n")
+        _ = try await client.run("config", "core.autocrlf", "true")
+        let mine = "a\r\nB\r\nc\r\n"
+        try Data(mine.utf8).write(to: folder.appendingPathComponent("f.swift"))
+        let (store, diff, comparison) = try await open(FileChange(path: "f.swift", kind: .modified), .unstaged)
+        await store.save(comparison, [0: .init(left: true, right: true)], of: diff)
+        #expect(!text(try client.readFile("f.swift")).replacingOccurrences(of: "\r\n", with: "").contains("\n"))
+        store.errorMessage = nil
+        await store.revert(comparison.lines(of: comparison.blocks[0]), of: diff)
+        #expect(!text(try client.readFile("f.swift")).replacingOccurrences(of: "\r\n", with: "").contains("\n"))
+    }
 }

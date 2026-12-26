@@ -55,6 +55,16 @@ struct Comparison: Equatable, Sendable {
         for index in blocks.indices { describe(index) }
     }
 
+    /// Git takes the lines that only differ in spaces from the new version; the left has its own.
+    mutating func showOwnSpaces(of old: Data) {
+        var texts = String(decoding: old, as: UTF8.self).split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+        if texts.last?.isEmpty == true { texts.removeLast() }
+        guard texts.count == left.count else { return }
+        for (index, text) in texts.enumerated() where left[index].block == nil {
+            left[index] = Line(id: left[index].id, text: String(text))
+        }
+    }
+
     func lines(of block: Block) -> Set<DiffLine.ID> { Set(left[block.left].map(\.id) + right[block.right].map(\.id)) }
 
     func count(_ kind: Kind) -> Int { blocks.count { $0.kind == kind } }
@@ -240,7 +250,12 @@ struct ComparisonLayout: Equatable, Sendable {
 extension GitClient {
     func wholeDiff(_ selection: FileSelection, ignoresWhitespace: Bool) async throws -> (FileDiff, Comparison) {
         let diff = try await diff(selection, options: DiffOptions(ignoresWhitespace: ignoresWhitespace, contextLines: DiffOptions.wholeFile))
-        return (diff, await Task.detached { Comparison(diff) }.value)
+        let old = ignoresWhitespace && !diff.hunks.isEmpty ? await versions(of: selection).old : nil
+        return (diff, await Task.detached {
+            var comparison = Comparison(diff)
+            if let old { comparison.showOwnSpaces(of: old) }
+            return comparison
+        }.value)
     }
 
     /// In place, to keep the file's permissions.
