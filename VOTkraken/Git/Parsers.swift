@@ -49,6 +49,7 @@ enum GitParser {
                 result.tags.append(Tag(name: name, hash: hash))
             }
         }
+        result.tags = Tag.newestFirst(result.tags)
         return result
     }
 
