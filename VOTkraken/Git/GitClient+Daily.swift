@@ -21,7 +21,7 @@ struct DiffOptions: Equatable, Sendable {
 }
 
 struct StaleBranch: Identifiable, Hashable, Sendable {
-    enum Reason: Sendable { case merged, upstreamGone }
+    enum Reason: Sendable { case merged, squashed, upstreamGone }
     let name: String
     let reason: Reason
     var id: String { name }
@@ -269,10 +269,35 @@ extension GitClient {
             merged = Set(try await run("for-each-ref", "--merged=\(target)", "--format=%(refname:lstrip=2)", "refs/heads")
                 .fields(separatedBy: 0x0a))
         }
-        return references.branches.filter { !$0.isCurrent && !used.contains($0.name) && !main.contains($0.name) }.compactMap {
-            merged.contains($0.name) ? StaleBranch(name: $0.name, reason: .merged)
-                : $0.upstreamGone ? StaleBranch(name: $0.name, reason: .upstreamGone) : nil
+        var stale: [StaleBranch] = []
+        for branch in references.branches where !branch.isCurrent && !used.contains(branch.name) && !main.contains(branch.name) {
+            if merged.contains(branch.name) {
+                stale.append(StaleBranch(name: branch.name, reason: .merged))
+            } else if let target, (try? await isSquashed(branch.fullRef, into: target)) == true {
+                stale.append(StaleBranch(name: branch.name, reason: .squashed))
+            } else if branch.upstreamGone {
+                stale.append(StaleBranch(name: branch.name, reason: .upstreamGone))
+            }
         }
+        return stale
+    }
+
+    /// Whether `target` already has the changes of `branch` in other commits, as squash and rebase merges leave them.
+    private func isSquashed(_ branch: String, into target: String) async throws -> Bool {
+        let base = try await run("merge-base", target, branch).trimmedString
+        // Rebased: every commit has its twin.
+        if try await hasTwins(branch, in: target) { return true }
+        // Squashed: a loose commit with all the changes together has one.
+        let all = try await GitRunner.run(
+            ["commit-tree", "\(branch)^{tree}", "-p", base, "-m", "votkraken"], in: root,
+            extraEnvironment: ["GIT_AUTHOR_NAME": "votkraken", "GIT_AUTHOR_EMAIL": "votkraken@localhost",
+                               "GIT_COMMITTER_NAME": "votkraken", "GIT_COMMITTER_EMAIL": "votkraken@localhost"]).trimmedString
+        return try await hasTwins(all, in: target)
+    }
+
+    private func hasTwins(_ ref: String, in target: String) async throws -> Bool {
+        let lines = try await run("cherry", target, ref).fields(separatedBy: 0x0a).filter { !$0.isEmpty }
+        return !lines.isEmpty && lines.allSatisfy { $0.hasPrefix("-") }
     }
 
     func deleteBranches(_ names: [String]) async throws {

@@ -313,6 +313,23 @@ import Testing
         #expect(try await client.status().isClean)
     }
 
+    @Test func findsBranchesMergedWithSquashOrRebase() async throws {
+        try write("1\n", "f.txt")
+        let base = try await commit("uno")
+        for name in ["squash", "rebase", "sin-fusionar"] {
+            try await client.createBranch(name, at: base)
+            for step in 1...2 { try write("\(step)\n", "\(name)-\(step).txt"); try await commit("\(name) \(step)") }
+        }
+        try await client.switchTo(branch: "main")
+        try write("otro\n", "otro.txt")
+        try await commit("en main")
+        try await client.merge("squash", mode: .squash)
+        try await client.commit(message: "squash entero", amend: false)
+        try await GitRunner.run(["cherry-pick", "main..rebase"], in: client.root)
+        let stale = try await client.staleBranches(mergedInto: "main", references: try await client.references(remotes: []))
+        #expect(Set(stale) == [StaleBranch(name: "squash", reason: .squashed), StaleBranch(name: "rebase", reason: .squashed)])
+    }
+
     @Test func findsBranchesToCleanUp() async throws {
         try write("1\n", "f.txt")
         try await commit("uno")

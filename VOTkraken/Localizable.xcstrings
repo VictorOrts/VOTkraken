@@ -3927,6 +3927,16 @@
         }
       }
     },
+    "Fusionada con squash o rebase": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged with squash or rebase"
+          }
+        }
+      }
+    },
     "Fusionada. ¿Terminar con «%@»?": {
       "localizations": {
         "en": {
