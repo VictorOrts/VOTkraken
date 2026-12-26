@@ -120,6 +120,9 @@ final class RepositoryStore: Identifiable {
     /// Choosing what to take from each version.
     var isMerging = false
     var reverted: RevertedChange?
+    /// Two trees fill the window until they are closed; their files open on top.
+    var folders: FolderComparison?
+    var isReadingFolders = false
     /// The options that produced `diff`.
     private(set) var diffOptions = DiffOptions()
     private(set) var history: [FileHistoryEntry]?

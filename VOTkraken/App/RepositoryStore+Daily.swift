@@ -8,6 +8,7 @@ enum RepositorySheet: Hashable, Identifiable {
     case notes(of: Tag?)
     /// Any two files; one of them may be known already.
     case compare(with: URL?)
+    case compareFolders
     var id: Self { self }
 }
 

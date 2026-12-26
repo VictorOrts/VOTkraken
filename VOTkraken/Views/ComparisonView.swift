@@ -48,7 +48,7 @@ struct ComparisonView: View {
     @AppStorage("compare.showsOriginal") private var showsOriginal = true
     @AppStorage("compare.ignoresWhitespace") private var ignoresWhitespace = false
 
-    private var isReview: Bool { if case .range = selection.source, store.review != nil { true } else { false } }
+    private var isReview: Bool { store.review?.source == selection.source }
 
     private static let gutter = 64.0, map = 16.0, numbers = 66.0, bottom = 40.0
 
@@ -330,7 +330,7 @@ struct ComparisonView: View {
     private var sides: (left: String, right: String) {
         if let first = loaded?.conflict?.conflicts.first { return (tr("Actual · \(first.oursLabel)"), tr("Entrante · \(first.theirsLabel)")) }
         return switch selection.source {
-        case .files(let left, let right): (left.lastPathComponent, right.lastPathComponent)
+        case .files(let left, let right): (Self.name(left), Self.name(right))
         case .unstaged: (selection.file.kind == .untracked ? tr("No existía") : tr("Preparado"), tr("Tu archivo"))
         case .staged: (tr("Último commit"), tr("Preparado"))
         case .commit(let hash): (tr("Antes"), String(hash.prefix(7)))
@@ -345,6 +345,8 @@ struct ComparisonView: View {
         }
         return selection.file.originalPath.map { ($0, selection.file.path) } ?? (nil, nil)
     }
+
+    private static func name(_ file: URL) -> String { file.path == "/dev/null" ? tr("No existe") : file.lastPathComponent }
 
     private static func short(_ revision: String) -> String {
         revision.count == 40 && revision.allSatisfy(\.isHexDigit) ? String(revision.prefix(7)) : revision
@@ -878,9 +880,8 @@ private struct OriginalPane: View {
 /// Chooses two files, from anywhere, to compare them.
 struct CompareFilesSheet: View {
     let store: RepositoryStore
-    @State var left: URL?
-    @State var right: URL?
-    @State private var isChoosingLeft: Bool?
+    @State private var left: URL?
+    @State private var right: URL?
     @Environment(\.dismiss) private var dismiss
 
     init(store: RepositoryStore, right: URL?) {
@@ -893,10 +894,10 @@ struct CompareFilesSheet: View {
             Text("Comparar dos archivos").font(.title2.bold())
             Text("Elígelos o arrástralos desde el Finder. No hace falta que estén en el repositorio.").foregroundStyle(.secondary)
             HStack(spacing: 12) {
-                slot(tr("Izquierda"), $left, isLeft: true)
+                CompareSlot(title: tr("Izquierda"), file: $left, isFolder: false, start: store.client.root)
                 Button("Intercambiar", systemImage: "arrow.left.arrow.right") { (left, right) = (right, left) }
                     .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Theme.accent).help("Intercambiar")
-                slot(tr("Derecha"), $right, isLeft: false)
+                CompareSlot(title: tr("Derecha"), file: $right, isFolder: false, start: store.client.root)
             }
             HStack {
                 Spacer()
@@ -910,34 +911,6 @@ struct CompareFilesSheet: View {
             }
         }
         .padding(20).frame(width: 640)
-        .fileImporter(isPresented: Binding(get: { isChoosingLeft != nil }, set: { if !$0 { isChoosingLeft = nil } }), allowedContentTypes: [.data]) { [isChoosingLeft] result in
-            guard let file = try? result.get() else { return }
-            if isChoosingLeft == true { left = file } else { right = file }
-        }
-        .fileDialogDefaultDirectory(store.client.root)
-    }
-
-    private func slot(_ title: String, _ file: Binding<URL?>, isLeft: Bool) -> some View {
-        Button { isChoosingLeft = isLeft } label: {
-            VStack(spacing: 6) {
-                Image(systemName: file.wrappedValue == nil ? "doc.badge.plus" : "doc.text.fill").font(.title).foregroundStyle(Theme.accent)
-                Text(file.wrappedValue?.lastPathComponent ?? title).bold().lineLimit(1).truncationMode(.middle)
-                Text(file.wrappedValue.map { ($0.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath } ?? tr("Elegir…"))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-            }
-            .padding(12).frame(maxWidth: .infinity, minHeight: 110)
-            .background(Theme.background, in: .rect(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: file.wrappedValue == nil ? [5] : [])) }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title): \(file.wrappedValue?.lastPathComponent ?? tr("sin elegir"))")
-        .dropDestination(for: URL.self) { files, _ in
-            // Folders cannot be compared.
-            guard let chosen = files.first(where: { $0.isFileURL && !$0.hasDirectoryPath }) else { return false }
-            file.wrappedValue = chosen
-            return true
-        }
     }
 }
 

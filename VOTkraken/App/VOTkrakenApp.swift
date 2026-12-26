@@ -81,6 +81,7 @@ struct VOTkrakenApp: App {
                     Button("Git Flow…") { app.selected?.sheet = .gitFlow }
                     Button("Ramas apiladas…") { app.selected?.sheet = .stack }
                     Button("Comparar dos archivos…") { app.selected?.sheet = .compare(with: nil) }
+                    Button("Comparar carpetas o ramas…") { app.selected?.sheet = .compareFolders }
                     Button("Estadísticas…") { app.selected?.sheet = .statistics }
                     Button("Notas de la versión…") { app.selected?.sheet = .notes(of: nil) }.disabled(app.selected?.status.headHash == nil)
                     Button("Qué se descarga…") { app.selected?.sheet = .partial }

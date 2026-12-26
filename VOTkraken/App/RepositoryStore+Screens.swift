@@ -6,6 +6,7 @@ extension RepositoryStore {
 
     func setWorkspace(_ workspace: Workspace) async {
         closeDiff()
+        folders = nil
         self.workspace = workspace
         switch workspace {
         case .changes:
@@ -26,6 +27,7 @@ extension RepositoryStore {
     func setWorkspaceOnly(_ workspace: Workspace) { self.workspace = workspace }
 
     func showInGraph(_ hash: String) async {
+        folders = nil
         setWorkspaceOnly(.graph)
         await select(.commit(hash))
     }

@@ -1807,6 +1807,16 @@
         }
       }
     },
+    "Carpetas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders"
+          }
+        }
+      }
+    },
     "Cerrada": {
       "localizations": {
         "en": {
@@ -2359,6 +2369,16 @@
         }
       }
     },
+    "Comparando…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparing…"
+          }
+        }
+      }
+    },
     "Comparar": {
       "localizations": {
         "en": {
@@ -2375,6 +2395,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Compare files with"
+          }
+        }
+      }
+    },
+    "Comparar carpetas o ramas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare Folders or Branches"
+          }
+        }
+      }
+    },
+    "Comparar carpetas o ramas…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare Folders or Branches…"
           }
         }
       }
@@ -3865,6 +3905,16 @@
         }
       }
     },
+    "Elígelas o arrástralas desde el Finder. En un repositorio no cuenta lo que git ignora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose them or drag them from the Finder. In a repository, what git ignores does not count."
+          }
+        }
+      }
+    },
     "Elígelos o arrástralos desde el Finder. No hace falta que estén en el repositorio.": {
       "localizations": {
         "en": {
@@ -4472,6 +4522,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pin to top"
+          }
+        }
+      }
+    },
+    "Filtrar archivos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter files"
           }
         }
       }
@@ -6027,6 +6087,16 @@
         }
       }
     },
+    "Mostrar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        }
+      }
+    },
     "Mostrar %lld commits plegados": {
       "localizations": {
         "en": {
@@ -6247,6 +6317,16 @@
         }
       }
     },
+    "Nada que mostrar con este filtro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to show with this filter"
+          }
+        }
+      }
+    },
     "Nada que rehacer": {
       "localizations": {
         "en": {
@@ -6293,6 +6373,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not available when amending a commit"
+          }
+        }
+      }
+    },
+    "No existe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Does not exist"
           }
         }
       }
@@ -6383,6 +6473,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No lost commits"
+          }
+        }
+      }
+    },
+    "No hay diferencias": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No differences"
           }
         }
       }
@@ -6523,6 +6623,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not read commit %@"
+          }
+        }
+      }
+    },
+    "No se puede leer la carpeta «%@».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot read the folder “%@”."
           }
         }
       }
@@ -6803,6 +6913,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hidden in the graph"
+          }
+        }
+      }
+    },
+    "Ocultar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
           }
         }
       }
@@ -7549,6 +7669,16 @@
         }
       }
     },
+    "Qué comparar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to compare"
+          }
+        }
+      }
+    },
     "Qué hace y por qué existe": {
       "localizations": {
         "en": {
@@ -7705,6 +7835,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Local branches that no longer seem necessary. Remote ones are not touched."
+          }
+        }
+      }
+    },
+    "Ramas y etiquetas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branches and tags"
           }
         }
       }
@@ -9177,6 +9317,16 @@
         }
       }
     },
+    "Todos los archivos de cada una, tal como están en su último commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All the files of each one, as they are in its last commit."
+          }
+        }
+      }
+    },
     "Token": {
       "localizations": {
         "en": {
@@ -9787,6 +9937,26 @@
         }
       }
     },
+    "distinto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "different"
+          }
+        }
+      }
+    },
+    "distintos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "different"
+          }
+        }
+      }
+    },
     "el diff aún no está listo": {
       "localizations": {
         "en": {
@@ -9833,6 +10003,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "https://… or git@…"
+          }
+        }
+      }
+    },
+    "igual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "equal"
+          }
+        }
+      }
+    },
+    "iguales": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "equal"
           }
         }
       }
@@ -9973,6 +10163,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "on %@ · %@"
+          }
+        }
+      }
+    },
+    "solo a la derecha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "only on the right"
+          }
+        }
+      }
+    },
+    "solo a la izquierda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "only on the left"
           }
         }
       }

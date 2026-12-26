@@ -654,6 +654,45 @@ import XCTest
         wait(for: app.staticTexts["Mejor con número"].firstMatch)
     }
 
+    func testComparesTwoBranchesAsATree() throws {
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("fuentes/red"), withIntermediateDirectories: true)
+        try write("uno\ndos\n", "fuentes/red/cliente.swift")
+        try write("fuera\n", "fuentes/viejo.swift")
+        try write("igual\n", "igual.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Base")
+        try git("switch", "-c", "rama")
+        try write("uno\ncambiada\n", "fuentes/red/cliente.swift")
+        try write("nuevo\n", "fuentes/nuevo.swift")
+        try git("rm", "-q", "fuentes/viejo.swift")
+        try git("add", "-A")
+        try git("commit", "-m", "Rama")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.menuBars.menuBarItems["Repositorio"].click()
+        app.menuItems["Comparar carpetas o ramas…"].firstMatch.click()
+        let start = app.sheets.buttons["Comparar"].firstMatch
+        wait(for: start)
+        XCTAssertTrue(start.isEnabled)
+        start.click()
+        let changed = app.buttons["cliente.swift, distinto"].firstMatch
+        wait(for: changed)
+        wait(for: app.buttons["nuevo.swift, solo a la derecha"].firstMatch)
+        wait(for: app.buttons["viejo.swift, solo a la izquierda"].firstMatch)
+        XCTAssertFalse(app.buttons["igual.txt, igual"].exists)
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH ' iguales'")).firstMatch.click()
+        wait(for: app.buttons["igual.txt, igual"].firstMatch)
+        sleep(1)
+        capture(app, "cuenta-carpetas")
+        changed.click()
+        wait(for: app.staticTexts["Cambio 1 de 1"].firstMatch)
+        // Escape goes back to the tree, and then to where the user was.
+        app.typeKey(.escape, modifierFlags: [])
+        wait(for: changed)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(changed.waitForNonExistence(timeout: 5))
+    }
+
     func testPushesAndPullsWithCounts() throws {
         let server = folder.path + "-servidor.git"
         defer { try? FileManager.default.removeItem(atPath: server) }

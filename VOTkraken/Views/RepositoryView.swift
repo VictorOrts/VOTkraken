@@ -23,6 +23,10 @@ struct RepositoryView: View {
                 NoticeBar(store: store)
                 if store.isComparing, let file = store.selectedFile {
                     ComparisonView(store: store, selection: file)
+                } else if store.isReadingFolders {
+                    ProgressView("Comparando…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let folders = store.folders {
+                    FoldersView(store: store, comparison: folders)
                 } else {
                     switch store.workspace {
                     case .changes: changes
@@ -94,6 +98,7 @@ struct RepositoryView: View {
                 case .partial: PartialSheet(store: store)
                 case .notes(let tag): ReleaseNotesSheet(store: store, tag: tag)
                 case .compare(let file): CompareFilesSheet(store: store, right: file)
+                case .compareFolders: CompareFoldersSheet(store: store)
                 case .publish: PublishSheet(store: store)
                 case .gitFlow: GitFlowSheet(store: store)
                 case .statistics: StatisticsSheet(store: store)
