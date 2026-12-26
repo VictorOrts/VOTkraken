@@ -123,6 +123,8 @@ final class RepositoryStore: Identifiable {
     /// Two trees fill the window until they are closed; their files open on top.
     var folders: FolderComparison?
     var isReadingFolders = false
+    /// The past of a file, on top of everything else.
+    var ink: InkTarget?
     /// The options that produced `diff`.
     private(set) var diffOptions = DiffOptions()
     private(set) var history: [FileHistoryEntry]?
@@ -521,6 +523,7 @@ final class RepositoryStore: Identifiable {
 
     func closeDiff() {
         diffTask?.cancel()
+        ink = nil
         selectedFile = nil
         isComparing = false
         isMerging = false

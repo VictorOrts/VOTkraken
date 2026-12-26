@@ -191,3 +191,4 @@ Rendimiento y calidad
 - [x] Tentáculo: ver la versión original de cada conflicto
 - [x] Comentar una revisión o una pull request desde Tentáculo
 - [x] Comparar dos carpetas, ramas o etiquetas como un árbol
+- [x] Tinta: recorrer la vida de un archivo con una línea del tiempo, coloreado por autor o antigüedad

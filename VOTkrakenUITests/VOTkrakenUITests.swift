@@ -693,6 +693,46 @@ import XCTest
         XCTAssertTrue(changed.waitForNonExistence(timeout: 5))
     }
 
+    func testTravelsThroughAFile() throws {
+        try write("func uno() {\n    print(1)\n}\n", "viejo.swift")
+        try git("add", "-A")
+        try git("commit", "-m", "Nace", "--author", "Ana <ana@example.com>")
+        try write("func uno() {\n    print(1)\n    print(2)\n}\n", "viejo.swift")
+        try git("commit", "-am", "Crece", "--author", "Luis <luis@example.com>")
+        try git("mv", "viejo.swift", "nuevo.swift")
+        try git("commit", "-m", "Cambia de nombre")
+        try write("// Cabecera\nfunc uno() {\n    print(1)\n    print(2)\n}\n", "nuevo.swift")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey("1", modifierFlags: .command)
+        wait(for: app.buttons["Comparar"].firstMatch)
+        app.typeKey("d", modifierFlags: [.command, .shift])
+        wait(for: app.staticTexts["Versión 4 de 4"].firstMatch)
+        wait(for: app.staticTexts["1 línea nueva"].firstMatch)
+        app.typeKey(.leftArrow, modifierFlags: [])
+        app.typeKey(.leftArrow, modifierFlags: [])
+        wait(for: app.staticTexts["Versión 2 de 4"].firstMatch)
+        wait(for: app.staticTexts["Entonces se llamaba viejo.swift"].firstMatch)
+        let line = app.buttons["Línea 2:     print(1)"].firstMatch
+        wait(for: line)
+        line.click()
+        let born = app.buttons["Ir a cuando se escribió"].firstMatch
+        wait(for: born)
+        sleep(1)
+        capture(app, "cuenta-tinta")
+        born.click()
+        wait(for: app.staticTexts["Versión 1 de 4"].firstMatch)
+        // The timeline is dragged, from one end to the other.
+        let track = app.descendants(matching: .any)["Línea del tiempo"].firstMatch
+        track.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).click(forDuration: 0.1, thenDragTo: track.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)))
+        wait(for: app.staticTexts["Versión 4 de 4"].firstMatch)
+        app.radioButtons["Antigüedad"].firstMatch.click()
+        sleep(1)
+        capture(app, "cuenta-tinta-edad")
+        app.typeKey(.escape, modifierFlags: [])
+        wait(for: app.buttons["Comparar"].firstMatch)
+    }
+
     func testPushesAndPullsWithCounts() throws {
         let server = folder.path + "-servidor.git"
         defer { try? FileManager.default.removeItem(atPath: server) }

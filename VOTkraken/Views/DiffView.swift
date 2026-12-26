@@ -79,6 +79,10 @@ struct FileView: View {
                 }
                 Button("Comparar", systemImage: "arrow.left.arrow.right.square") { store.isComparing = true }
                     .labelStyle(.iconOnly).keyboardShortcut("d").help("Comparar el archivo entero con Tentáculo (⌘D)")
+                if selection.file.kind != .untracked {
+                    Button("Tinta", systemImage: "drop") { store.openInk(selection) }
+                        .labelStyle(.iconOnly).keyboardShortcut("d", modifiers: [.command, .shift]).help("Tinta: ver cómo ha cambiado el archivo con el tiempo (⇧⌘D)")
+                }
                 if store.fileMode == .diff, !isReview {
                     Toggle("Lado a lado", systemImage: "rectangle.split.2x1", isOn: $sideBySide)
                         .toggleStyle(.button)
