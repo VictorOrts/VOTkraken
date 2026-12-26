@@ -516,6 +516,25 @@ import XCTest
         XCTAssertFalse(sheet.buttons["Publicar"].firstMatch.isEnabled)
     }
 
+    func testWritesTheReleaseNotes() throws {
+        try git("tag", "v1.0")
+        try write("b\n", "b.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Añade las notas")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey("k", modifierFlags: .command)
+        let search = app.textFields["Buscar acciones y ramas"].firstMatch
+        wait(for: search)
+        search.typeText("Notas de la versión\r")
+        let notes = app.sheets.firstMatch.textViews.firstMatch
+        wait(for: notes)
+        let written = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS '- Añade las notas'"), object: notes)
+        XCTAssertEqual(XCTWaiter.wait(for: [written], timeout: 10), .completed)
+        XCTAssertFalse((notes.value as? String ?? "").contains("Primer commit"))
+        capture(app, "cuenta-notas")
+    }
+
     func testRemovesACommandWhileEditingIt() throws {
         let app = launch()
         wait(for: app.buttons["Cambios"].firstMatch)

@@ -1557,6 +1557,16 @@
         }
       }
     },
+    "Cambios desde": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes since"
+          }
+        }
+      }
+    },
     "Cambios sin commit": {
       "localizations": {
         "en": {
@@ -2401,6 +2411,16 @@
         }
       }
     },
+    "Correcciones": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixes"
+          }
+        }
+      }
+    },
     "Corregir commit": {
       "localizations": {
         "en": {
@@ -3171,6 +3191,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The first commit has no earlier one to join."
+          }
+        }
+      }
+    },
+    "El principio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The beginning"
           }
         }
       }
@@ -4446,6 +4476,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save as patch…"
+          }
+        }
+      }
+    },
+    "Guardar como…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save As…"
           }
         }
       }
@@ -5857,6 +5897,36 @@
         }
       }
     },
+    "Notas de la versión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release Notes"
+          }
+        }
+      }
+    },
+    "Notas de la versión…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release Notes…"
+          }
+        }
+      }
+    },
+    "Novedades": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        }
+      }
+    },
     "Nueva": {
       "localizations": {
         "en": {
@@ -6104,6 +6174,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Another folder with another branch of the same repository, to work on both at once."
+          }
+        }
+      }
+    },
+    "Otros cambios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other changes"
           }
         }
       }
@@ -6444,6 +6524,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Test this version. About %@ steps left."
+          }
+        }
+      }
+    },
+    "Próxima versión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next version"
           }
         }
       }
@@ -7388,6 +7478,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "SHA"
+          }
+        }
+      }
+    },
+    "Salen de los títulos de los commits, sin los de merge. Puedes corregirlas antes de copiarlas.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taken from the commit titles, without merges. You can edit them before copying."
           }
         }
       }

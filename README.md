@@ -30,7 +30,7 @@ scripts/instalar.sh
 
 Compila la versión Release y la deja en Aplicaciones. Después borra la versión anterior y todo lo compilado (Debug, Release e índices), así que la siguiente compilación empieza de cero. En VS Code es la tarea «Instalar en Aplicaciones». Si hay un certificado «Apple Development» en el llavero, firma la app con él, y así macOS no vuelve a pedir permiso para el llavero en cada versión.
 
-El número de versión sale de la última etiqueta: con `v1.2`, la app dice 1.2.
+El número de versión sale de la última etiqueta: con `v1.3`, la app dice 1.3.
 
 Para abrir un repositorio desde la terminal, elige **VOTkraken → Instalar el comando votkraken…** en la app y después:
 

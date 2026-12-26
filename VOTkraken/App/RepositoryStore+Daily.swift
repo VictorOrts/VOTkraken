@@ -2,8 +2,10 @@ import AppKit
 import Foundation
 import Synchronization
 
-enum RepositorySheet: String, Identifiable {
+enum RepositorySheet: Hashable, Identifiable {
     case stash, lfs, reflog, cleanup, identity, gitFlow, statistics, stack, worktree, remote, publish, partial
+    /// Of a version, or of what has been done since the last one.
+    case notes(of: Tag?)
     var id: Self { self }
 }
 
