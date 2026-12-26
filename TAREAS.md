@@ -162,3 +162,5 @@ Rendimiento y calidad
 - [x] Acciones del rebase interactivo explicadas en español
 - [~] Tras fusionar una pull request: volver a la rama base, actualizarla y eliminar la rama local
 - [x] Instalador que deja la app en Aplicaciones y borra la versión anterior y lo compilado
+- [x] Idioma de la app (español o inglés) desde Ajustes, sin depender del idioma del Mac
+- [x] App instalada firmada con el certificado de desarrollo

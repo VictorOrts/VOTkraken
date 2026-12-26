@@ -2995,6 +2995,26 @@
         }
       }
     },
+    "El del sistema": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        }
+      }
+    },
+    "El idioma cambia al volver a abrir la app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language changes when the app is opened again."
+          }
+        }
+      }
+    },
     "El menú de cada rama permite elegir otra forma para una fusión concreta": {
       "localizations": {
         "en": {
@@ -4448,6 +4468,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Identity and Signing…"
+          }
+        }
+      }
+    },
+    "Idioma": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
           }
         }
       }
@@ -6566,6 +6596,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Redoing"
+          }
+        }
+      }
+    },
+    "Reiniciar ahora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart now"
           }
         }
       }
