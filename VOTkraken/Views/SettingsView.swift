@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage(MergeMode.defaultsKey) private var mergeMode = MergeMode.configured
     @AppStorage("autoFetchMinutes") private var autoFetchMinutes = 0
     @AppStorage(Appearance.defaultsKey) private var appearance = Appearance.dark
+    @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.system
     @AppStorage("diff.sideBySide") private var sideBySide = false
     @AppStorage(GitClient.updateRefsKey) private var updateRefs = false
     @AppStorage("pullAutostash") private var pullAutostash = false
@@ -22,6 +23,18 @@ struct SettingsView: View {
                     Section("Aspecto") {
                         Picker("Tema", selection: $appearance) {
                             ForEach(Appearance.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) }
+                        }
+                    }
+                    Section("Idioma") {
+                        Picker("Idioma", selection: $language) {
+                            ForEach(AppLanguage.allCases, id: \.self) { Text(verbatim: $0.title).tag($0) }
+                        }
+                        .accessibilityIdentifier("language")
+                        .onChange(of: language) { language.apply() }
+                        if language != AppLanguage.atLaunch {
+                            LabeledContent("El idioma cambia al volver a abrir la app.") {
+                                Button("Reiniciar ahora") { AppLanguage.restart() }
+                            }
                         }
                     }
                     Section("Diff") { Toggle("Mostrar lado a lado", isOn: $sideBySide) }

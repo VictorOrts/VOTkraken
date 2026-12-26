@@ -474,6 +474,31 @@ import XCTest
         wait(for: signIn)
     }
 
+    func testChoosesTheLanguage() throws {
+        func choose(_ language: String, in app: XCUIApplication) {
+            app.typeKey(",", modifierFlags: .command)
+            let general = app.buttons["General"].firstMatch
+            wait(for: general)
+            general.click()
+            let picker = app.popUpButtons["language"].firstMatch
+            wait(for: picker)
+            picker.click()
+            app.menuItems[language].firstMatch.click()
+        }
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        choose("English", in: app)
+        let restart = app.buttons["Reiniciar ahora"].firstMatch
+        wait(for: restart)
+        restart.click()
+        // It opens by itself; the new process has no launch arguments, so it shows the chosen language.
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+        wait(for: app.buttons["Changes"].firstMatch)
+        choose("System", in: app)
+        wait(for: app.buttons["Restart now"].firstMatch)
+    }
+
     func testWarnsBeforeQuittingWhileGitWorks() throws {
         // Git runs this as a shell command every time it reads a file to stage, so nothing has to be executable.
         try git("config", "filter.lento.clean", "sleep 8; cat")

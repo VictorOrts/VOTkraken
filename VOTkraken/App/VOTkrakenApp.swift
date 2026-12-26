@@ -104,6 +104,12 @@ struct VOTkrakenApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var app: AppModel?
 
+    func applicationDidFinishLaunching(_ notification: Notification) { _ = AppLanguage.atLaunch }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if AppLanguage.opensAgain { AppLanguage.openAfterQuitting() }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let work = app?.workInProgress else { return .terminateNow }
         let alert = NSAlert()
