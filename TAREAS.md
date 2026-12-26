@@ -183,3 +183,4 @@ Rendimiento y calidad
 - [x] Tentáculo, el comparador propio, dentro de la ventana: archivo entero a dos lados, curvas entre cambios, código movido, mapa y colores por tipo
 - [x] Copiar cambios de un lado a otro desde el comparador, con opción de deshacer
 - [x] Combinar las dos versiones eligiendo bloque a bloque, con el resultado a la vista antes de guardar
+- [x] Comentarios y textos de varias líneas con su color en diffs, autoría y Tentáculo

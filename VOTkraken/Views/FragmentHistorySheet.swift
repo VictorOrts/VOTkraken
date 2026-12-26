@@ -27,8 +27,9 @@ struct FragmentHistorySheet: View {
                         ForEach(versions) { version in
                             Section {
                                 // Line IDs repeat between diffs, and a lazy stack would drop them.
+                                let states = highlighter?.states(version.diff.hunks) ?? [:]
                                 ForEach(version.diff.hunks.flatMap(\.lines).map { VersionLine(id: "\(version.id)-\($0.id)", line: $0) }) {
-                                    DiffLineRow(line: $0.line, highlighter: highlighter, query: "", isSelected: false, hint: "", toggle: nil)
+                                    DiffLineRow(line: $0.line, highlighter: highlighter, state: states[$0.line.id] ?? .code, query: "", isSelected: false, hint: "", toggle: nil)
                                 }
                             } header: { header(version.commit) }
                         }

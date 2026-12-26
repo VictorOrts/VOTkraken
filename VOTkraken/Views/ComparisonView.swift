@@ -13,6 +13,8 @@ struct ComparisonView: View {
         /// Wide enough for the longest line.
         let textWidth: Double
         let ignoresWhitespace: Bool
+        /// Comments and strings that go on from the line above.
+        let leftStates, rightStates: [DiffLine.ID: SyntaxHighlighter.State]
     }
 
     private struct Source: Equatable {
@@ -57,8 +59,11 @@ struct ComparisonView: View {
             let (diff, comparison) = try await store.client.wholeDiff(selection, ignoresWhitespace: ignores)
             let result = await Task.detached {
                 let columns = (comparison.left + comparison.right).map { min($0.text.utf16.count + $0.text.count { $0 == "\t" } * 7, 2000) }.max() ?? 0
+                let highlighter = SyntaxHighlighter(fileName: selection.file.fileName)
+                func states(_ lines: [Comparison.Line]) -> [DiffLine.ID: SyntaxHighlighter.State] { highlighter?.states(lines.map { ($0.id, $0.text) }) ?? [:] }
                 return Loaded(selection: selection, diff: diff, comparison: comparison, layout: ComparisonLayout(comparison),
-                              textWidth: Double(columns) * advance + 24, ignoresWhitespace: ignores)
+                              textWidth: Double(columns) * advance + 24, ignoresWhitespace: ignores,
+                              leftStates: states(comparison.left), rightStates: states(comparison.right))
             }.value
             guard !Task.isCancelled else { return }
             let isNew = loaded?.selection != selection
@@ -219,7 +224,7 @@ struct ComparisonView: View {
                         VSplitView {
                             panes(loaded).frame(minHeight: 160, idealHeight: 420, maxHeight: .infinity)
                             MergeResult(store: store, comparison: loaded.comparison, diff: loaded.diff, fileName: selection.file.fileName,
-                                        sides: sides, current: current, choices: $choices)
+                                        states: (loaded.leftStates, loaded.rightStates), sides: sides, current: current, choices: $choices)
                                 .frame(minHeight: 180, idealHeight: 260, maxHeight: .infinity)
                         }
                     } else {
@@ -325,6 +330,7 @@ struct ComparisonView: View {
                 .equatable().offset(y: y + Double(range.lowerBound) * height)
             Color.clear.overlay(alignment: .topLeading) {
                 RowTexts(lines: Array(lines[range]), first: range.lowerBound, blocks: loaded.comparison.blocks, isLeft: isLeft, highlighter: highlighter,
+                         states: isLeft ? loaded.leftStates : loaded.rightStates,
                          dimmed: store.isMerging ? Set(loaded.comparison.blocks.map(\.id).filter { let choice = choices[$0] ?? MergeChoice(); return !(isLeft ? choice.left : choice.right) }) : [])
                     .equatable().fixedSize().offset(x: -max(scroll.x, 0), y: y + Double(range.lowerBound) * height)
             }
@@ -440,6 +446,7 @@ private struct MergeResult: View {
     let comparison: Comparison
     let diff: FileDiff
     let fileName: String
+    let states: (left: [DiffLine.ID: SyntaxHighlighter.State], right: [DiffLine.ID: SyntaxHighlighter.State])
     let sides: (left: String, right: String)
     let current: Int?
     @Binding var choices: [Int: MergeChoice]
@@ -486,7 +493,7 @@ private struct MergeResult: View {
             Text(verbatim: "\(number)").foregroundStyle(.tertiary).frame(width: 42, alignment: .trailing)
             Text(line.block == nil ? "" : line.isLeft ? "◀" : "▶").font(.system(size: 8)).foregroundStyle(color ?? .clear).frame(width: 20)
                 .help(line.isLeft ? sides.left : sides.right)
-            Text(CodeText(text: line.text, highlighter: highlighter).styled).lineLimit(1).fixedSize()
+            Text(CodeText(text: line.text, highlighter: highlighter, state: (line.isLeft ? states.left : states.right)[line.id] ?? .code).styled).lineLimit(1).fixedSize()
         }
         .font(.system(size: 12, design: .monospaced))
         .frame(height: ComparisonLayout.lineHeight)
@@ -599,6 +606,7 @@ private struct RowTexts: View, @MainActor Equatable {
     let blocks: [Comparison.Block]
     let isLeft: Bool
     let highlighter: SyntaxHighlighter?
+    let states: [DiffLine.ID: SyntaxHighlighter.State]
     /// Blocks that the joined file leaves out.
     let dimmed: Set<Int>
 
@@ -610,7 +618,7 @@ private struct RowTexts: View, @MainActor Equatable {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
                 let kind = line.kind(in: blocks, isLeft: isLeft)
-                Text(CodeText(text: line.text, highlighter: highlighter, changes: line.changes, changeColor: isLeft ? Theme.removed : Theme.added, changeStrength: 0.6).styled)
+                Text(CodeText(text: line.text, highlighter: highlighter, state: states[line.id] ?? .code, changes: line.changes, changeColor: isLeft ? Theme.removed : Theme.added, changeStrength: 0.6).styled)
                     .font(.system(size: 12, design: .monospaced))
                     .lineLimit(1).fixedSize()
                     .frame(height: ComparisonLayout.lineHeight)
