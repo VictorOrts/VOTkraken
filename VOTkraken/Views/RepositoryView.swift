@@ -61,6 +61,9 @@ struct RepositoryView: View {
             titleVisibility: .visible, presenting: store.branchDrop
         ) { drop in
             Button("Fusionar \(drop.source) en \(drop.target)") { Task { await store.complete(drop, rebasing: false) } }
+            ForEach([MergeMode.commit, .squash].filter { $0 != .preferred }, id: \.self) { mode in
+                Button("Fusionar: \(mode.title)") { Task { await store.complete(drop, rebasing: false, mode: mode) } }
+            }
             Button("Rebase de \(drop.source) sobre \(drop.target)") { Task { await store.complete(drop, rebasing: true) } }
             Button("Cancelar", role: .cancel) {}
         }

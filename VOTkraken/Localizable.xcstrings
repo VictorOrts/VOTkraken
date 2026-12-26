@@ -642,6 +642,16 @@
         }
       }
     },
+    "Al fusionar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When merging"
+          }
+        }
+      }
+    },
     "Al fusionar habría conflictos en:": {
       "localizations": {
         "en": {
@@ -2905,6 +2915,16 @@
         }
       }
     },
+    "El menú de cada rama permite elegir otra forma para una fusión concreta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each branch's menu lets you choose another way for a single merge"
+          }
+        }
+      }
+    },
     "El portapapeles no contiene un parche de git.": {
       "localizations": {
         "en": {
@@ -3211,6 +3231,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "At a different commit from the recorded one"
+          }
+        }
+      }
+    },
+    "En un solo commit (squash)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As a single commit (squash)"
           }
         }
       }
@@ -3565,6 +3595,16 @@
         }
       }
     },
+    "Fast-forward si se puede": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast-forward when possible"
+          }
+        }
+      }
+    },
     "Feature": {
       "extractionState": "manual",
       "localizations": {
@@ -3747,6 +3787,16 @@
         }
       }
     },
+    "Fusiona %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge %@"
+          }
+        }
+      }
+    },
     "Fusionada": {
       "localizations": {
         "en": {
@@ -3783,6 +3833,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Merge %@ into %@"
+          }
+        }
+      }
+    },
+    "Fusionar de otra forma": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge another way"
+          }
+        }
+      }
+    },
+    "Fusionar: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge: %@"
           }
         }
       }
@@ -4581,6 +4651,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ready to continue."
+          }
+        }
+      }
+    },
+    "Lo que diga la configuración de git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whatever the git configuration says"
           }
         }
       }
@@ -6099,6 +6179,16 @@
         }
       }
     },
+    "Ramas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branches"
+          }
+        }
+      }
+    },
     "Ramas apiladas": {
       "localizations": {
         "en": {
@@ -6838,6 +6928,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "If git is somewhere else, choose where in Settings > Git."
+          }
+        }
+      }
+    },
+    "Siempre con commit de merge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always with a merge commit"
           }
         }
       }

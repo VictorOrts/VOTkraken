@@ -195,6 +195,28 @@ import Testing
         #expect(store.graph.rows.count == 3 && store.selection == .commit(hidden))
     }
 
+    @Test func squashingLeavesTheCommitReadyToWrite() async throws {
+        try await commit("0", "a.txt", "base")
+        try await client.run("switch", "-c", "rama")
+        try await commit("1", "a.txt", "único cambio")
+        try await client.run("switch", "main")
+        let store = RepositoryStore(client: client)
+        store.commitMessage = ""
+        // Git refuses to touch a file with changes: nothing was merged, so there is nothing to propose.
+        try Data("local".utf8).write(to: client.root.appendingPathComponent("a.txt"))
+        await store.refresh()
+        await store.merge("rama", mode: .squash)
+        #expect(store.takeError() != nil)
+        #expect(store.commitMessage.isEmpty && store.workspace == .graph)
+
+        try await client.run("checkout", "--", "a.txt")
+        await store.refresh()
+        await store.merge("rama", mode: .squash)
+        #expect(store.errorMessage == nil)
+        #expect(store.commitMessage == "único cambio" && store.workspace == .changes && store.status.staged.count == 1)
+        store.commitMessage = ""
+    }
+
     @Test func followsAFragment() async throws {
         try await commit("a\nb\nc\n", "a.txt", "crea")
         try await commit("nueva\na\nb\nc\n", "a.txt", "otra línea")

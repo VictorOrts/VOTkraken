@@ -326,6 +326,11 @@ struct SidebarView: View {
     private func mergeButtons(_ ref: String) -> some View {
         if let current = store.status.branch {
             Button("Fusionar \(ref) en \(current)") { Task { await store.merge(ref) } }
+            Menu("Fusionar de otra forma") {
+                ForEach(MergeMode.allCases.filter { $0 != .configured }, id: \.self) { mode in
+                    Button(mode.title) { Task { await store.merge(ref, mode: mode) } }
+                }
+            }
             Button("Rebase de \(current) sobre \(ref)") { Task { await store.rebase(onto: ref) } }
         }
     }

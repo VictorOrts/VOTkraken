@@ -154,6 +154,34 @@ private func commit(_ hash: String, _ parents: String...) -> Commit {
         #expect(try await client.pendingOperation() == nil)
     }
 
+    @Test func mergeModesDecideTheShapeOfHistory() async throws {
+        try write("a\n", to: "f.txt")
+        try await commitAll("base")
+        try await client.createBranch("rama", at: nil)
+        try write("b\n", to: "g.txt")
+        try await commitAll("uno")
+        try write("c\n", to: "h.txt")
+        try await commitAll("dos")
+        try await client.switchTo(branch: "main")
+        let base = try await client.resolve("HEAD"), tip = try await client.resolve("rama")
+        // The configuration that git does not let a squash go with.
+        try await client.run("config", "merge.ff", "false")
+
+        try await client.merge("rama", mode: .fastForward)
+        #expect(try await client.resolve("HEAD") == tip)
+
+        try await client.reset(to: base, mode: .hard)
+        try await client.merge("rama", mode: .commit)
+        #expect(try await client.run("rev-list", "--count", "--merges", "HEAD").trimmedString == "1")
+
+        try await client.reset(to: base, mode: .hard)
+        #expect(try await client.squashMessage("rama")?.hasSuffix("\n\n- uno\n- dos") == true)
+        try await client.merge("rama", mode: .squash)
+        #expect(try await client.resolve("HEAD") == base)
+        #expect(try await client.status().staged.map(\.path).sorted() == ["g.txt", "h.txt"])
+        #expect(try await client.squashMessage("main") == nil)
+    }
+
     @Test func pushTracksRemoteAndCountsAhead() async throws {
         try write("a\n", to: "f.txt")
         try await commitAll("uno")

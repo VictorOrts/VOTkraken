@@ -1093,20 +1093,20 @@ final class RepositoryStore: Identifiable {
     // MARK: Branches
 
     /// Merges or rebases after dropping one branch onto another.
-    func complete(_ drop: BranchDrop, rebasing: Bool) async {
+    func complete(_ drop: BranchDrop, rebasing: Bool, mode: MergeMode = .preferred) async {
         if rebasing {
             guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase(drop.source, onto: drop.target), onto: drop.target) },
-                                          then: { await self.completeUnchecked(drop, rebasing: true) }) else { return }
+                                          then: { await self.completeUnchecked(drop) }) else { return }
         }
-        await completeUnchecked(drop, rebasing: rebasing)
+        if rebasing { return await completeUnchecked(drop) }
+        await merge(drop.source, into: drop.target, mode: mode)
     }
 
-    private func completeUnchecked(_ drop: BranchDrop, rebasing: Bool) async {
+    private func completeUnchecked(_ drop: BranchDrop) async {
         let current = status.branch
-        await perform(rebasing ? "Rebase" : tr("Fusionando \(drop.source)")) { client in
-            let destination = rebasing ? drop.source : drop.target
-            if current != destination { try await client.switchTo(branch: destination) }
-            if rebasing { try await client.rebase(onto: drop.target) } else { try await client.merge(drop.source) }
+        await perform("Rebase") { client in
+            if current != drop.source { try await client.switchTo(branch: drop.source) }
+            try await client.rebase(onto: drop.target)
         }
     }
 
@@ -1170,7 +1170,20 @@ final class RepositoryStore: Identifiable {
         }
     }
 
-    func merge(_ ref: String) async { await perform(tr("Fusionando \(ref)")) { try await $0.merge(ref) } }
+    /// Merges into the current branch, or into `target` after switching to it.
+    func merge(_ ref: String, into target: String? = nil, mode: MergeMode = .preferred) async {
+        let current = status.branch
+        let succeeded = await perform(tr("Fusionando \(ref)")) { client in
+            if let target, target != current { try await client.switchTo(branch: target) }
+            try await client.merge(ref, mode: mode)
+        }
+        // Also with conflicts: git keeps no trace of a squash, so the text would be lost.
+        guard mode == .squash, succeeded || status.hasConflicts,
+              let message = try? await client.squashMessage(ref) else { return }
+        if commitMessage.isEmpty { commitMessage = message }
+        workspace = .changes
+    }
+
     func rebase(onto ref: String) async {
         let run: @MainActor @Sendable () async -> Void = { _ = await self.perform(tr("Rebase sobre \(ref)")) { try await $0.rebase(onto: ref) } }
         guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase("HEAD", onto: ref), onto: ref) },

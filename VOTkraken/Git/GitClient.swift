@@ -316,7 +316,18 @@ struct GitClient: Sendable {
     }
 
     func deleteTag(_ name: String) async throws { try await git("tag", "-d", "--", name) }
-    func merge(_ ref: String) async throws { try await git("merge", "--no-edit", ref) }
+    /// A squash leaves the changes staged; the commit is up to the user.
+    func merge(_ ref: String, mode: MergeMode = .configured) async throws {
+        try await GitRunner.run(["merge"] + mode.arguments + [ref], in: root)
+    }
+
+    /// Proposed text for the commit that joins everything `ref` adds to HEAD, or `nil` when it adds nothing.
+    func squashMessage(_ ref: String) async throws -> String? {
+        let messages = try await run("log", "-z", "-n", "50", "--reverse", "--no-merges", "--format=%B", "HEAD..\(ref)", "--").fields(separatedBy: 0)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard messages.count > 1 else { return messages.first }
+        return tr("Fusiona \(ref)") + "\n\n" + messages.map { "- " + $0.prefix { $0 != "\n" } }.joined(separator: "\n")
+    }
     func rebase(onto ref: String) async throws { try await GitRunner.run(["rebase"] + Self.updateRefs + [ref], in: root, onProgress: onProgress) }
 
     static let updateRefsKey = "rebaseUpdateRefs"
