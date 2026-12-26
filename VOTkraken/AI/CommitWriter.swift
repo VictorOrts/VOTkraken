@@ -122,10 +122,7 @@ private struct Generator {
     func run() async throws -> String {
         // Changing code is a transformation of the user's own text, which the default filter often mistakes for something else.
         let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
-        var window = 4096
-        if #available(macOS 26.4, *) { window = model.contextSize }
-        // Code takes about three characters per token; the rest is for the instructions and the answer.
-        let limit = (window - 1200) * 5 / 2
+        let limit = LocalModel.readingLimit(model)
         let parts = context.parts(limit: limit)
         if parts.count > 1 {
             var findings: [String] = []
@@ -169,7 +166,7 @@ private struct Generator {
         while true {
             do {
                 return try await ask(model, instructions, context.text(limit: limit))
-            } catch where Self.isTooLong(error) && limit > 1500 {
+            } catch where LocalModel.isTooLong(error) && limit > 1500 {
                 limit /= 2
             }
         }
@@ -180,8 +177,19 @@ private struct Generator {
         return try await session.respond(to: text + "\nWrite the points and the title in \(context.language).", generating: Proposal.self,
                                          options: GenerationOptions(temperature: 0.2, maximumResponseTokens: 500)).content
     }
+}
 
-    private static func isTooLong(_ error: any Error) -> Bool {
+@available(macOS 26, *)
+enum LocalModel {
+    /// Characters of code it can read at once.
+    static func readingLimit(_ model: SystemLanguageModel) -> Int {
+        var window = 4096
+        if #available(macOS 26.4, *) { window = model.contextSize }
+        // Code takes about three characters per token; the rest is for the instructions and the answer.
+        return (window - 1200) * 5 / 2
+    }
+
+    static func isTooLong(_ error: any Error) -> Bool {
         if let error = error as? LanguageModelSession.GenerationError, case .exceededContextWindowSize = error { return true }
         if #available(macOS 27, *), let error = error as? LanguageModelError, case .contextSizeExceeded = error { return true }
         return false

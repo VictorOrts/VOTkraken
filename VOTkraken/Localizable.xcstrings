@@ -3595,6 +3595,16 @@
         }
       }
     },
+    "Escrita por el modelo de Apple en este Mac. Puede equivocarse.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Written by Apple's model on this Mac. It can be wrong."
+          }
+        }
+      }
+    },
     "Ese commit ya está en el remoto. Aquí se deshace, pero para quitarlo de allí hará falta un force push.": {
       "localizations": {
         "en": {
@@ -3761,6 +3771,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Explanation"
+          }
+        }
+      }
+    },
+    "Explicar los cambios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain the Changes"
           }
         }
       }
@@ -4895,6 +4915,16 @@
         }
       }
     },
+    "Leyendo los cambios…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the changes…"
+          }
+        }
+      }
+    },
     "Limpiar ramas": {
       "localizations": {
         "en": {
@@ -5447,6 +5477,16 @@
         }
       }
     },
+    "No hay cambios que explicar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no changes to explain."
+          }
+        }
+      }
+    },
     "No hay cambios sin commit.": {
       "localizations": {
         "en": {
@@ -5563,6 +5603,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not write the message: %@"
+          }
+        }
+      }
+    },
+    "No se pudo explicar: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not explain it: %@"
           }
         }
       }
@@ -7027,6 +7077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conflict result"
+          }
+        }
+      }
+    },
+    "Resume los cambios en palabras sencillas, con el modelo de Apple. Nada sale del Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sums up the changes in plain words, with Apple's model. Nothing leaves the Mac."
           }
         }
       }

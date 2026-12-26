@@ -28,6 +28,9 @@ struct ReviewOverview: View {
                 Text(store.reviewFiles.isEmpty ? "No hay cambios entre estas ramas."
                      : "Elige un archivo. En el diff, pulsa el número de una línea para comentarla.")
                     .foregroundStyle(.secondary)
+                if !store.reviewFiles.isEmpty {
+                    ExplanationCard(client: store.client, base: review.mergeBase, head: review.headHash).id(review.key).frame(maxWidth: 520)
+                }
             }
             .padding(30)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
