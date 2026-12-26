@@ -53,12 +53,12 @@ struct ComparisonView: View {
     private func load() async {
         guard store.diff != nil else { return } // The file is still being read.
         do {
-            let ignores = ignoresWhitespace
+            let ignores = ignoresWhitespace, advance = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular).maximumAdvancement.width
             let (diff, comparison) = try await store.client.wholeDiff(selection, ignoresWhitespace: ignores)
             let result = await Task.detached {
                 let columns = (comparison.left + comparison.right).map { min($0.text.utf16.count + $0.text.count { $0 == "\t" } * 7, 2000) }.max() ?? 0
                 return Loaded(selection: selection, diff: diff, comparison: comparison, layout: ComparisonLayout(comparison),
-                              textWidth: Double(columns) * 7.3 + 24, ignoresWhitespace: ignores)
+                              textWidth: Double(columns) * advance + 24, ignoresWhitespace: ignores)
             }.value
             guard !Task.isCancelled else { return }
             let isNew = loaded?.selection != selection
@@ -68,7 +68,8 @@ struct ComparisonView: View {
             failure = nil
             if isNew {
                 current = nil
-                position.scrollTo(point: .zero)
+                position.scrollTo(edge: .leading)
+                position.scrollTo(edge: .top)
                 scroll = .zero
                 if !comparison.blocks.isEmpty { go(to: 0, in: result, animated: false) }
             } else if let index = current {
@@ -96,9 +97,10 @@ struct ComparisonView: View {
     }
 
     private func scrolled(to point: CGPoint) {
+        let movesDown = abs(point.y - scroll.y) > 0.5
         scroll = point
-        guard isUserScrolling, let loaded else { return }
-        current = loaded.layout.block(at: reading(point.y, loaded))
+        guard isUserScrolling, movesDown, let loaded, !loaded.comparison.blocks.isEmpty else { return }
+        current = loaded.layout.block(at: reading(point.y, loaded)) ?? 0
     }
 
     private func jump(_ offset: Int) {
@@ -121,7 +123,7 @@ struct ComparisonView: View {
             Spacer()
             if let comparison = loaded?.comparison { legend(comparison) }
             Spacer()
-            changes
+            if loaded?.comparison.blocks.isEmpty == false { changes }
             if let loaded, canMerge(loaded) {
                 Toggle("Combinar", systemImage: "arrow.triangle.merge", isOn: Binding(get: { store.isMerging }, set: { store.isMerging = $0; choices = [:] }))
                     .toggleStyle(.button).labelStyle(.titleAndIcon)
@@ -286,7 +288,10 @@ struct ComparisonView: View {
                         .onTapGesture { select(at: CGPoint(x: $0.x - scroll.x, y: $0.y - scroll.y), pane: pane, left: left, right: right, in: loaded) }
                 }
                 .scrollPosition($position)
-                .onScrollGeometryChange(for: CGPoint.self) { $0.contentOffset } action: { _, point in scrolled(to: point) }
+                // The window's sidebar counts as a margin of the scroll.
+                .onScrollGeometryChange(for: CGPoint.self) {
+                    CGPoint(x: $0.contentOffset.x + $0.contentInsets.leading, y: $0.contentOffset.y + $0.contentInsets.top)
+                } action: { _, point in scrolled(to: point) }
                 .onScrollPhaseChange { _, phase in isUserScrolling = phase != .idle && phase != .animating }
                 .frame(width: pane * 2 + Self.gutter, height: size.height)
                 .accessibilityHidden(true)
@@ -364,7 +369,7 @@ struct ComparisonView: View {
                     let top = (left + right + Double(block.left.lowerBound + block.right.lowerBound) * line) / 2
                     let bottom = (left + right + Double(block.left.upperBound + block.right.upperBound) * line) / 2
                     // Long changes keep their buttons in sight.
-                    let middle = min(max((top + bottom) / 2, min(20, bottom)), max(height - 20, top))
+                    let middle = min(max((top + bottom) / 2, min(20, bottom - line / 2)), max(height - 20, top + line / 2))
                     Group { if store.isMerging { picks(block) } else { arrows(block, loaded) } }.offset(y: middle - 10)
                 }
             }

@@ -404,6 +404,93 @@ import XCTest
         wait(for: compare)
     }
 
+    func testComparesOtherKindsOfFiles() throws {
+        func image(_ color: NSColor) throws -> Data {
+            let image = NSImage(size: NSSize(width: 80, height: 60), flipped: false) { color.setFill(); $0.fill(); return true }
+            return try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(image.tiffRepresentation))?.representation(using: .png, properties: [:]))
+        }
+        let long = "let lista = [" + (1...120).map(String.init).joined(separator: ", ") + "]"
+        let huge = (1...40_000).map { "let valor\($0) = calcular(\($0 % 50))" }
+        try image(.systemRed).write(to: folder.appendingPathComponent("a.png"))
+        try write("uno\n\(long)\ntres\n", "b.swift")
+        try write(huge.joined(separator: "\n") + "\n", "c.swift")
+        try write("uno\n  dos\ntres\n", "d.swift")
+        try git("add", "-A")
+        try git("commit", "-m", "Base")
+        try image(.systemBlue).write(to: folder.appendingPathComponent("a.png"))
+        try write("uno\n\(long.replacingOccurrences(of: "119", with: "999"))\ntres\n", "b.swift")
+        try write(huge.enumerated().map { $0.offset % 40 == 7 ? "let cambiado = \($0.offset)" : $0.element }.joined(separator: "\n") + "\n", "c.swift")
+        try write("uno\n      dos\nTRES\n", "d.swift")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey("1", modifierFlags: .command)
+        let compare = app.buttons["Comparar"].firstMatch
+        wait(for: compare)
+        app.typeKey("d", modifierFlags: .command)
+        wait(for: app.staticTexts["1 de 4"].firstMatch)
+        sleep(1)
+        capture(app, "cuenta-tentaculo-imagen")
+
+        app.typeKey(.rightArrow, modifierFlags: [.command, .option])
+        wait(for: app.staticTexts["Cambio 1 de 1"].firstMatch)
+        let center = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+        for _ in 1...20 { center.scroll(byDeltaX: -300, deltaY: 0) }
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["Cambio 1 de 1"].firstMatch.exists)
+        capture(app, "cuenta-tentaculo-larga")
+
+        app.typeKey(.rightArrow, modifierFlags: [.command, .option])
+        wait(for: app.staticTexts["Cambio 1 de 1000"].firstMatch)
+        for _ in 1...20 { center.scroll(byDeltaX: 0, deltaY: -900) }
+        XCTAssertTrue(app.staticTexts["Cambio 1 de 1000"].firstMatch.waitForNonExistence(timeout: 5))
+        sleep(1)
+        capture(app, "cuenta-tentaculo-enorme")
+
+        app.typeKey(.rightArrow, modifierFlags: [.command, .option])
+        wait(for: app.staticTexts["4 de 4"].firstMatch)
+        sleep(1)
+        app.descendants(matching: .any)["Opciones"].firstMatch.click()
+        app.menuItems["Ignorar espacios"].firstMatch.click()
+        XCTAssertTrue(app.descendants(matching: .any)["Combinar"].firstMatch.waitForNonExistence(timeout: 5))
+        capture(app, "cuenta-tentaculo-espacios")
+        app.descendants(matching: .any)["Opciones"].firstMatch.click()
+        app.menuItems["Ignorar espacios"].firstMatch.click()
+        wait(for: app.descendants(matching: .any)["Combinar"].firstMatch)
+        app.typeKey(.escape, modifierFlags: [])
+        wait(for: compare)
+    }
+
+    func testJoinsFromACommit() throws {
+        try write("a\nb\nc\nd\ne\n", "b.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Base")
+        try write("A\nb\nc\nd\nE\n", "b.txt")
+        try git("commit", "-am", "Cambia")
+        let app = launch()
+        let row = app.staticTexts["Cambia"].firstMatch
+        wait(for: row)
+        row.click()
+        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS 'b.txt'")).firstMatch
+        wait(for: file)
+        file.click()
+        let compare = app.buttons["Comparar"].firstMatch
+        wait(for: compare)
+        compare.click()
+        wait(for: app.staticTexts["Cambio 1 de 2"].firstMatch)
+        app.descendants(matching: .any)["Combinar"].firstMatch.click()
+        let all = app.buttons["Todo de la izquierda"].firstMatch
+        wait(for: all)
+        all.click()
+        app.typeKey("s", modifierFlags: .command)
+        let save = app.sheets.buttons["Guardar"].firstMatch
+        wait(for: save)
+        capture(app, "cuenta-tentaculo-commit")
+        XCTAssertEqual(try git("status", "--porcelain"), "")
+        save.click()
+        wait(for: app.buttons["Deshacer el cambio"].firstMatch)
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("b.txt"), encoding: .utf8), "a\nb\nc\nd\ne\n")
+    }
+
     func testPushesAndPullsWithCounts() throws {
         let server = folder.path + "-servidor.git"
         defer { try? FileManager.default.removeItem(atPath: server) }
