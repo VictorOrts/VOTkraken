@@ -32,6 +32,45 @@ struct CommitContext: Equatable, Sendable {
         language = Locale(identifier: "en").localizedString(forLanguageCode: code) ?? "English"
     }
 
+    private init(files: [File], like other: CommitContext) {
+        self.files = files
+        (language, usesPrefixes) = (other.language, other.usesPrefixes)
+    }
+
+    /// Groups of neighbouring files to read one at a time, so that little is cut from each. Just one when everything fits.
+    func parts(limit: Int, maximum: Int = 6) -> [CommitContext] {
+        // One huge file is not worth more than one reading.
+        func size(_ file: File) -> Int { min(file.lines.reduce(file.path.count * 2 + 40) { $0 + $1.count + 1 }, limit) }
+        guard files.reduce(0, { $0 + size($1) }) > limit else { return [self] }
+        // Documents say what changed in words, so they are read on their own.
+        let documents = files.filter { Self.isDocument($0.path) && !$0.lines.isEmpty }
+        let files = files.filter { !documents.contains($0) }
+        guard !files.isEmpty else { return [self] }
+        let total = files.reduce(0) { $0 + size($1) }
+        let count = min((total + limit - 1) / limit, documents.isEmpty ? maximum : maximum - 1), share = total / count
+        var groups: [[File]] = [[]], used = 0
+        for file in files.sorted(by: { $0.path < $1.path }) {
+            // A file goes where most of it falls.
+            if used + size(file) / 2 > share * groups.count, groups.count < count, !groups[groups.count - 1].isEmpty { groups.append([]) }
+            groups[groups.count - 1].append(file)
+            used += size(file)
+        }
+        if !documents.isEmpty { groups.insert(documents, at: 0) }
+        return groups.map { CommitContext(files: $0, like: self) }
+    }
+
+    /// "Sources/Git, Tests (8 files, +300 -20)"
+    var heading: String {
+        if files.allSatisfy({ Self.isDocument($0.path) }) { return "Documentation" }
+        var folders: [String] = []
+        for file in files {
+            let folder = (file.path as NSString).deletingLastPathComponent
+            if !folders.contains(folder) { folders.append(folder) }
+        }
+        let names = folders.prefix(3).map { $0.isEmpty ? "project root" : $0 }.joined(separator: ", ")
+        return "\(names) (\(files.count) files, +\(files.reduce(0) { $0 + $1.added }) -\(files.reduce(0) { $0 + $1.removed }))"
+    }
+
     /// A handful of lines needs a title and nothing else.
     var isSmall: Bool { files.reduce(0) { $0 + $1.added + $1.removed } <= 12 }
 

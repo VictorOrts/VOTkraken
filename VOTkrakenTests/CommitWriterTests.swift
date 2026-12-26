@@ -63,6 +63,24 @@ struct CommitWriterTests {
         #expect(!text.contains("ruido") && text.contains("- package-lock.json (added, +1 -0)"))
     }
 
+    @Test func bigCommitsAreReadInParts() {
+        #expect(CommitContext(patch: patch, recentMessages: []).parts(limit: 3000).count == 1)
+        func file(_ path: String, _ lines: Int) -> String {
+            "diff --git a/\(path) b/\(path)\n@@ -0,0 +1 @@\n" + String(repeating: "+    una línea cualquiera\n", count: lines)
+        }
+        let names = (10..<50).map { "Sources/\($0).swift" }
+        let context = CommitContext(patch: names.map { file($0, 30) }.joined() + file("README.md", 5), recentMessages: [])
+        let parts = context.parts(limit: 4000, maximum: 5)
+        #expect(parts.count == 5)
+        #expect(parts[0].heading == "Documentation" && parts[1].heading.hasPrefix("Sources ("))
+        // Nothing is lost or read twice, and the parts weigh about the same.
+        #expect(parts.flatMap(\.files).map(\.path) == ["README.md"] + names)
+        #expect(parts.dropFirst().allSatisfy { (9...11).contains($0.files.count) })
+        // One huge file does not leave empty parts.
+        let huge = CommitContext(patch: file("a.swift", 5000) + file("b.swift", 1), recentMessages: []).parts(limit: 4000)
+        #expect(huge.allSatisfy { !$0.files.isEmpty } && huge.flatMap(\.files).count == 2)
+    }
+
     @Test func tidiesWhatTheModelWrites() {
         #expect(CommitWriter.assemble(title: "\"Añade el login.\"\n", points: ["- Uno.", "uno", "Dos"]) == "Añade el login\n\n- Uno\n- Dos")
         #expect(CommitWriter.assemble(title: "Título", points: ["Título", "Solo uno"]) == "Título")
