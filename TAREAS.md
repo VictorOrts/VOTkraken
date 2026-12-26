@@ -61,7 +61,7 @@
 - [x] Ocultar y aislar ramas en el grafo
 - [x] Aviso de conflictos antes de fusionar con la rama principal
 - [x] Revisión de una rama con comentarios por línea, archivos vistos y exportación a Markdown
-- [~] Pull requests de GitHub: lista, checks, revisión y creación (creación probada con una cuenta real; el resto, con respuestas simuladas)
+- [~] Pull requests de GitHub: lista, checks, revisión y creación (creación y fusión probadas con una cuenta real; el resto, con respuestas simuladas)
 - [~] Ver y responder los comentarios que ya tiene una pull request (falta con un token real)
 - [~] Fusionar una pull request: merge, squash o rebase (falta con un token real)
 - [~] Issues de GitHub: lista, creación y rama desde una issue (falta con un token real)
@@ -155,4 +155,10 @@ Rendimiento y calidad
 - [x] Notas, recorridos y revisiones ilegibles se guardan aparte en vez de sobrescribirse
 - [~] Aviso al salir con una operación de git en marcha
 
-Test pr
+## 13. Uso diario
+
+- [x] Una fusión con conflictos abre la pantalla para resolverlos, en vez de un error
+- [x] Aviso al preparar un archivo que aún tiene marcas de conflicto
+- [x] Acciones del rebase interactivo explicadas en español
+- [~] Tras fusionar una pull request: volver a la rama base, actualizarla y eliminar la rama local
+- [x] Instalador que deja la app en Aplicaciones y borra la versión anterior y lo compilado

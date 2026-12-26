@@ -54,6 +54,13 @@
                     "message": 5
                 }
             }
+        },
+        {
+            "label": "Instalar en Aplicaciones",
+            "type": "shell",
+            "command": "scripts/instalar.sh",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
         }
     ]
 }
