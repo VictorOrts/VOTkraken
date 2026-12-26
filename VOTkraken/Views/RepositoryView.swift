@@ -53,7 +53,7 @@ struct RepositoryView: View {
         .sheet(isPresented: Binding(
             get: { store.rebaseSteps != nil }, set: { if !$0 { store.rebaseSteps = nil } }
         )) {
-            if let steps = store.rebaseSteps { RebaseSheet(store: store, steps: steps) }
+            if let steps = store.rebaseSteps { RebaseSheet(store: store, steps: steps).sheetStyle() }
         }
         .confirmationDialog(
             store.branchDrop.map { "\($0.source) → \($0.target)" } ?? "",
@@ -79,26 +79,30 @@ struct RepositoryView: View {
         } message: { drop in
             Text("\(title(of: drop.source)) → \(title(of: drop.target)). Si ya los enviaste, hará falta un force push.")
         }
-        .sheet(item: $store.fragment) { FragmentHistorySheet(store: store, request: $0) }
+        .sheet(item: $store.fragment) { FragmentHistorySheet(store: store, request: $0).sheetStyle() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if !store.isBusy { Task { await store.refresh() } }
         }
-        .sheet(isPresented: $store.showsPalette) { CommandPalette(store: store) }
+        .sheet(isPresented: $store.showsPalette) { CommandPalette(store: store).sheetStyle() }
         .sheet(item: $store.sheet) { sheet in
-            switch sheet {
-            case .stash: StashSheet(store: store)
-            case .lfs: LFSSheet(store: store)
-            case .reflog: ReflogSheet(store: store)
-            case .cleanup: CleanupSheet(store: store)
-            case .identity: IdentitySheet(store: store)
-            case .gitFlow: GitFlowSheet(store: store)
-            case .statistics: StatisticsSheet(store: store)
-            case .stack: StackSheet(store: store)
-            case .worktree: WorktreeSheet(store: store) { folder in Task { await app.open(folder) } }
+            Group {
+                switch sheet {
+                case .stash: StashSheet(store: store)
+                case .lfs: LFSSheet(store: store)
+                case .reflog: ReflogSheet(store: store)
+                case .cleanup: CleanupSheet(store: store)
+                case .identity: IdentitySheet(store: store)
+                case .remote: RemoteSheet(store: store, edit: RemoteEdit(remote: nil))
+                case .gitFlow: GitFlowSheet(store: store)
+                case .statistics: StatisticsSheet(store: store)
+                case .stack: StackSheet(store: store)
+                case .worktree: WorktreeSheet(store: store) { folder in Task { await app.open(folder) } }
+                }
             }
+            .sheetStyle()
         }
-        .sheet(item: $store.commandOutput) { CommandOutputSheet(output: $0) }
-        .sheet(item: $store.prompt) { NameSheet(store: store, prompt: $0) }
+        .sheet(item: $store.commandOutput) { CommandOutputSheet(output: $0).sheetStyle() }
+        .sheet(item: $store.prompt) { NameSheet(store: store, prompt: $0).sheetStyle() }
         .errorAlert($store.errorMessage)
         .alert(store.confirmation?.title ?? "", isPresented: Binding(
             get: { store.confirmation != nil }, set: { if !$0 { store.confirmation = nil } }
@@ -408,6 +412,8 @@ private struct NameSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
 
+    private var isRenaming: Bool { if case .rename = prompt { true } else { false } }
+
     init(store: RepositoryStore, prompt: NamePrompt) {
         self.store = store
         self.prompt = prompt
@@ -438,7 +444,7 @@ private struct NameSheet: View {
             HStack {
                 Spacer()
                 Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Guardar", action: create).keyboardShortcut(.defaultAction).tint(Theme.button).disabled(name.isEmpty)
+                Button(isRenaming ? "Guardar" : "Crear", action: create).keyboardShortcut(.defaultAction).tint(Theme.button).disabled(name.isEmpty)
             }
         }
         .padding(20)

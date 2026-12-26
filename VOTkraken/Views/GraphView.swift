@@ -8,6 +8,26 @@ private enum Metrics {
     static let maxGraphWidth: CGFloat = 260
 }
 
+/// The columns that fit. The message goes first: the rest is also in the commit's details.
+struct GraphColumns: Equatable {
+    static let author: CGFloat = 130, date: CGFloat = 110, hash: CGFloat = 60
+    private static let minimumMessage: CGFloat = 320
+
+    var showsAuthor: Bool, showsDate: Bool, showsHash: Bool
+
+    /// `room` is the width for the message and these columns.
+    func fitting(_ room: CGFloat) -> GraphColumns {
+        var result = self
+        // The circle in the graph already says who wrote it.
+        if room - result.width < Self.minimumMessage { result.showsAuthor = false }
+        if room - result.width < Self.minimumMessage { result.showsHash = false }
+        if room - result.width < Self.minimumMessage { result.showsDate = false }
+        return result
+    }
+
+    private var width: CGFloat { (showsAuthor ? Self.author : 0) + (showsDate ? Self.date : 0) + (showsHash ? Self.hash : 0) }
+}
+
 struct GraphView: View {
     let store: RepositoryStore
     let search: String
@@ -17,6 +37,13 @@ struct GraphView: View {
     @AppStorage("graph.hash") private var showsHash = true
     @AppStorage("graph.onlyMatches") private var onlyMatches = false
     @FocusState private var isFocused: Bool
+    @State private var width: CGFloat = 0
+
+    private var chosenColumns: GraphColumns { GraphColumns(showsAuthor: showsAuthor, showsDate: showsDate, showsHash: showsHash) }
+
+    private var columns: GraphColumns {
+        width == 0 ? chosenColumns : chosenColumns.fitting(width - 38 - Metrics.refsWidth - max(graphWidth, 44))
+    }
 
     private var graphWidth: CGFloat {
         min(CGFloat(store.graph.laneCount) * Metrics.laneWidth + 12, Metrics.maxGraphWidth)
@@ -41,6 +68,7 @@ struct GraphView: View {
                 rows
             }
         }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
     }
 
     private var searchBar: some View {
@@ -92,17 +120,19 @@ struct GraphView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 0) {
+        let columns = columns
+        return HStack(spacing: 0) {
             Text("Rama / etiqueta").frame(width: Metrics.refsWidth, alignment: .leading)
             Text("Grafo").frame(width: max(graphWidth, 44), alignment: .leading)
             Text("Mensaje").frame(maxWidth: .infinity, alignment: .leading)
-            if showsAuthor { Text("Autor").frame(width: 130, alignment: .leading) }
-            if showsDate { Text("Fecha").frame(width: 110, alignment: .leading) }
-            if showsHash { Text("SHA").frame(width: 60, alignment: .leading) }
+            if columns.showsAuthor { Text("Autor").frame(width: GraphColumns.author, alignment: .leading) }
+            if columns.showsDate { Text("Fecha").frame(width: GraphColumns.date, alignment: .leading) }
+            if columns.showsHash { Text("SHA").frame(width: GraphColumns.hash, alignment: .leading) }
             Menu {
                 Toggle("Autor", isOn: $showsAuthor)
                 Toggle("Fecha", isOn: $showsDate)
                 Toggle("SHA", isOn: $showsHash)
+                if columns != chosenColumns { Text("Algunas no caben: ensancha la ventana") }
                 Divider()
                 Toggle("Plegar todos los merges", isOn: Binding(
                     get: { store.folding.foldsAll }, set: { value in Task { await store.setFoldsAllMerges(value) } }))
@@ -118,7 +148,8 @@ struct GraphView: View {
     }
 
     private var rows: some View {
-        ScrollViewReader { proxy in
+        let columns = columns
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(visibleRows) { row in
@@ -131,7 +162,7 @@ struct GraphView: View {
                             wipFiles: row.commit.isWIP ? store.status.staged + store.status.unstaged : [],
                             hiddenCount: store.foldedCounts[row.id],
                             toggleFold: { Task { await store.toggleFold(row.id) } },
-                            showsAuthor: showsAuthor, showsDate: showsDate, showsHash: showsHash
+                            columns: columns
                         )
                         .gesture(TapGesture(count: 2).onEnded {
                             if !row.commit.isWIP { Task { await store.checkout(commit: row.commit.hash) } }
@@ -259,9 +290,7 @@ private struct CommitRow: View {
     /// Commits inside this merge while it is folded.
     let hiddenCount: Int?
     let toggleFold: () -> Void
-    let showsAuthor: Bool
-    let showsDate: Bool
-    let showsHash: Bool
+    let columns: GraphColumns
 
     @State private var isHovering = false
 
@@ -301,20 +330,20 @@ private struct CommitRow: View {
                         .accessibilityLabel("Mostrar \(hiddenCount) commits plegados")
                 }
                 Text(row.commit.subject).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.trailing, 10)
-                if showsAuthor {
+                    .padding(.trailing, 10).help(row.commit.subject)
+                if columns.showsAuthor {
                     Text(row.commit.author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        .padding(.trailing, 8).frame(width: 130, alignment: .leading)
+                        .padding(.trailing, 8).frame(width: GraphColumns.author, alignment: .leading)
                 }
-                if showsDate {
+                if columns.showsDate {
                     Text(ShortDate.text(row.commit.date))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
-                        .frame(width: 110, alignment: .leading)
+                        .frame(width: GraphColumns.date, alignment: .leading)
                         .help(row.commit.date.formatted(date: .complete, time: .shortened))
                 }
-                if showsHash {
+                if columns.showsHash {
                     Text(row.commit.shortHash).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        .frame(width: 60, alignment: .leading)
+                        .frame(width: GraphColumns.hash, alignment: .leading)
                 }
                 Color.clear.frame(width: 18, height: 1) // Lines up with the column menu in the header.
             }

@@ -7,8 +7,7 @@ struct IssuesView: View {
 
     var body: some View {
         if store.forgeRemote == nil || store.forge?.features.issues == false {
-            ContentUnavailableView("Sin issues", systemImage: "smallcircle.filled.circle",
-                                   description: Text("Añade un remoto de GitHub o GitLab para ver sus issues."))
+            NoForgeView(store: store, workspace: .issues, reason: Text("Añade un remoto de GitHub o GitLab para ver sus issues."))
         } else {
             VStack(spacing: 0) {
                 HStack {
@@ -32,7 +31,7 @@ struct IssuesView: View {
                     }
                 }
             }
-            .sheet(isPresented: $isCreating) { CreateIssueSheet(store: store) }
+            .sheet(isPresented: $isCreating) { CreateIssueSheet(store: store).sheetStyle() }
         }
     }
 

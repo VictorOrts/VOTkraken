@@ -58,7 +58,8 @@ private struct CommitPanel: View {
         let text = CommitText(detail.message)
         return VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: text.title).font(.title3.weight(.semibold))
-            if !text.body.isEmpty { Text(verbatim: text.body).foregroundStyle(.secondary) }
+            let body = text.credits.body
+            if !body.isEmpty { Text(verbatim: body).foregroundStyle(.secondary) }
         }
         .textSelection(.enabled)
     }
@@ -72,6 +73,14 @@ private struct CommitPanel: View {
                     Text(verbatim: detail.commit.email).font(.caption).foregroundStyle(.secondary)
                 }
                 .lineLimit(1).textSelection(.enabled)
+            }
+            let coauthors = CommitText(detail.message).credits.coauthors
+            if !coauthors.isEmpty {
+                HStack(spacing: 6) {
+                    HStack(spacing: -5) { ForEach(coauthors.prefix(4), id: \.self) { Avatar(name: $0, size: 18) } }
+                    Text("Con \(coauthors.formatted(.list(type: .and)))").font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(2).textSelection(.enabled)
+                }
             }
             Text(detail.commit.date, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute())
                 .font(.caption).foregroundStyle(.secondary)

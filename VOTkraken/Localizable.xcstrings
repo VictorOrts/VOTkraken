@@ -662,6 +662,16 @@
         }
       }
     },
+    "Algunas no caben: ensancha la ventana": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some do not fit: widen the window"
+          }
+        }
+      }
+    },
     "Ambos: actual primero": {
       "localizations": {
         "en": {
@@ -2029,6 +2039,16 @@
         }
       }
     },
+    "Con %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With %@"
+          }
+        }
+      }
+    },
     "Con cambios sin commit": {
       "localizations": {
         "en": {
@@ -3371,6 +3391,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write Message"
+          }
+        }
+      }
+    },
+    "Escribir el mensaje del commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write the commit message"
           }
         }
       }

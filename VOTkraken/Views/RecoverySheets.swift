@@ -35,6 +35,7 @@ struct ReflogSheet: View {
                 }
                 .padding(.vertical, 2)
             }
+            .listWell()
             .overlay {
                 if entries == nil { ProgressView() } else if shown.isEmpty {
                     ContentUnavailableView("No hay commits perdidos", systemImage: "checkmark.circle")
@@ -92,6 +93,7 @@ struct CleanupSheet: View {
                     .font(.callout)
                 }
             }
+            .listWell()
             .overlay {
                 if branches == nil { ProgressView() } else if branches?.isEmpty == true {
                     ContentUnavailableView("Nada que limpiar", systemImage: "checkmark.circle")
@@ -104,6 +106,7 @@ struct CleanupSheet: View {
                     dismiss()
                     Task { await store.deleteBranches(chosen.sorted()) }
                 }
+                .buttonStyle(.borderedProminent).tint(Theme.destructive)
                 .disabled(chosen.isEmpty || store.isBusy)
             }
         }

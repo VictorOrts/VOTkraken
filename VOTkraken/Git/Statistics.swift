@@ -13,6 +13,13 @@ struct RepositoryStatistics: Equatable, Sendable {
     var authors: [Count<String>] = []
     /// Consecutive, including the empty ones.
     var weeks: [Count<Date>] = []
+
+    /// At least twelve weeks, so a new repository does not show one huge bar.
+    var shownWeeks: ClosedRange<Date> {
+        let week: TimeInterval = 7 * 24 * 3600
+        let end = (weeks.last?.key ?? .now) + week
+        return min(weeks.first?.key ?? end, end - 12 * week)...end
+    }
     /// 24 values.
     var hours: [Count<Int>] = []
 

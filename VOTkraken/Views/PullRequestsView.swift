@@ -22,10 +22,9 @@ struct PullRequestsView: View {
                 .background(Theme.panel)
                 list
             }
-            .sheet(isPresented: $isCreating) { CreatePullRequestSheet(store: store) }
+            .sheet(isPresented: $isCreating) { CreatePullRequestSheet(store: store).sheetStyle() }
         } else {
-            ContentUnavailableView("Sin remoto compatible", systemImage: "arrow.triangle.pull",
-                                   description: Text("Añade un remoto de GitHub, GitLab o Bitbucket. Los servidores propios se añaden en Ajustes."))
+            NoForgeView(store: store, workspace: .pullRequests, reason: Text("Añade un remoto de GitHub, GitLab o Bitbucket. Los servidores propios se añaden en Ajustes."))
         }
     }
 
@@ -315,6 +314,22 @@ private struct CreatePullRequestSheet: View {
         .onAppear {
             base = ["main", "master", "develop"].first(where: bases.contains) ?? bases.first ?? ""
             title = store.graph.rows.first { $0.commit.hash == store.status.headHash }?.commit.subject ?? ""
+        }
+    }
+}
+
+/// Shown where a remote on GitHub or similar is missing.
+struct NoForgeView: View {
+    let store: RepositoryStore
+    let workspace: Workspace
+    let reason: Text
+
+    var body: some View {
+        ContentUnavailableView {
+            Label { Text("Sin remoto compatible") } icon: { Image(systemName: workspace.symbol).foregroundStyle(workspace.color) }
+        } description: { reason } actions: {
+            Button("Añadir remoto…") { store.sheet = .remote }.mainButton()
+            SettingsLink { Text("Abrir Ajustes") }
         }
     }
 }

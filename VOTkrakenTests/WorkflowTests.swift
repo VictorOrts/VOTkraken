@@ -71,6 +71,9 @@ import Testing
         let one = RepositoryStatistics(data, author: "Luis", calendar: calendar)
         #expect(one.total == 1 && one.authors.count == 2)
         #expect(RepositoryStatistics(Data()).weeks.isEmpty)
+        // A few weeks still leave room for twelve.
+        #expect(all.shownWeeks.upperBound.timeIntervalSince(all.shownWeeks.lowerBound) >= 12 * 7 * 24 * 3600)
+        #expect(all.shownWeeks.contains(all.weeks[0].key))
     }
 }
 

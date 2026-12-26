@@ -182,7 +182,7 @@ struct StatisticsSheet: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden).background(Theme.panel, in: .rect(cornerRadius: 8))
+        .listWell()
         .help("Elige un autor para ver solo sus commits")
     }
 
@@ -198,6 +198,7 @@ struct StatisticsSheet: View {
             Text("Por semana").font(.callout).foregroundStyle(.secondary)
             Chart(statistics.weeks) { BarMark(x: .value("Semana", $0.key, unit: .weekOfYear), y: .value("Commits", $0.count)) }
                 .foregroundStyle(Theme.accent)
+                .chartXScale(domain: statistics.shownWeeks)
             Text("Por hora del día").font(.callout).foregroundStyle(.secondary)
             Chart(statistics.hours) { BarMark(x: .value("Hora", $0.key), y: .value("Commits", $0.count), width: 9) }
                 .foregroundStyle(Theme.accent)

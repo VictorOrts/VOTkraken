@@ -35,6 +35,7 @@ struct StashSheet: View {
                     }
                 }
             }
+            .listWell()
             HStack {
                 Spacer()
                 Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
@@ -163,6 +164,7 @@ struct LFSSheet: View {
                     ForEach(info.files, id: \.self) { Text($0).lineLimit(1).truncationMode(.head) }
                 }
             }
+            .listWell()
             Button("Descargar archivos de LFS") { Task { await store.pullLFS() } }.disabled(store.isBusy)
         }
     }

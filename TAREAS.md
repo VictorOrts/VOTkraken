@@ -139,6 +139,8 @@ Rendimiento y calidad
 - [x] Grafo: color por autor, etiquetas unidas a su commit, fechas relativas y resumen de cambios sin commit
 - [x] Ficha del commit con autor, SHA para copiar y recuento de cambios; archivos en lista o por carpetas
 - [x] Título y descripción del commit en campos separados
+- [x] El grafo reserva sitio para el mensaje: autor, SHA y fecha se ocultan si no caben
+- [x] Coautores con su avatar en la ficha, paleta con atajos, y hojas con el fondo de la app
 - [~] Rama actual en la barra superior, con cambio rápido
 - [~] Aviso si falta git, con instalación por Homebrew o con las herramientas de Apple (probado con un Homebrew simulado)
 
