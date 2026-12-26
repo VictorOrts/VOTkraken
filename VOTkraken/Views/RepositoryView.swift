@@ -21,17 +21,22 @@ struct RepositoryView: View {
                 if let activity = store.activity { ActivityBar(store: store, activity: activity) }
                 if let operation = store.operation { OperationBanner(store: store, operation: operation) }
                 NoticeBar(store: store)
-                switch store.workspace {
-                case .changes: changes
-                case .review where store.review == nil && store.selectedFile == nil:
-                    ReviewOverview(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .graph, .review: split
-                case .codemap: CodemapView(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .issues: IssuesView(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .pullRequests: PullRequestsView(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
+                if store.isComparing, let file = store.selectedFile {
+                    ComparisonView(store: store, selection: file)
+                } else {
+                    switch store.workspace {
+                    case .changes: changes
+                    case .review where store.review == nil && store.selectedFile == nil:
+                        ReviewOverview(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    case .graph, .review: split
+                    case .codemap: CodemapView(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    case .issues: IssuesView(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    case .pullRequests: PullRequestsView(store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
             .background(Theme.background)
+            .overlay(alignment: .bottom) { RevertedBar(store: store).animation(.snappy, value: store.reverted) }
         }
         .navigationTitle(store.name)
         .searchable(text: $search, prompt: "Buscar commits")

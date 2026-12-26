@@ -27,7 +27,8 @@ struct ExternalApp: Identifiable, Hashable {
     ].filter(\.isInstalled)
 
     /// Names that `git difftool` understands. Empty means the user's git configuration.
-    static let diffTools = [("opendiff", "FileMerge"), ("kaleidoscope", "Kaleidoscope"), ("bc", "Beyond Compare"),
+    static let ownDiffTool = "votkraken"
+    static let diffTools = [(ownDiffTool, tr("Tentáculo")), ("opendiff", "FileMerge"), ("kaleidoscope", "Kaleidoscope"), ("bc", "Beyond Compare"),
                             ("p4merge", "P4Merge"), ("", tr("La configurada en git"))]
 
     private var url: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) }

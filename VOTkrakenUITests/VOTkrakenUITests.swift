@@ -353,6 +353,57 @@ import XCTest
         XCTAssertTrue(try git("diff", "--cached").contains("+aguja uno"))
     }
 
+    func testComparesAndJoinsAFile() throws {
+        let filler = (1...30).map { "let valor\($0) = calcular(\($0), modo: .normal)" }
+        let moved = ["func sumarImportes(_ importes: [Double]) -> Double {", "    importes.reduce(0, +)", "}"]
+        let old = ["import Foundation", "", "// Precio por defecto", "let precio = 30", ""] + moved + filler[..<10] + ["let sobra = true"] + filler[10...]
+        let new = ["import Foundation", "", "// Precio por defecto", "let precio = 45", ""] + filler[..<10] + filler[10..<20]
+            + ["// Todo esto es nuevo", "struct Factura {", "    let total: Double", "    let fecha: Date", "}"] + filler[20...] + moved
+        try write(old.joined(separator: "\n") + "\n", "Precio.swift")
+        try git("add", "-A")
+        try git("commit", "-m", "Base")
+        try write(new.joined(separator: "\n") + "\n", "Precio.swift")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey("1", modifierFlags: .command)
+        let compare = app.buttons["Comparar"].firstMatch
+        wait(for: compare)
+        compare.click()
+        wait(for: app.staticTexts["Cambio 1 de 5"].firstMatch)
+        XCTAssertEqual(app.windows.count, 1)
+        capture(app, "cuenta-comparador-1")
+        for number in 2...5 {
+            app.typeKey(.downArrow, modifierFlags: .command)
+            wait(for: app.staticTexts["Cambio \(number) de 5"].firstMatch)
+            if number != 3 { sleep(1); capture(app, "cuenta-comparador-\(number)") }
+        }
+        // Takes the old price back, and then puts the new one again.
+        for _ in 1...4 { app.typeKey(.upArrow, modifierFlags: .command) }
+        let take = app.buttons["Recuperar lo de la izquierda en el cambio 1"].firstMatch
+        wait(for: take)
+        take.click()
+        let undo = app.buttons["Deshacer el cambio"].firstMatch
+        wait(for: undo)
+        XCTAssertTrue(try String(contentsOf: folder.appendingPathComponent("Precio.swift"), encoding: .utf8).contains("let precio = 30"))
+        capture(app, "cuenta-comparador-quitado")
+        undo.click()
+        wait(for: app.staticTexts["Cambios: 5"].firstMatch.exists ? app.staticTexts["Cambios: 5"].firstMatch : app.staticTexts["Cambio 1 de 5"].firstMatch)
+
+        app.descendants(matching: .any)["Combinar"].firstMatch.click()
+        let left = app.buttons["Coger la izquierda en el cambio 1"].firstMatch
+        wait(for: left)
+        left.click()
+        app.buttons["Coger la derecha en el cambio 1"].firstMatch.click()
+        sleep(1)
+        capture(app, "cuenta-comparador-combinar")
+        app.buttons["Guardar resultado"].firstMatch.click()
+        XCTAssertTrue(left.waitForNonExistence(timeout: 5))
+        let saved = try String(contentsOf: folder.appendingPathComponent("Precio.swift"), encoding: .utf8)
+        XCTAssertEqual(saved, new.joined(separator: "\n").replacingOccurrences(of: "precio = 45", with: "precio = 30") + "\n")
+        app.typeKey(.escape, modifierFlags: [])
+        wait(for: compare)
+    }
+
     func testPushesAndPullsWithCounts() throws {
         let server = folder.path + "-servidor.git"
         defer { try? FileManager.default.removeItem(atPath: server) }

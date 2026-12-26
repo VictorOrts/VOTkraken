@@ -166,10 +166,12 @@ extension RepositoryStore {
             let updated = FileSelection(file: file, source: current.source)
             if updated == current { await reloadDiff(reportingErrors: false) } else { await show(updated) }
         } else {
+            let wasComparing = isComparing
             closeDiff()
             // Reviewing changes one after another: staging a file opens the next one.
             if workspace == .changes, !files.isEmpty {
                 await show(FileSelection(file: files[min(filePosition, files.count - 1)], source: current.source))
+                isComparing = wasComparing
             }
         }
     }

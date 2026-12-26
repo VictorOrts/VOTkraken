@@ -180,3 +180,6 @@ Rendimiento y calidad
 - [x] Notas de la versión a partir de los commits entre dos etiquetas
 - [x] Cambiar entre abiertas y todas es inmediato, y las issues llegan de 25 en 25 al bajar
 - [x] Inicializar una carpeta con README, `.gitignore`, licencia y primer commit
+- [x] Tentáculo, el comparador propio, dentro de la ventana: archivo entero a dos lados, curvas entre cambios, código movido, mapa y colores por tipo
+- [x] Copiar cambios de un lado a otro desde el comparador, con opción de deshacer
+- [x] Combinar las dos versiones eligiendo bloque a bloque, con el resultado a la vista antes de guardar
