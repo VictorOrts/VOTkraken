@@ -154,3 +154,5 @@ Rendimiento y calidad
 - [x] Codemap y búsqueda de claves en paralelo
 - [x] Notas, recorridos y revisiones ilegibles se guardan aparte en vez de sobrescribirse
 - [~] Aviso al salir con una operación de git en marcha
+
+Test pr
