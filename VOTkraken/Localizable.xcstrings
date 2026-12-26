@@ -111,16 +111,6 @@
         }
       }
     },
-    "%@ · %@ → %@ · vistos %lld de %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · %@ → %@ · viewed %lld of %lld"
-          }
-        }
-      }
-    },
     "%@ · %lld de %lld": {
       "localizations": {
         "en": {
@@ -6868,16 +6858,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No content changes"
-          }
-        }
-      }
-    },
-    "Sin checks": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No checks"
           }
         }
       }

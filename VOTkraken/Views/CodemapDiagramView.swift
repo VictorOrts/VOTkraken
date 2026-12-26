@@ -7,12 +7,12 @@ enum CodemapColoring: String, CaseIterable {
 extension FileCategory {
     var color: Color {
         switch self {
-        case .logic: Color(hex: 0xE0467F)
-        case .interface: Color(hex: 0x35C2A8)
-        case .tests: Color(hex: 0x5B8DEF)
-        case .assets: Color(hex: 0xA970FF)
-        case .configuration: Color(hex: 0x9AA3B2)
-        case .documents: Color(hex: 0xD9BE4A)
+        case .logic: Theme.pink
+        case .interface: Color(dark: 0x35C2A8, light: 0x12806B)
+        case .tests: Theme.blue
+        case .assets: Theme.violet
+        case .configuration: Theme.neutral
+        case .documents: Theme.yellow
         }
     }
 }
