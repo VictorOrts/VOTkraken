@@ -110,6 +110,28 @@ struct Comparison: Equatable, Sendable {
             .map { ($0, layout.position(ofLine: $0.line, isLeft: $0.isLeft)) }.sorted { $0.1 < $1.1 }.map(\.0)
     }
 
+    /// Lines that did not change are commented on the right, wherever they are chosen.
+    func commentPlace(_ place: Place) -> Place {
+        guard place.isLeft, left.indices.contains(place.line), left[place.line].block == nil, let other = otherLine(of: place) else { return place }
+        return Place(isLeft: false, line: other)
+    }
+
+    /// Where the same line is in the other version, if it did not change.
+    func otherLine(of place: Place) -> Int? {
+        let (own, other) = place.isLeft ? (left, right) : (right, left)
+        guard own.indices.contains(place.line), own[place.line].block == nil else { return nil }
+        let id = own[place.line].id
+        return other.firstIndex { $0.id == id }
+    }
+
+    /// Whether a line is in the diff that git makes by default, which adds three lines around each change.
+    func isNearChange(_ place: Place) -> Bool {
+        blocks.contains {
+            let range = place.isLeft ? $0.left : $0.right
+            return range.lowerBound - 3 <= place.line && place.line < range.upperBound + 3
+        }
+    }
+
     func count(_ kind: Kind) -> Int { blocks.count { $0.kind == kind } }
 
     private mutating func describe(_ index: Int) {

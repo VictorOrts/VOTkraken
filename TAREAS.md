@@ -189,3 +189,4 @@ Rendimiento y calidad
 - [x] Tentáculo: resolver los conflictos de una fusión cara a cara
 - [x] Leer y escribir comentarios en las issues
 - [x] Tentáculo: ver la versión original de cada conflicto
+- [x] Comentar una revisión o una pull request desde Tentáculo

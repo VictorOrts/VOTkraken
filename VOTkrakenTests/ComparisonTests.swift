@@ -288,4 +288,19 @@ import Testing
         #expect(base.ranges.last == 23..<23)
         #expect(try await client.conflictBase(of: "no existe", comparison) == nil)
     }
+
+    @Test func placesCommentsAsTheForgesExpect() async throws {
+        let old = (1...20).map { "línea \($0)" }
+        var new = old
+        new[9] = "cambiada"
+        new.insert("nueva", at: 0)
+        let (_, _, comparison) = try await compare(old.joined(separator: "\n") + "\n", new.joined(separator: "\n") + "\n")
+        // An equal line goes to the right, with its number there.
+        #expect(comparison.commentPlace(.init(isLeft: true, line: 4)) == .init(isLeft: false, line: 5))
+        #expect(comparison.otherLine(of: .init(isLeft: false, line: 5)) == 4)
+        // A changed one stays on its side.
+        #expect(comparison.commentPlace(.init(isLeft: true, line: 9)) == .init(isLeft: true, line: 9))
+        #expect(comparison.otherLine(of: .init(isLeft: false, line: 10)) == nil)
+        #expect([6, 7, 13, 14].map { comparison.isNearChange(.init(isLeft: false, line: $0)) } == [false, true, true, false])
+    }
 }

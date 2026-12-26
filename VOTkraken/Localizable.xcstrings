@@ -101,6 +101,16 @@
         }
       }
     },
+    "%@ solo admite comentarios junto a los cambios.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ only accepts comments next to the changes."
+          }
+        }
+      }
+    },
     "%@ todavía lo está calculando": {
       "localizations": {
         "en": {
@@ -2179,6 +2189,16 @@
         }
       }
     },
+    "Comentar el cambio %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment on change %lld"
+          }
+        }
+      }
+    },
     "Comentar en %@": {
       "localizations": {
         "en": {
@@ -2225,6 +2245,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Comments"
+          }
+        }
+      }
+    },
+    "Comentarios de este archivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comments on this file"
           }
         }
       }
@@ -3935,6 +3965,16 @@
         }
       }
     },
+    "Entendido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it"
+          }
+        }
+      }
+    },
     "Entrante · %@": {
       "localizations": {
         "en": {
@@ -5393,6 +5433,16 @@
         }
       }
     },
+    "Ir a la línea": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to the line"
+          }
+        }
+      }
+    },
     "Ir de un cambio a otro (⌘↑ y ⌘↓)": {
       "localizations": {
         "en": {
@@ -5775,6 +5825,16 @@
         }
       }
     },
+    "Línea %lld, derecha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld, right"
+          }
+        }
+      }
+    },
     "Línea %lld, eliminada": {
       "localizations": {
         "en": {
@@ -5791,6 +5851,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Line %lld, in conflict"
+          }
+        }
+      }
+    },
+    "Línea %lld, izquierda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld, left"
           }
         }
       }
@@ -7315,6 +7385,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pull: %@"
+          }
+        }
+      }
+    },
+    "Pulsa el número de una línea para comentarla.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a line number to comment on it."
           }
         }
       }

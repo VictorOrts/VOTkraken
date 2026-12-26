@@ -607,6 +607,53 @@ import XCTest
         XCTAssertGreaterThan(start(110), 30)
     }
 
+    func testCommentsFaceToFace() throws {
+        let lines = (1...30).map { "línea \($0)" }
+        try write(lines.joined(separator: "\n") + "\n", "c.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Base")
+        try git("switch", "-c", "rama")
+        try write(lines.map { $0 == "línea 12" ? "doce" : $0 }.joined(separator: "\n") + "\n", "c.txt")
+        try git("commit", "-am", "Doce")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey("4", modifierFlags: .command)
+        let start = app.buttons["Empezar revisión"].firstMatch
+        wait(for: start)
+        start.click()
+        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS 'c.txt'")).firstMatch
+        wait(for: file)
+        file.click()
+        wait(for: app.buttons["Comparar"].firstMatch)
+        app.typeKey("d", modifierFlags: .command)
+        let comment = app.buttons["Comentar el cambio 1"].firstMatch
+        wait(for: comment)
+        comment.click()
+        let field = app.textFields["Comentario"].firstMatch
+        wait(for: field)
+        field.click()
+        field.typeText("Mejor con número")
+        app.typeKey(.return, modifierFlags: .command)
+        wait(for: app.staticTexts["Mejor con número"].firstMatch)
+        wait(for: app.buttons["Línea 12, derecha"].firstMatch)
+
+        // A line is also commented from its number, on either side.
+        let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Línea 3: ' OR value BEGINSWITH 'Línea 3: '")).firstMatch
+        wait(for: line)
+        line.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -30, dy: 0)).click()
+        wait(for: field)
+        field.click()
+        field.typeText("Otra")
+        app.typeKey(.return, modifierFlags: .command)
+        wait(for: app.buttons["Línea 3, derecha"].firstMatch)
+        sleep(1)
+        capture(app, "cuenta-tentaculo-comentarios")
+        app.typeKey(.escape, modifierFlags: [])
+        // The plain diff has them too.
+        wait(for: app.buttons["Comparar"].firstMatch)
+        wait(for: app.staticTexts["Mejor con número"].firstMatch)
+    }
+
     func testPushesAndPullsWithCounts() throws {
         let server = folder.path + "-servidor.git"
         defer { try? FileManager.default.removeItem(atPath: server) }
