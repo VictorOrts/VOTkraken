@@ -375,6 +375,9 @@ struct FileRow: View {
             if file.kind != .conflicted {
                 Button("Comparar") { Task { await store.openDiffTool(selection) } }
             }
+            if file.kind != .untracked, file.kind != .conflicted {
+                Button("Ver su historia con Tinta") { store.openInk(selection) }
+            }
             if file.kind != .deleted {
                 Button("Comparar con otro archivo…") { store.sheet = .compare(with: store.client.url(file.path)) }
             }

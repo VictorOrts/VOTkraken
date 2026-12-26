@@ -21,7 +21,9 @@ struct RepositoryView: View {
                 if let activity = store.activity { ActivityBar(store: store, activity: activity) }
                 if let operation = store.operation { OperationBanner(store: store, operation: operation) }
                 NoticeBar(store: store)
-                if store.isComparing, let file = store.selectedFile {
+                if let ink = store.ink {
+                    InkView(store: store, target: ink).id(ink)
+                } else if store.isComparing, let file = store.selectedFile {
                     ComparisonView(store: store, selection: file)
                 } else if store.isReadingFolders {
                     ProgressView("Comparando…").frame(maxWidth: .infinity, maxHeight: .infinity)

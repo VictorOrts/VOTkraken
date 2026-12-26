@@ -241,6 +241,16 @@
         }
       }
     },
+    "%lld líneas nuevas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld new lines"
+          }
+        }
+      }
+    },
     "+%lld sin cargar": {
       "localizations": {
         "en": {
@@ -287,6 +297,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 line"
+          }
+        }
+      }
+    },
+    "1 línea nueva": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 new line"
           }
         }
       }
@@ -632,6 +652,16 @@
         }
       }
     },
+    "Ahora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now"
+          }
+        }
+      }
+    },
     "Aislada en el grafo": {
       "localizations": {
         "en": {
@@ -792,6 +822,26 @@
         }
       }
     },
+    "Antigüedad": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Age"
+          }
+        }
+      }
+    },
+    "Aparecerá cuando el archivo esté en un commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It will appear once the file is in a commit."
+          }
+        }
+      }
+    },
     "Apartar los cambios sin commit al hacer pull": {
       "localizations": {
         "en": {
@@ -928,6 +978,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "There was nothing here"
+          }
+        }
+      }
+    },
+    "Aquí se eliminó el archivo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was deleted here"
           }
         }
       }
@@ -1853,6 +1913,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close (Esc)"
+          }
+        }
+      }
+    },
+    "Cerrar Tinta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Ink"
           }
         }
       }
@@ -4025,6 +4095,16 @@
         }
       }
     },
+    "Entonces se llamaba %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was called %@ then"
+          }
+        }
+      }
+    },
     "Entrante · %@": {
       "localizations": {
         "en": {
@@ -5493,6 +5573,16 @@
         }
       }
     },
+    "Ir a cuando se escribió": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to when it was written"
+          }
+        }
+      }
+    },
     "Ir a la línea": {
       "localizations": {
         "en": {
@@ -5945,12 +6035,52 @@
         }
       }
     },
+    "Línea %lld: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld: %@"
+          }
+        }
+      }
+    },
+    "Línea %lld: todavía sin commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld: not committed yet"
+          }
+        }
+      }
+    },
+    "Línea del tiempo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeline"
+          }
+        }
+      }
+    },
     "Líneas %lld–%lld": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Lines %lld–%lld"
+          }
+        }
+      }
+    },
+    "Líneas suyas en esta versión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Their lines in this version"
           }
         }
       }
@@ -6627,6 +6757,16 @@
         }
       }
     },
+    "No se puede leer esta versión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot read this version"
+          }
+        }
+      }
+    },
     "No se puede leer la carpeta «%@».": {
       "localizations": {
         "en": {
@@ -7114,6 +7254,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pattern, for example *.psd"
+          }
+        }
+      }
+    },
+    "Pausar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
           }
         }
       }
@@ -7679,6 +7829,16 @@
         }
       }
     },
+    "Qué dice el color de cada línea": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the colour of each line means"
+          }
+        }
+      }
+    },
     "Qué hace y por qué existe": {
       "localizations": {
         "en": {
@@ -8221,6 +8381,16 @@
         }
       }
     },
+    "Reproducir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        }
+      }
+    },
     "Reset": {
       "localizations": {
         "en": {
@@ -8733,6 +8903,16 @@
         }
       }
     },
+    "Sin commit todavía": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not committed yet"
+          }
+        }
+      }
+    },
     "Sin commits": {
       "localizations": {
         "en": {
@@ -9146,6 +9326,26 @@
         }
       }
     },
+    "Tinta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ink"
+          }
+        }
+      }
+    },
+    "Tinta: ver cómo ha cambiado el archivo con el tiempo (⇧⌘D)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ink: see how the file has changed over time (⇧⌘D)"
+          }
+        }
+      }
+    },
     "Tipo": {
       "extractionState": "manual",
       "localizations": {
@@ -9203,6 +9403,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No comments yet."
+          }
+        }
+      }
+    },
+    "Todavía no tiene historia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No history yet"
           }
         }
       }
@@ -9587,6 +9797,16 @@
         }
       }
     },
+    "Ver commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show commit"
+          }
+        }
+      }
+    },
     "Ver como imagen": {
       "localizations": {
         "en": {
@@ -9613,6 +9833,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "View contents"
+          }
+        }
+      }
+    },
+    "Ver cómo cambia (espacio)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch it change (space)"
           }
         }
       }
@@ -9677,6 +9907,16 @@
         }
       }
     },
+    "Ver su historia con Tinta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show its history with Ink"
+          }
+        }
+      }
+    },
     "Ver todos": {
       "localizations": {
         "en": {
@@ -9703,6 +9943,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Version"
+          }
+        }
+      }
+    },
+    "Versión %lld de %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %lld of %lld"
+          }
+        }
+      }
+    },
+    "Versión anterior": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous version"
+          }
+        }
+      }
+    },
+    "Versión anterior (←)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous version (←)"
+          }
+        }
+      }
+    },
+    "Versión siguiente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next version"
+          }
+        }
+      }
+    },
+    "Versión siguiente (→)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next version (→)"
           }
         }
       }
@@ -10103,6 +10393,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "not available on Bitbucket"
+          }
+        }
+      }
+    },
+    "nueva, de %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "new, by %@"
           }
         }
       }

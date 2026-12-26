@@ -28,6 +28,7 @@ extension RepositoryStore {
 
     func showInGraph(_ hash: String) async {
         folders = nil
+        ink = nil
         setWorkspaceOnly(.graph)
         await select(.commit(hash))
     }

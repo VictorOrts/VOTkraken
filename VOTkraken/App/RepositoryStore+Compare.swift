@@ -106,6 +106,14 @@ extension RepositoryStore {
     }
 
     /// Back to the file, if it has a place of its own in the window.
+    func openInk(_ selection: FileSelection) {
+        switch selection.source {
+        case .unstaged, .staged: ink = InkTarget(path: selection.file.path, hash: nil)
+        case .commit(let hash), .range(_, let hash): ink = InkTarget(path: selection.file.path, hash: hash)
+        case .files: break // Without a history of its own.
+        }
+    }
+
     func closeComparison() {
         if folders != nil {
             closeDiff()
