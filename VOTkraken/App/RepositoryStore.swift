@@ -704,12 +704,17 @@ final class RepositoryStore: Identifiable {
         ) { await self.perform("Descartando cambios") { try await $0.discard(file) } }
     }
 
-    func commit() async {
+    /// Amending rewrites a commit that may already be on the remote, where a plain push would be rejected.
+    var canPushAfterCommit: Bool { !remotes.isEmpty && status.branch != nil && !isAmending }
+
+    func commit(pushing: Bool = false) async {
         guard canCommit else { return }
+        let shouldPush = pushing && canPushAfterCommit
         let message = commitMessage, amend = isAmending
         if await perform("Creando commit", isCommit: true, { try await $0.commit(message: message, amend: amend) }) {
             commitMessage = ""
             isAmending = false
+            if shouldPush { await push() }
         }
     }
 

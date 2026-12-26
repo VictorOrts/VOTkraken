@@ -62,6 +62,14 @@ private struct CommitPanel: View {
 
 private struct StagingPanel: View {
     @Bindable var store: RepositoryStore
+    @AppStorage("pushAfterCommit") private var pushAfterCommit = false
+
+    private var willPush: Bool { pushAfterCommit && store.canPushAfterCommit }
+
+    private var commitTitle: String {
+        if store.isAmending { return "Corregir commit" }
+        return (willPush ? "Commit y push de " : "Commit de ") + fileCount(store.status.staged.count)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -110,8 +118,12 @@ private struct StagingPanel: View {
                 get: { store.isAmending }, set: { value in Task { await store.setAmending(value) } }
             ))
             .disabled(store.status.headHash == nil || store.operation != nil)
-            Button { Task { await store.commit() } } label: {
-                Text(store.isAmending ? "Corregir commit" : "Commit de \(fileCount(store.status.staged.count))")
+            Toggle("Hacer push después del commit", isOn: $pushAfterCommit)
+                .disabled(!store.canPushAfterCommit)
+                .help(store.remotes.isEmpty ? "Este repositorio no tiene ningún remoto"
+                      : store.isAmending ? "No disponible al corregir un commit" : "Envía la rama actual al remoto")
+            Button { Task { await store.commit(pushing: willPush) } } label: {
+                Text(commitTitle)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

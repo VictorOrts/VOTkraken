@@ -118,6 +118,39 @@ import Testing
         #expect(try await client.remotes().isEmpty)
     }
 
+    @Test func commitCanPushRightAway() async throws {
+        try await commit("uno", ["f.txt": "1\n"])
+        let bare = folder.appendingPathComponent("remoto.git")
+        try await GitRunner.run(["init", "--bare", "-b", "main", bare.path], in: folder)
+        let store = RepositoryStore(client: client)
+        func change(_ text: String, _ message: String) async throws {
+            try Data(text.utf8).write(to: client.root.appendingPathComponent("f.txt"))
+            await store.refresh()
+            await store.stage(store.status.unstaged)
+            store.commitMessage = message
+        }
+        func pushed() async throws -> String {
+            try await GitRunner.run(["log", "-1", "--format=%s", "main"], in: bare).trimmedString
+        }
+
+        try await change("2\n", "sin remoto")
+        #expect(!store.canPushAfterCommit)
+        await store.commit(pushing: true)
+        #expect(store.errorMessage == nil)
+
+        try await client.addRemote(Remote(name: "origin", address: bare.path))
+        try await change("3\n", "enviado") // The first push also sets the upstream.
+        await store.commit(pushing: true)
+        #expect(store.errorMessage == nil)
+        #expect(try await pushed() == "enviado")
+        #expect(store.currentBranch?.upstream == "origin/main")
+
+        try await change("4\n", "local")
+        await store.commit()
+        #expect(try await pushed() == "enviado")
+        #expect(store.currentBranch?.ahead == 1)
+    }
+
     @Test func cancellingStopsTheProcess() async throws {
         let root = client.root
         let start = Date()
