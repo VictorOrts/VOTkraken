@@ -11,8 +11,8 @@
 
 ## 2. Conflictos
 - [x] Parser de marcadores que conserve los bytes del archivo
-- [~] Elegir nuestro, suyo o ambos en cada bloque
-- [~] Editar a mano el resultado de un bloque
+- [x] Elegir nuestro, suyo o ambos en cada bloque
+- [x] Editar a mano el resultado de un bloque
 - [x] Resolver conflictos de archivo eliminado o binario
 - [x] Guardar y preparar el archivo resuelto
 
@@ -32,15 +32,15 @@
 - [x] Force push con `--force-with-lease`
 - [x] Enviar etiquetas
 - [x] Añadir, editar y quitar remotos
-- [~] Arrastrar una rama sobre otra para merge o rebase
+- [x] Arrastrar una rama sobre otra para merge o rebase
 - [x] Rebase interactivo: reordenar, reescribir mensaje, squash, fixup y drop
 
 ## 5. App
 - [~] Ajustes: ruta de git, pull por defecto y fetch automático
 - [~] Ajustes: abrir el gitignore y la configuración globales de git
 - [~] Icono
-- [~] Reabrir las pestañas de la sesión anterior
-- [~] Paleta de comandos
+- [x] Reabrir las pestañas de la sesión anterior
+- [x] Paleta de comandos
 - [x] Localización: español e inglés, según el idioma del sistema
 - [~] Tema claro, oscuro o el del sistema
 - [x] Medir `git log` con 50.000 commits: 137 ms; 16 ms con `git commit-graph write --reachable`
@@ -63,7 +63,7 @@
 - [x] Revisión de una rama con comentarios por línea, archivos vistos y exportación a Markdown
 - [~] Pull requests de GitHub: lista, checks, revisión y creación (creación y fusión probadas con una cuenta real; el resto, con respuestas simuladas)
 - [~] Ver y responder los comentarios que ya tiene una pull request (falta con un token real)
-- [~] Fusionar una pull request: merge, squash o rebase (falta con un token real)
+- [~] Fusionar una pull request: merge, squash o rebase (merge y squash probados con una cuenta real)
 - [~] Issues de GitHub: lista, creación y rama desde una issue (falta con un token real)
 - [~] GitLab y Bitbucket (lectura comprobada con repositorios públicos; falta escribir con un token real)
 - [x] Grafo: columnas configurables y búsqueda por mensaje, autor, archivo o contenido
@@ -85,7 +85,7 @@ Datos y seguridad
 
 Uso diario
 - [x] Ver el contenido de un stash antes de aplicarlo, con sus archivos sin seguimiento
-- [~] Buscar texto dentro del diff, ignorar espacios y elegir el contexto
+- [x] Buscar texto dentro del diff, ignorar espacios y elegir el contexto
 - [x] Comparar dos commits o ramas cualesquiera
 - [x] Cherry-pick y revert de varios commits a la vez (⌘ o ⇧ y clic)
 - [x] Añadir a `.gitignore` desde el menú de un archivo
@@ -104,7 +104,7 @@ GitHub
 
 Rendimiento y calidad
 - [x] No refrescar por cambios en carpetas ignoradas, como `build/` o `node_modules/`
-- [~] Cargar más commits al llegar al final, sin pulsar el botón
+- [x] Cargar más commits al llegar al final, sin pulsar el botón
 - [x] Pedir confirmación antes de mostrar diffs de más de 20.000 líneas y recortar líneas enormes
 - [x] Tests de interfaz: preparar y hacer commit, abrir pantallas en inglés, fusionar con commit de merge o squash, y aviso al salir con git en marcha
 - [~] Accesibilidad: nombres en campos, menús y diagrama, y activar commits del grafo (falta repetir la auditoría y un repaso con VoiceOver)
@@ -114,12 +114,12 @@ Rendimiento y calidad
 - [x] Árbol de archivos de cualquier commit y restaurar una versión
 - [x] Mensajes de commit recientes
 - [~] Copiar, guardar y aplicar parches
-- [~] Commits pendientes en los botones Pull y Push
+- [x] Commits pendientes en los botones Pull y Push
 - [~] Comandos propios
 - [~] Reabrir pestañas cerradas y marcar las que tienen cambios
 - [x] Grafo visible junto al archivo, con los detalles a la derecha o abajo
 - [x] Plegar merges en el grafo
-- [~] Reordenar y hacer squash arrastrando commits en el grafo
+- [x] Reordenar y hacer squash arrastrando commits en el grafo
 - [x] Rebase con `--update-refs` y aviso previo de conflictos en rebase y cherry-pick
 - [x] Historial de un fragmento de código
 - [x] Estadísticas del repositorio
@@ -134,13 +134,13 @@ Rendimiento y calidad
 - [~] Un clic selecciona y doble clic abre la carpeta, con zoom hacia ella
 - [x] Barra lateral: ramas remotas dentro de su remoto y sin secciones vacías
 - [x] Ajustes en pestañas y revisión sin panel vacío
-- [~] ⌘1 a ⌘6 para cambiar de pantalla; buscar commits lleva al grafo
+- [x] ⌘1 a ⌘6 para cambiar de pantalla; buscar commits lleva al grafo
 - [x] Grafo: color por autor, etiquetas unidas a su commit, fechas relativas y resumen de cambios sin commit
 - [x] Ficha del commit con autor, SHA para copiar y recuento de cambios; archivos en lista o por carpetas
 - [x] Título y descripción del commit en campos separados
 - [x] El grafo reserva sitio para el mensaje: autor, SHA y fecha se ocultan si no caben
 - [x] Coautores con su avatar en la ficha, paleta con atajos, y hojas con el fondo de la app
-- [~] Rama actual en la barra superior, con cambio rápido
+- [x] Rama actual en la barra superior, con cambio rápido
 - [~] Aviso si falta git, con instalación por Homebrew o con las herramientas de Apple (probado con un Homebrew simulado)
 
 ## 12. Robustez y rendimiento
@@ -153,7 +153,7 @@ Rendimiento y calidad
 - [x] La actualización automática no vuelve a leer los commits si las ramas no han cambiado
 - [x] Codemap y búsqueda de claves en paralelo
 - [x] Notas, recorridos y revisiones ilegibles se guardan aparte en vez de sobrescribirse
-- [~] Aviso al salir con una operación de git en marcha
+- [x] Aviso al salir con una operación de git en marcha
 
 ## 13. Uso diario
 

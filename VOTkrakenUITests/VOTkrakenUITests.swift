@@ -248,10 +248,6 @@ import XCTest
         XCTAssertTrue(rebase.waitForNonExistence(timeout: 5))
         drag(branch, to: main)
         wait(for: rebase)
-        let capture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
-        capture.name = "arrastrar"
-        capture.lifetime = .keepAlways
-        add(capture)
         rebase.click()
         try expect("Añade c\nAñade b\nAvanza main\nPrimer commit", from: "log", "--format=%s", "rama")
         wait(for: branch)
@@ -355,6 +351,105 @@ import XCTest
         fragments.element(boundBy: 0).click()
         try expect("1\t1\tb.txt", from: "diff", "--cached", "--numstat")
         XCTAssertTrue(try git("diff", "--cached").contains("+aguja uno"))
+    }
+
+    func testPushesAndPullsWithCounts() throws {
+        let server = folder.path + "-servidor.git"
+        defer { try? FileManager.default.removeItem(atPath: server) }
+        try git("init", "--bare", "-b", "main", server)
+        try git("remote", "add", "origin", server)
+        try git("push", "-u", "origin", "main")
+        try git("commit", "--allow-empty", "-m", "Por enviar")
+        let app = launch()
+        let toolbar = app.toolbars.firstMatch
+        let push = toolbar.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Push' AND label CONTAINS '1'")).firstMatch
+        wait(for: push)
+        app.typeKey("p", modifierFlags: [.command, .shift])
+        try expect(try git("rev-parse", "main"), from: "--git-dir", server, "rev-parse", "main")
+        XCTAssertTrue(push.waitForNonExistence(timeout: 10))
+
+        // Someone else's commit reaches the server.
+        try git("commit", "--allow-empty", "-m", "De otra persona")
+        let other = try git("rev-parse", "main")
+        try git("push", "origin", "main")
+        try git("reset", "--hard", "HEAD~1")
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        let pull = toolbar.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Pull' AND label CONTAINS '1'")).firstMatch
+        wait(for: pull)
+        app.typeKey("l", modifierFlags: [.command, .shift])
+        try expect(other, from: "rev-parse", "main")
+    }
+
+    func testEditsAConflictByHand() throws {
+        try git("switch", "-c", "rama")
+        try write("rama\n", "a.txt")
+        try git("commit", "-am", "Rama")
+        try git("switch", "main")
+        try write("main\n", "a.txt")
+        try git("commit", "-am", "Main")
+        let app = launch()
+        merge("Siempre con commit de merge", in: app)
+        let edit = app.buttons["Editar"].firstMatch
+        wait(for: edit)
+        edit.click()
+        let editor = app.textViews["Resultado del conflicto"].firstMatch
+        wait(for: editor)
+        editor.click()
+        editor.typeKey("a", modifierFlags: .command)
+        editor.typeText("a mano\n")
+        app.buttons["Guardar y preparar"].firstMatch.click()
+        try expect("a mano", from: "show", ":a.txt")
+        app.buttons["Continuar"].firstMatch.click()
+        try expect("1", from: "rev-list", "--count", "--merges", "main")
+    }
+
+    func testLoadsMoreCommitsWhileScrolling() throws {
+        // 3000 commits at once, without 3000 processes.
+        var stream = ""
+        for number in 1...3000 {
+            stream += "commit refs/heads/larga\ncommitter Ana <ana@example.com> \(1_700_000_000 + number) +0000\ndata <<FIN\nCommit \(number)\nFIN\n"
+        }
+        let process = Process(), input = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/var/db/xcode_select_link/usr/bin/git")
+        process.arguments = ["fast-import", "--quiet"]
+        process.currentDirectoryURL = folder
+        process.standardInput = input
+        try process.run()
+        input.fileHandleForWriting.write(Data(stream.utf8))
+        try input.fileHandleForWriting.close()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+        try git("switch", "larga")
+        let app = launch()
+        let graph = element("Commit 3000", in: app)
+        wait(for: graph)
+        let first = element("Commit 1,", in: app)
+        for _ in 0..<12 where !first.exists {
+            graph.exists ? graph.scroll(byDeltaX: 0, deltaY: -60_000) : app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -60_000)
+        }
+        XCTAssertTrue(first.exists)
+    }
+
+    func testSwitchesBranchesAndRestoresTheSession() throws {
+        try makeBranch()
+        let app = launch()
+        let branch = app.buttons["rama"].firstMatch
+        wait(for: branch)
+        branch.doubleClick()
+        try expect("rama", from: "branch", "--show-current")
+        // The branch menu of the toolbar.
+        let menu = app.toolbars.firstMatch.menuButtons.matching(NSPredicate(format: "title == 'Rama actual: rama'")).firstMatch
+        wait(for: menu)
+        menu.click()
+        let main = app.menuItems["main"].firstMatch
+        wait(for: main)
+        main.click()
+        try expect("main", from: "branch", "--show-current")
+
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(es)", "-ApplePersistenceIgnoreState", "YES"]
+        app.launch()
+        wait(for: app.buttons["rama"].firstMatch)
     }
 
     func testWarnsBeforeQuittingWhileGitWorks() throws {
