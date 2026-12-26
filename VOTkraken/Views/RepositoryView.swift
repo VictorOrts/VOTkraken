@@ -55,29 +55,22 @@ struct RepositoryView: View {
         )) {
             if let steps = store.rebaseSteps { RebaseSheet(store: store, steps: steps).sheetStyle() }
         }
-        .confirmationDialog(
-            store.branchDrop.map { "\($0.source) → \($0.target)" } ?? "",
-            isPresented: Binding(get: { store.branchDrop != nil }, set: { if !$0 { store.branchDrop = nil } }),
-            titleVisibility: .visible, presenting: store.branchDrop
-        ) { drop in
-            Button("Fusionar \(drop.source) en \(drop.target)") { Task { await store.complete(drop, rebasing: false) } }
-            ForEach([MergeMode.commit, .squash].filter { $0 != .preferred }, id: \.self) { mode in
-                Button("Fusionar: \(mode.title)") { Task { await store.complete(drop, rebasing: false, mode: mode) } }
-            }
-            Button("Rebase de \(drop.source) sobre \(drop.target)") { Task { await store.complete(drop, rebasing: true) } }
-            Button("Cancelar", role: .cancel) {}
+        .sheet(item: $store.branchDrop) { drop in
+            DropSheet(title: "\(drop.source) → \(drop.target)", message: tr("¿Qué quieres hacer con estas ramas?"), choices: [
+                .init(title: tr("Fusionar \(drop.source) en \(drop.target)"), symbol: "arrow.triangle.merge") { await store.complete(drop, rebasing: false) },
+            ] + [MergeMode.commit, .squash].filter { $0 != .preferred }.map { mode in
+                .init(title: tr("Fusionar: \(mode.title)"), symbol: "arrow.triangle.merge") { await store.complete(drop, rebasing: false, mode: mode) }
+            } + [
+                .init(title: tr("Rebase de \(drop.source) sobre \(drop.target)"), symbol: "arrow.triangle.branch") { await store.complete(drop, rebasing: true) },
+            ]).sheetStyle()
         }
-        .confirmationDialog(
-            "Mover un commit reescribe la historia de la rama",
-            isPresented: Binding(get: { store.commitDrop != nil }, set: { if !$0 { store.commitDrop = nil } }),
-            titleVisibility: .visible, presenting: store.commitDrop
-        ) { drop in
-            Button("Unir los dos commits (squash)") { Task { await store.complete(drop, .squash) } }
-            Button("Colocar encima") { Task { await store.complete(drop, .above) } }
-            Button("Colocar debajo") { Task { await store.complete(drop, .below) } }
-            Button("Cancelar", role: .cancel) {}
-        } message: { drop in
-            Text("\(title(of: drop.source)) → \(title(of: drop.target)). Si ya los enviaste, hará falta un force push.")
+        .sheet(item: $store.commitDrop) { drop in
+            DropSheet(title: tr("Mover un commit reescribe la historia de la rama"),
+                      message: tr("\(title(of: drop.source)) → \(title(of: drop.target)). Si ya los enviaste, hará falta un force push."), choices: [
+                .init(title: tr("Colocar encima"), symbol: "arrow.up") { await store.complete(drop, .above) },
+                .init(title: tr("Colocar debajo"), symbol: "arrow.down") { await store.complete(drop, .below) },
+                .init(title: tr("Unir los dos commits (squash)"), symbol: "arrow.triangle.merge") { await store.complete(drop, .squash) },
+            ]).sheetStyle()
         }
         .sheet(item: $store.fragment) { FragmentHistorySheet(store: store, request: $0).sheetStyle() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -362,6 +355,42 @@ private struct ActivityBar: View {
             try? await Task.sleep(for: .milliseconds(500))
             isVisible = !Task.isCancelled
         }
+    }
+}
+
+/// What to do after dropping one thing onto another. A system dialog drops the buttons that do not fit, Cancel included.
+private struct DropSheet: View {
+    struct Choice: Identifiable {
+        let title: String
+        let symbol: String
+        let action: @MainActor () async -> Void
+        var id: String { title }
+    }
+
+    let title: String
+    let message: String
+    let choices: [Choice]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: title).font(.title3.bold()).lineLimit(2).truncationMode(.middle)
+            Text(verbatim: message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 6) {
+                ForEach(choices) { choice in
+                    Button {
+                        dismiss()
+                        Task { await choice.action() }
+                    } label: {
+                        Label { Text(verbatim: choice.title).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName: choice.symbol).frame(width: 18) }
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3)
+                    }
+                }
+            }
+            .controlSize(.large)
+            HStack { Spacer(); Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction) }
+        }
+        .padding(20).frame(width: 420)
     }
 }
 

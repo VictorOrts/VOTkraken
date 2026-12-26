@@ -223,6 +223,25 @@ import Testing
         store.commitMessage = ""
     }
 
+    @Test func explainsWhyACommitCannotMove() async throws {
+        try await commit("0", "a.txt", "base")
+        let mine = try await commit("1", "b.txt", "mío")
+        try await client.run("switch", "-c", "otra", "HEAD~1")
+        let other = try await commit("2", "c.txt", "ajeno")
+        try await client.run("switch", "main")
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.complete(CommitDrop(source: other, target: mine), .above)
+        #expect(store.takeError() != nil)
+        #expect(try await subjects() == ["mío", "base"])
+    }
+
+    @Test func thePalettePrefersWordsThatStartLikeTheQuery() {
+        #expect(CommandPalette.startsWords("Ir a Codemap", "ir a"))
+        #expect(!CommandPalette.startsWords("Abrir en la terminal", "ir a"))
+        #expect(CommandPalette.startsWords("Checkout origin/función", "funcion check"))
+    }
+
     @Test func offersToFinishAfterMergingAPullRequest() async throws {
         try await commit("0", "a.txt", "base")
         let server = client.root.appendingPathComponent("servidor.git")
