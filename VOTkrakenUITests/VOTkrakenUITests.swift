@@ -452,6 +452,28 @@ import XCTest
         wait(for: app.buttons["rama"].firstMatch)
     }
 
+    func testShowsWhetherThereIsAnAccount() throws {
+        let app = launch()
+        wait(for: app.buttons["main"].firstMatch)
+        app.typeKey(",", modifierFlags: .command)
+        let accounts = app.buttons["Cuentas"].firstMatch
+        wait(for: accounts)
+        accounts.click()
+        let signIn = app.buttons["Iniciar sesión con GitHub"].firstMatch, signOut = app.buttons["Cerrar sesión"].firstMatch
+        if signOut.waitForExistence(timeout: 2) { signOut.click() } // Left by a run that was cut short.
+        wait(for: signIn)
+        app.descendants(matching: .any)["Usar un token"].firstMatch.click()
+        let field = app.secureTextFields["github.com"].firstMatch
+        wait(for: field)
+        field.click()
+        field.typeText("falso")
+        app.buttons.matching(NSPredicate(format: "label == 'Guardar' AND enabled == true")).firstMatch.click()
+        wait(for: signOut)
+        signOut.click()
+        XCTAssertTrue(signOut.waitForNonExistence(timeout: 5))
+        wait(for: signIn)
+    }
+
     func testWarnsBeforeQuittingWhileGitWorks() throws {
         // Git runs this as a shell command every time it reads a file to stage, so nothing has to be executable.
         try git("config", "filter.lento.clean", "sleep 8; cat")

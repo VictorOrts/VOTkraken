@@ -1657,6 +1657,16 @@
         }
       }
     },
+    "Cerrar sesión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out"
+          }
+        }
+      }
+    },
     "Cerrar todas las carpetas": {
       "localizations": {
         "en": {
@@ -7793,6 +7803,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use Apple’s Tools"
+          }
+        }
+      }
+    },
+    "Usar un token": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a token"
           }
         }
       }
