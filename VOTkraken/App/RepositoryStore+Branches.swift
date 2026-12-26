@@ -94,7 +94,8 @@ extension RepositoryStore {
         guard mode == .squash, succeeded || status.hasConflicts,
               let message = try? await client.squashMessage(ref) else { return }
         if commitMessage.isEmpty { commitMessage = message }
-        workspace = .changes
+        // Not only the screen: the panel would keep showing the old commit until something else refreshed it.
+        await setWorkspace(.changes)
     }
 
     func rebase(onto ref: String) async {

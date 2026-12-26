@@ -176,3 +176,4 @@ Rendimiento y calidad
 - [x] Clonar solo la historia reciente, los archivos a demanda o algunas carpetas, y cambiarlo después
 - [x] `RepositoryStore` repartido en archivos por temas
 - [x] Quitar una fila mientras se edita (comandos, servidores, recorridos) ya no cierra la app
+- [x] Tras fusionar en un solo commit, el panel muestra siempre los cambios preparados
