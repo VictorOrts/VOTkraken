@@ -50,7 +50,7 @@ import Testing
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    private static func makeRepository(_ url: URL) async throws -> GitClient {
+    static func makeRepository(_ url: URL) async throws -> GitClient {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         try await GitRunner.run(["init", "-b", "main"], in: url)
         for (key, value) in [("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")] {

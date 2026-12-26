@@ -145,7 +145,8 @@ extension RepositoryStore {
 
     /// Does not block the repository: the tool may stay open for a long time.
     func openDiffTool(_ selection: FileSelection) async {
-        let tool = UserDefaults.standard.string(forKey: ExternalApp.diffToolKey) ?? "opendiff"
+        let tool = UserDefaults.standard.string(forKey: ExternalApp.diffToolKey) ?? ExternalApp.ownDiffTool
+        guard tool != ExternalApp.ownDiffTool, selection.file.kind != .untracked else { return await compare(selection) }
         do { try await client.openDiffTool(selection, tool: tool) } catch { errorMessage = error.localizedDescription }
     }
 

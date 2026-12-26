@@ -12,7 +12,7 @@ struct SettingsView: View {
     @AppStorage("pullAutostash") private var pullAutostash = false
     @AppStorage(ExternalApp.editorKey) private var editor = ""
     @AppStorage(ExternalApp.terminalKey) private var terminal = "com.apple.Terminal"
-    @AppStorage(ExternalApp.diffToolKey) private var diffTool = "opendiff"
+    @AppStorage(ExternalApp.diffToolKey) private var diffTool = ExternalApp.ownDiffTool
     @State private var commands = CustomCommand.all
     @State private var version: String?
 

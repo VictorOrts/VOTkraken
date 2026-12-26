@@ -115,6 +115,11 @@ final class RepositoryStore: Identifiable {
     private(set) var selectedFile: FileSelection?
     private(set) var diff: FileDiff?
     private(set) var fileMode = FileMode.diff
+    /// The open file fills the window, with both versions face to face.
+    var isComparing = false
+    /// Choosing what to take from each version.
+    var isMerging = false
+    var reverted: RevertedChange?
     /// The options that produced `diff`.
     private(set) var diffOptions = DiffOptions()
     private(set) var history: [FileHistoryEntry]?
@@ -513,6 +518,8 @@ final class RepositoryStore: Identifiable {
     func closeDiff() {
         diffTask?.cancel()
         selectedFile = nil
+        isComparing = false
+        isMerging = false
         diff = nil
         history = nil
         blame = nil

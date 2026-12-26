@@ -1,0 +1,702 @@
+import SwiftUI
+
+/// Both versions of a file, whole and face to face, with curves that join what changed.
+struct ComparisonView: View {
+    let store: RepositoryStore
+    let selection: FileSelection
+
+    private struct Loaded {
+        let selection: FileSelection
+        let diff: FileDiff
+        let comparison: Comparison
+        let layout: ComparisonLayout
+        /// Wide enough for the longest line.
+        let textWidth: Double
+        let ignoresWhitespace: Bool
+    }
+
+    private struct Source: Equatable {
+        let selection: FileSelection
+        let diff: FileDiff?
+        let ignoresWhitespace: Bool
+    }
+
+    @State private var loaded: Loaded?
+    @State private var failure: String?
+    @State private var scroll = CGPoint.zero
+    @State private var position = ScrollPosition()
+    @State private var isUserScrolling = false
+    @State private var current: Int?
+    @State private var viewport = CGSize.zero
+    @State private var choices: [Int: MergeChoice] = [:]
+    @AppStorage("compare.ignoresWhitespace") private var ignoresWhitespace = false
+
+    private static let gutter = 64.0, map = 16.0, numbers = 66.0, bottom = 40.0
+
+    private func total(_ loaded: Loaded) -> Double { max(loaded.layout.height + Self.bottom, viewport.height) }
+    private func reading(_ y: Double, _ loaded: Loaded) -> Double {
+        loaded.layout.reading(scroll: y, visible: viewport.height, total: total(loaded))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Theme.border.frame(height: 1)
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Theme.background)
+        .task(id: Source(selection: selection, diff: store.diff, ignoresWhitespace: ignoresWhitespace)) { await load() }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("comparador")
+    }
+
+    private func load() async {
+        guard store.diff != nil else { return } // The file is still being read.
+        do {
+            let ignores = ignoresWhitespace
+            let (diff, comparison) = try await store.client.wholeDiff(selection, ignoresWhitespace: ignores)
+            let result = await Task.detached {
+                let columns = (comparison.left + comparison.right).map { min($0.text.utf16.count + $0.text.count { $0 == "\t" } * 7, 2000) }.max() ?? 0
+                return Loaded(selection: selection, diff: diff, comparison: comparison, layout: ComparisonLayout(comparison),
+                              textWidth: Double(columns) * 7.3 + 24, ignoresWhitespace: ignores)
+            }.value
+            guard !Task.isCancelled else { return }
+            let isNew = loaded?.selection != selection
+            loaded = result
+            choices = [:] // Blocks are numbered again.
+            if !canMerge(result) { store.isMerging = false }
+            failure = nil
+            if isNew {
+                current = nil
+                position.scrollTo(point: .zero)
+                scroll = .zero
+                if !comparison.blocks.isEmpty { go(to: 0, in: result, animated: false) }
+            } else if let index = current {
+                current = comparison.blocks.isEmpty ? nil : min(index, comparison.blocks.count - 1)
+            }
+        } catch is CancellationError {
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
+        }
+    }
+
+    // MARK: Moving around
+
+    private func go(to index: Int, in loaded: Loaded, animated: Bool = true) {
+        guard loaded.comparison.blocks.indices.contains(index) else { return }
+        current = index
+        let start = loaded.layout.starts[index]
+        // What is in sight from the top needs no scrolling.
+        let y = start < viewport.height * 0.35 ? 0 : loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded))
+        if animated {
+            withAnimation(.snappy(duration: 0.3)) { position.scrollTo(y: y) }
+        } else {
+            position.scrollTo(y: y)
+        }
+    }
+
+    private func scrolled(to point: CGPoint) {
+        scroll = point
+        guard isUserScrolling, let loaded else { return }
+        current = loaded.layout.block(at: reading(point.y, loaded))
+    }
+
+    private func jump(_ offset: Int) {
+        guard let loaded, !loaded.comparison.blocks.isEmpty else { return }
+        go(to: min(max((current ?? -1) + offset, 0), loaded.comparison.blocks.count - 1), in: loaded)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Label("Tentáculo", systemImage: "arrow.left.arrow.right.square.fill").font(.headline).foregroundStyle(Theme.accent).fixedSize()
+            Theme.border.frame(width: 1, height: 18)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(selection.file.fileName).font(.headline).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                Text(selection.file.directory).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+            }
+            .help(selection.file.path)
+            files
+            Spacer()
+            if let comparison = loaded?.comparison { legend(comparison) }
+            Spacer()
+            changes
+            if let loaded, canMerge(loaded) {
+                Toggle("Combinar", systemImage: "arrow.triangle.merge", isOn: Binding(get: { store.isMerging }, set: { store.isMerging = $0; choices = [:] }))
+                    .toggleStyle(.button).labelStyle(.titleAndIcon)
+                    .help("Elegir qué coger de cada lado y guardar el resultado")
+            }
+            Menu("Opciones", systemImage: "slider.horizontal.3") {
+                Toggle("Ignorar espacios", isOn: $ignoresWhitespace)
+                if let loaded, let current, loaded.comparison.blocks.indices.contains(current) {
+                    let block = loaded.comparison.blocks[current]
+                    Divider()
+                    Button("Copiar el cambio de la izquierda") { copy(loaded.comparison.left[block.left]) }.disabled(block.left.isEmpty)
+                    Button("Copiar el cambio de la derecha") { copy(loaded.comparison.right[block.right]) }.disabled(block.right.isEmpty)
+                }
+            }
+            .menuIndicator(.hidden).labelStyle(.iconOnly).fixedSize().help("Opciones de la comparación")
+            Button("Cerrar comparación", systemImage: "xmark") { store.isComparing = false }
+                .keyboardShortcut(.cancelAction).labelStyle(.iconOnly).help("Volver (Esc)")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .background(Theme.panel)
+    }
+
+    private func copy(_ lines: ArraySlice<Comparison.Line>) { ExternalApp.copy(lines.map(\.text).joined(separator: "\n")) }
+
+    @ViewBuilder
+    private var files: some View {
+        let all = store.filesToCompare
+        if all.count > 1, let index = all.firstIndex(of: selection) {
+            HStack(spacing: 4) {
+                Button("Archivo anterior", systemImage: "chevron.left") { Task { await store.compareNext(-1) } }
+                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option]).disabled(index == 0).help("Archivo anterior (⌥⌘←)")
+                Text("\(index + 1) de \(all.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                Button("Archivo siguiente", systemImage: "chevron.right") { Task { await store.compareNext(1) } }
+                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option]).disabled(index == all.count - 1).help("Archivo siguiente (⌥⌘→)")
+            }
+            .labelStyle(.iconOnly).controlSize(.small)
+        }
+    }
+
+    private var changes: some View {
+        let count = loaded?.comparison.blocks.count ?? 0
+        return HStack(spacing: 4) {
+            Button("Cambio anterior", systemImage: "arrow.up") { jump(-1) }
+                .keyboardShortcut(.upArrow).disabled((current ?? 0) == 0).help("Cambio anterior (⌘↑)")
+            Text(current.map { tr("Cambio \($0 + 1) de \(count)") } ?? tr("Cambios: \(count)"))
+                .font(.caption.monospacedDigit()).fixedSize().frame(minWidth: 86)
+            Button("Cambio siguiente", systemImage: "arrow.down") { jump(1) }
+                .keyboardShortcut(.downArrow).disabled(count == 0 || current == count - 1).help("Cambio siguiente (⌘↓)")
+        }
+        .labelStyle(.iconOnly)
+    }
+
+    /// Says what each colour means, only for those in this file.
+    private func legend(_ comparison: Comparison) -> some View {
+        HStack(spacing: 6) {
+            ForEach([Comparison.Kind.changed, .added, .removed, .moved], id: \.self) { kind in
+                let count = kind == .moved ? comparison.moves.count : comparison.count(kind)
+                if count > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: kind.symbol).font(.caption2.bold())
+                        Text("\(count) \(kind.title(count))").font(.caption)
+                    }
+                    .foregroundStyle(kind.color)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(kind.color.opacity(0.16), in: .capsule)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .fixedSize()
+    }
+
+    // MARK: Content
+
+    @ViewBuilder
+    private var content: some View {
+        if let failure {
+            ContentUnavailableView("No se ha podido comparar", systemImage: "exclamationmark.triangle", description: Text(failure))
+        } else if let loaded, loaded.selection == selection {
+            if loaded.diff.isBinary, ImageDiffView.supports(selection.file.path) {
+                ImageDiffView(store: store, selection: selection)
+            } else if loaded.diff.isBinary {
+                ContentUnavailableView("Archivo binario", systemImage: "doc.zipper")
+            } else if loaded.diff.isTooLarge {
+                ContentUnavailableView("Archivo demasiado grande", systemImage: "doc.text.magnifyingglass")
+            } else if loaded.comparison.blocks.isEmpty {
+                ContentUnavailableView("Sin cambios de contenido", systemImage: "equal.circle")
+            } else {
+                VStack(spacing: 0) {
+                    names
+                    if store.isMerging {
+                        VSplitView {
+                            panes(loaded).frame(minHeight: 160, idealHeight: 420, maxHeight: .infinity)
+                            MergeResult(store: store, comparison: loaded.comparison, diff: loaded.diff, fileName: selection.file.fileName,
+                                        sides: sides, current: current, choices: $choices)
+                                .frame(minHeight: 180, idealHeight: 260, maxHeight: .infinity)
+                        }
+                    } else {
+                        panes(loaded)
+                    }
+                }
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var sides: (left: String, right: String) {
+        switch selection.source {
+        case .unstaged: (selection.file.kind == .untracked ? tr("No existía") : tr("Preparado"), tr("Tu archivo"))
+        case .staged: (tr("Último commit"), tr("Preparado"))
+        case .commit(let hash): (tr("Antes"), String(hash.prefix(7)))
+        case .range(let base, let head): (Self.short(base), Self.short(head))
+        }
+    }
+
+    private static func short(_ revision: String) -> String {
+        revision.count == 40 && revision.allSatisfy(\.isHexDigit) ? String(revision.prefix(7)) : revision
+    }
+
+    private var names: some View {
+        HStack(spacing: 0) {
+            name(sides.left, detail: selection.file.originalPath)
+            Color.clear.frame(width: Self.gutter)
+            name(sides.right, detail: selection.file.originalPath == nil ? nil : selection.file.path)
+            Color.clear.frame(width: Self.map)
+        }
+        .frame(height: 26)
+        .background(Theme.raised)
+    }
+
+    private func name(_ title: String, detail: String?) -> some View {
+        HStack(spacing: 6) {
+            Text(title).font(.caption.bold())
+            if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func panes(_ loaded: Loaded) -> some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            let pane = max((size.width - Self.gutter - Self.map) / 2, 0)
+            let offsets = loaded.layout.offsets(at: reading(scroll.y, loaded))
+            let left = offsets.left - scroll.y, right = offsets.right - scroll.y
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) {
+                    side(loaded, loaded.comparison.left, isLeft: true, y: left, size: CGSize(width: pane, height: size.height))
+                    Connectors(comparison: loaded.comparison, current: current, left: left, right: right)
+                        .frame(width: Self.gutter, height: size.height).background(Theme.panel)
+                    side(loaded, loaded.comparison.right, isLeft: false, y: right, size: CGSize(width: pane, height: size.height))
+                }
+                .accessibilityElement(children: .contain)
+                // Transparent and on top, so one scroll moves both versions wherever the pointer is.
+                ScrollView([.vertical, .horizontal]) {
+                    Color.clear
+                        .frame(width: pane * 2 + Self.gutter + max(loaded.textWidth - (pane - Self.numbers), 0),
+                               height: max(loaded.layout.height + Self.bottom, size.height))
+                        .contentShape(.rect)
+                        .onTapGesture { select(at: CGPoint(x: $0.x - scroll.x, y: $0.y - scroll.y), pane: pane, left: left, right: right, in: loaded) }
+                }
+                .scrollPosition($position)
+                .onScrollGeometryChange(for: CGPoint.self) { $0.contentOffset } action: { _, point in scrolled(to: point) }
+                .onScrollPhaseChange { _, phase in isUserScrolling = phase != .idle && phase != .animating }
+                .frame(width: pane * 2 + Self.gutter, height: size.height)
+                .accessibilityHidden(true)
+                actions(loaded, left: left, right: right, height: size.height)
+                    .frame(width: Self.gutter, height: size.height, alignment: .top).offset(x: pane)
+                ComparisonMap(comparison: loaded.comparison, layout: loaded.layout, top: scroll.y, visible: size.height, current: current) { y in
+                    isUserScrolling = true
+                    position.scrollTo(y: max(y - size.height / 2, 0))
+                }
+                .frame(width: Self.map, height: size.height).offset(x: pane * 2 + Self.gutter)
+            }
+            .onAppear { viewport = size }
+            .onChange(of: size) { viewport = size }
+        }
+        .clipped()
+        // The first change waits until the height is known.
+        .onChange(of: viewport.height == 0) { if let current { go(to: current, in: loaded, animated: false) } }
+    }
+
+    private func side(_ loaded: Loaded, _ lines: [Comparison.Line], isLeft: Bool, y: Double, size: CGSize) -> some View {
+        let height = ComparisonLayout.lineHeight, step = 24
+        // In steps, so scrolling moves the rows without building them again.
+        let first = max(Int(-y / height) / step * step - step, 0)
+        let last = min((Int((size.height - y) / height) / step + 2) * step, lines.count)
+        let range = first < last ? first..<last : 0..<0
+        let highlighter = SyntaxHighlighter(fileName: selection.file.fileName)
+        let highlighted = current.flatMap { loaded.comparison.blocks.indices.contains($0) ? loaded.comparison.blocks[$0] : nil }
+        return ZStack(alignment: .topLeading) {
+            RowBackgrounds(lines: Array(lines[range]), first: range.lowerBound, blocks: loaded.comparison.blocks, isLeft: isLeft,
+                           current: highlighted.map { isLeft ? $0.left : $0.right })
+                .equatable().offset(y: y + Double(range.lowerBound) * height)
+            Color.clear.overlay(alignment: .topLeading) {
+                RowTexts(lines: Array(lines[range]), first: range.lowerBound, blocks: loaded.comparison.blocks, isLeft: isLeft, highlighter: highlighter,
+                         dimmed: store.isMerging ? Set(loaded.comparison.blocks.map(\.id).filter { let choice = choices[$0] ?? MergeChoice(); return !(isLeft ? choice.left : choice.right) }) : [])
+                    .equatable().fixedSize().offset(x: -max(scroll.x, 0), y: y + Double(range.lowerBound) * height)
+            }
+            .clipped()
+            .padding(.leading, Self.numbers)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .clipped()
+    }
+
+    private func select(at point: CGPoint, pane: Double, left: Double, right: Double, in loaded: Loaded) {
+        let isLeft = point.x < pane
+        guard isLeft || point.x > pane + Self.gutter else { return }
+        let line = Int((point.y - (isLeft ? left : right)) / ComparisonLayout.lineHeight)
+        let lines = isLeft ? loaded.comparison.left : loaded.comparison.right
+        if lines.indices.contains(line), let block = lines[line].block { current = block }
+    }
+
+    /// Both versions must exist, with every byte of them read.
+    private func canMerge(_ loaded: Loaded) -> Bool {
+        [.modified, .renamed].contains(selection.file.kind) && !loaded.comparison.blocks.isEmpty && !loaded.ignoresWhitespace && !ignoresWhitespace
+    }
+
+    // MARK: Copying from one side to the other
+
+    /// Only a plain change can be taken in parts, as when staging fragments.
+    private func canCopy(_ loaded: Loaded) -> Bool {
+        guard selection.file.kind == .modified, selection.file.originalPath == nil, !loaded.ignoresWhitespace, !ignoresWhitespace else { return false }
+        return selection.source == .unstaged || selection.source == .staged
+    }
+
+    @ViewBuilder
+    private func actions(_ loaded: Loaded, left: Double, right: Double, height: Double) -> some View {
+        if store.isMerging || canCopy(loaded) {
+            let line = ComparisonLayout.lineHeight
+            ZStack(alignment: .top) {
+                Color.clear.allowsHitTesting(false)
+                ForEach(loaded.comparison.blocks.filter {
+                    left + right + Double($0.left.upperBound + $0.right.upperBound) * line > -2 * line
+                        && left + right + Double($0.left.lowerBound + $0.right.lowerBound) * line < 2 * (height + line)
+                }) { block in
+                    let top = (left + right + Double(block.left.lowerBound + block.right.lowerBound) * line) / 2
+                    let bottom = (left + right + Double(block.left.upperBound + block.right.upperBound) * line) / 2
+                    // Long changes keep their buttons in sight.
+                    let middle = min(max((top + bottom) / 2, min(20, bottom)), max(height - 20, top))
+                    Group { if store.isMerging { picks(block) } else { arrows(block, loaded) } }.offset(y: middle - 10)
+                }
+            }
+            .disabled(store.isBusy)
+        }
+    }
+
+    /// Both, one or none.
+    private func picks(_ block: Comparison.Block) -> some View {
+        let choice = choices[block.id] ?? MergeChoice()
+        return HStack(spacing: 6) {
+            pick("chevron.left", choice.left, tr("Coger la izquierda en el cambio \(block.id + 1)"), block) { $0.left.toggle() }
+            pick("chevron.right", choice.right, tr("Coger la derecha en el cambio \(block.id + 1)"), block) { $0.right.toggle() }
+        }
+        .frame(height: 20)
+    }
+
+    private func pick(_ symbol: String, _ isOn: Bool, _ label: String, _ block: Comparison.Block, _ change: @escaping (inout MergeChoice) -> Void) -> some View {
+        Button {
+            current = block.id
+            change(&choices[block.id, default: MergeChoice()])
+        } label: {
+            Image(systemName: isOn ? "checkmark" : symbol).font(.system(size: 10, weight: .bold))
+                .foregroundStyle(isOn ? Theme.background : block.kind.color)
+                .frame(width: 20, height: 20)
+                .background(isOn ? block.kind.color : Theme.background, in: .circle)
+                .overlay { Circle().strokeBorder(block.kind.color.opacity(0.7)) }
+        }
+        .buttonStyle(.plain).help(label).accessibilityLabel(label).accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func arrows(_ block: Comparison.Block, _ loaded: Loaded) -> some View {
+        HStack(spacing: 6) {
+            if selection.source == .unstaged {
+                arrow("arrow.left", tr("Preparar el cambio \(block.id + 1)"), help: tr("Llevar tu cambio a lo preparado"), block) {
+                    await store.toggleStaging(loaded.comparison.lines(of: block), of: loaded.diff)
+                }
+                arrow("arrow.right", tr("Recuperar lo de la izquierda en el cambio \(block.id + 1)"), help: tr("Poner la versión de la izquierda en tu archivo"), block) {
+                    await store.revert(loaded.comparison.lines(of: block), of: loaded.diff)
+                }
+            } else {
+                arrow("arrow.right", tr("Quitar de lo preparado el cambio \(block.id + 1)"), help: tr("Quitar este cambio de lo preparado; tu archivo no se toca"), block) {
+                    await store.toggleStaging(loaded.comparison.lines(of: block), of: loaded.diff)
+                }
+            }
+        }
+        .frame(height: 20)
+    }
+
+    private func arrow(_ symbol: String, _ label: String, help: String, _ block: Comparison.Block, _ action: @escaping () async -> Void) -> some View {
+        Button {
+            current = block.id
+            Task { await action() }
+        } label: {
+            Image(systemName: symbol).font(.system(size: 10, weight: .bold))
+                .foregroundStyle(block.kind.color)
+                .frame(width: 20, height: 20)
+                .background(Theme.background, in: .circle)
+                .overlay { Circle().strokeBorder(block.kind.color.opacity(0.7)) }
+        }
+        .buttonStyle(.plain).help(help).accessibilityLabel(label)
+    }
+}
+
+/// The file that comes out of what has been chosen, before saving it.
+private struct MergeResult: View {
+    let store: RepositoryStore
+    let comparison: Comparison
+    let diff: FileDiff
+    let fileName: String
+    let sides: (left: String, right: String)
+    let current: Int?
+    @Binding var choices: [Int: MergeChoice]
+
+    var body: some View {
+        let lines = comparison.result(choices), highlighter = SyntaxHighlighter(fileName: fileName)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Label("Resultado", systemImage: "arrow.triangle.merge").font(.caption.bold())
+                Text("\(lines.count) líneas").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Todo de la izquierda") { choices = Dictionary(uniqueKeysWithValues: comparison.blocks.map { ($0.id, .onlyLeft) }) }
+                Button("Todo de la derecha") { choices = [:] }
+                Button("Guardar resultado") { Task { await store.save(comparison, choices, of: diff) } }
+                    .mainButton().keyboardShortcut("s").disabled(store.isBusy).help("Guardar en tu archivo (⌘S)")
+            }
+            .controlSize(.small).padding(.horizontal, 12).frame(height: 34).background(Theme.raised)
+            ScrollViewReader { proxy in
+                ScrollView([.vertical, .horizontal]) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in row(index + 1, line, highlighter) }
+                    }
+                }
+                .defaultScrollAnchor(.topLeading)
+                .onChange(of: current) { show(current, lines, proxy) }
+                .onChange(of: choices) { show(current, lines, proxy) }
+                .onAppear { show(current, lines, proxy) }
+            }
+        }
+        .background(Theme.background)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("resultado")
+    }
+
+    private func show(_ block: Int?, _ lines: [Comparison.ResultLine], _ proxy: ScrollViewProxy) {
+        guard let block, let line = lines.first(where: { $0.block == block }) else { return }
+        proxy.scrollTo(line.id, anchor: UnitPoint(x: 0, y: 0.4))
+    }
+
+    private func row(_ number: Int, _ line: Comparison.ResultLine, _ highlighter: SyntaxHighlighter?) -> some View {
+        let color = line.block.map { comparison.blocks[$0].kind.color }
+        return HStack(spacing: 0) {
+            (color ?? .clear).frame(width: 4)
+            Text(verbatim: "\(number)").foregroundStyle(.tertiary).frame(width: 42, alignment: .trailing)
+            Text(line.block == nil ? "" : line.isLeft ? "◀" : "▶").font(.system(size: 8)).foregroundStyle(color ?? .clear).frame(width: 20)
+                .help(line.isLeft ? sides.left : sides.right)
+            Text(CodeText(text: line.text, highlighter: highlighter).styled).lineLimit(1).fixedSize()
+        }
+        .font(.system(size: 12, design: .monospaced))
+        .frame(height: ComparisonLayout.lineHeight)
+        .frame(minWidth: 2000, alignment: .leading)
+        .background(color?.opacity(line.block == current ? 0.27 : 0.13) ?? .clear)
+    }
+}
+
+/// Offers to put back what the comparator took out of a file; git's own undo does not know about it.
+struct RevertedBar: View {
+    let store: RepositoryStore
+
+    var body: some View {
+        if let change = store.reverted {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.uturn.backward.circle.fill").foregroundStyle(Theme.accent).accessibilityHidden(true)
+                Text("Has cambiado \((change.path as NSString).lastPathComponent)").lineLimit(1)
+                Button("Deshacer el cambio") { Task { await store.undoRevert() } }.disabled(store.isBusy)
+                Button("Descartar aviso", systemImage: "xmark") { store.reverted = nil }.labelStyle(.iconOnly).buttonStyle(.plain)
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Theme.raised, in: .capsule)
+            .overlay { Capsule().strokeBorder(Theme.border) }
+            .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+            .padding(16)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+}
+
+extension Comparison.Kind {
+    var color: Color {
+        switch self {
+        case .added: Theme.added
+        case .removed: Theme.removed
+        case .changed: Theme.blue
+        case .moved: Theme.violet
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .added: "plus"
+        case .removed: "minus"
+        case .changed: "pencil"
+        case .moved: "arrow.up.arrow.down"
+        }
+    }
+
+    /// Next to the line number, for those who do not tell the colours apart.
+    var marker: String {
+        switch self {
+        case .added: "+"
+        case .removed: "−"
+        case .changed: "~"
+        case .moved: "↕"
+        }
+    }
+
+    func title(_ count: Int) -> String {
+        switch self {
+        case .added: count == 1 ? tr("añadido") : tr("añadidos")
+        case .removed: count == 1 ? tr("eliminado") : tr("eliminados")
+        case .changed: count == 1 ? tr("modificado") : tr("modificados")
+        case .moved: count == 1 ? tr("movido") : tr("movidos")
+        }
+    }
+}
+
+private extension Comparison.Line {
+    func kind(in blocks: [Comparison.Block], isLeft: Bool) -> Comparison.Kind? {
+        guard let block else { return nil }
+        return movedTo == nil ? (blocks[block].kind == .moved ? (isLeft ? .removed : .added) : blocks[block].kind) : .moved
+    }
+}
+
+/// Colours, numbers and marks: what stays in place when scrolling sideways.
+private struct RowBackgrounds: View, @MainActor Equatable {
+    let lines: [Comparison.Line]
+    let first: Int
+    let blocks: [Comparison.Block]
+    let isLeft: Bool
+    let current: Range<Int>?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                let kind = line.kind(in: blocks, isLeft: isLeft), number = first + index
+                let isCurrent = current?.contains(number) == true
+                HStack(spacing: 0) {
+                    (kind?.color ?? .clear).frame(width: isCurrent ? 5 : 3).frame(width: 5, alignment: .leading)
+                    Text(verbatim: "\(number + 1)").foregroundStyle(kind == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(kind!.color))
+                        .lineLimit(1).frame(width: 41, alignment: .trailing)
+                    Text(kind?.marker ?? "").bold().foregroundStyle(kind?.color ?? .clear).frame(width: 20)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 11, design: .monospaced))
+                .frame(height: ComparisonLayout.lineHeight)
+                .background(kind.map { $0.color.opacity(isCurrent ? 0.27 : 0.15) } ?? .clear)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct RowTexts: View, @MainActor Equatable {
+    let lines: [Comparison.Line]
+    let first: Int
+    let blocks: [Comparison.Block]
+    let isLeft: Bool
+    let highlighter: SyntaxHighlighter?
+    /// Blocks that the joined file leaves out.
+    let dimmed: Set<Int>
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.first == b.first && a.isLeft == b.isLeft && a.dimmed == b.dimmed && a.lines == b.lines && a.blocks == b.blocks
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                let kind = line.kind(in: blocks, isLeft: isLeft)
+                Text(CodeText(text: line.text, highlighter: highlighter, changes: line.changes, changeColor: isLeft ? Theme.removed : Theme.added, changeStrength: 0.6).styled)
+                    .font(.system(size: 12, design: .monospaced))
+                    .lineLimit(1).fixedSize()
+                    .frame(height: ComparisonLayout.lineHeight)
+                    .opacity(line.block.map(dimmed.contains) == true ? 0.4 : 1)
+                    .accessibilityLabel(label(first + index + 1, kind) + ": " + line.text)
+            }
+        }
+    }
+
+    private func label(_ number: Int, _ kind: Comparison.Kind?) -> String {
+        switch kind {
+        case nil: tr("Línea \(number)")
+        case .added: tr("Línea \(number), añadida")
+        case .removed: tr("Línea \(number), eliminada")
+        case .changed: tr("Línea \(number), modificada")
+        case .moved: tr("Línea \(number), movida")
+        }
+    }
+}
+
+/// The curves between both versions.
+private struct Connectors: View {
+    let comparison: Comparison
+    let current: Int?
+    let left: Double
+    let right: Double
+
+    var body: some View {
+        Canvas { context, size in
+            func band(_ old: Range<Int>, _ new: Range<Int>, _ color: Color, fill: Double, line: Double) {
+                let height = ComparisonLayout.lineHeight
+                let a = left + Double(old.lowerBound) * height, b = left + Double(old.upperBound) * height
+                let c = right + Double(new.lowerBound) * height, d = right + Double(new.upperBound) * height
+                guard max(b, d) >= -2, min(a, c) <= size.height + 2 else { return }
+                let half = size.width / 2
+                func curve(_ path: inout Path, _ from: Double, _ to: Double) {
+                    path.addCurve(to: CGPoint(x: size.width, y: to), control1: CGPoint(x: half, y: from), control2: CGPoint(x: half, y: to))
+                }
+                var shape = Path()
+                shape.move(to: CGPoint(x: 0, y: a))
+                curve(&shape, a, c)
+                shape.addLine(to: CGPoint(x: size.width, y: d))
+                shape.addCurve(to: CGPoint(x: 0, y: b), control1: CGPoint(x: half, y: d), control2: CGPoint(x: half, y: b))
+                shape.closeSubpath()
+                context.fill(shape, with: .color(color.opacity(fill)))
+                var edges = Path()
+                edges.move(to: CGPoint(x: 0, y: a))
+                curve(&edges, a, c)
+                edges.move(to: CGPoint(x: 0, y: b))
+                curve(&edges, b, d)
+                context.stroke(edges, with: .color(color.opacity(0.9)), lineWidth: line)
+            }
+            for block in comparison.blocks where block.kind != .moved {
+                band(block.left, block.right, block.kind.color, fill: block.id == current ? 0.34 : 0.18, line: block.id == current ? 2 : 1)
+            }
+            for move in comparison.moves {
+                let isCurrent = comparison.left[move.left.lowerBound].block == current || comparison.right[move.right.lowerBound].block == current
+                band(move.left, move.right, Comparison.Kind.moved.color, fill: isCurrent ? 0.34 : 0.14, line: isCurrent ? 2 : 1)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The whole file at a glance; a click goes there.
+private struct ComparisonMap: View {
+    let comparison: Comparison
+    let layout: ComparisonLayout
+    let top: Double
+    let visible: Double
+    let current: Int?
+    let go: (Double) -> Void
+
+    var body: some View {
+        Canvas { context, size in
+            // A short file is drawn at its own size instead of stretched.
+            let scale = scale(size.height)
+            for block in comparison.blocks {
+                let rect = CGRect(x: 4, y: layout.starts[block.id] * scale, width: size.width - 6, height: max(layout.lengths[block.id] * scale, 3))
+                context.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(block.kind.color.opacity(block.id == current ? 1 : 0.7)))
+            }
+            let window = CGRect(x: 1.5, y: max(top, 0) * scale, width: size.width - 2.5, height: max(min(visible, layout.height) * scale, 12))
+            context.fill(Path(roundedRect: window, cornerRadius: 3), with: .color(Theme.ink.opacity(0.1)))
+            context.stroke(Path(roundedRect: window, cornerRadius: 3), with: .color(Theme.ink.opacity(0.3)))
+        }
+        .background(Theme.panel)
+        .contentShape(.rect)
+        .gesture(DragGesture(minimumDistance: 0).onChanged { go($0.location.y / scale(visible)) })
+        .help("Mapa de los cambios")
+        .accessibilityHidden(true)
+    }
+
+    private func scale(_ height: Double) -> Double { min(height / max(layout.height, 1), 1) }
+}

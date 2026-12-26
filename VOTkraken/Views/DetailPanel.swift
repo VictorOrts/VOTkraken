@@ -372,8 +372,8 @@ struct FileRow: View {
             }
             Divider()
             Button("Abrir en el editor") { ExternalApp.openInEditor(store.client.root.appendingPathComponent(file.path)) }
-            if ![.untracked, .conflicted].contains(file.kind) {
-                Button("Comparar con herramienta externa") { Task { await store.openDiffTool(selection) } }
+            if file.kind != .conflicted {
+                Button("Comparar") { Task { await store.openDiffTool(selection) } }
             }
             Button("Copiar ruta") { ExternalApp.copy(file.path) }
             Button("Mostrar en Finder") {

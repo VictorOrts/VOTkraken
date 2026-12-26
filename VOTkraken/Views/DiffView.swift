@@ -77,6 +77,8 @@ struct FileView: View {
                         .toggleStyle(.button).labelStyle(.iconOnly).keyboardShortcut("f").help("Buscar en el diff (⌘F)")
                     optionsMenu
                 }
+                Button("Comparar", systemImage: "arrow.left.arrow.right.square") { store.isComparing = true }
+                    .labelStyle(.iconOnly).keyboardShortcut("d").help("Comparar el archivo entero con Tentáculo (⌘D)")
                 if store.fileMode == .diff, !isReview {
                     Toggle("Lado a lado", systemImage: "rectangle.split.2x1", isOn: $sideBySide)
                         .toggleStyle(.button)
@@ -358,14 +360,15 @@ private extension DiffLine {
 }
 
 /// Line text with syntax colours; never empty, so blank lines keep their height.
-private struct CodeText: View {
+struct CodeText: View {
     let text: String
     let highlighter: SyntaxHighlighter?
     var changes: [Range<Int>] = []
     var changeColor = Color.clear
+    var changeStrength = 0.38
     var query = ""
 
-    private var styled: AttributedString {
+    var styled: AttributedString {
         guard !text.isEmpty else { return " " }
         // Minified files have lines of megabytes; laying them out would freeze the window.
         guard text.utf8.count < 5000 else { return AttributedString(text.prefix(2000) + tr(" … línea recortada")) }
@@ -374,7 +377,7 @@ private struct CodeText: View {
             let characters = result.characters
             guard let start = characters.index(characters.startIndex, offsetBy: range.lowerBound, limitedBy: characters.endIndex),
                   let end = characters.index(start, offsetBy: range.count, limitedBy: characters.endIndex) else { continue }
-            result[start..<end].backgroundColor = changeColor.opacity(0.38)
+            result[start..<end].backgroundColor = changeColor.opacity(changeStrength)
         }
         if !query.isEmpty {
             var start = result.startIndex
