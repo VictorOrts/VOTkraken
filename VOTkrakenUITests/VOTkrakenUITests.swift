@@ -139,6 +139,73 @@ import XCTest
         XCTAssertEqual(try git("rev-list", "--count", "main"), "2")
     }
 
+    func testResolvesAConflict() throws {
+        let lines = (1...30).map { "línea \($0)" }
+        func save(_ first: String, _ last: String) throws {
+            try write(([first] + lines + [last]).joined(separator: "\n") + "\n", "a.txt")
+            try git("commit", "-am", "Cambia \(first)")
+        }
+        try save("título", "fin")
+        try git("switch", "-c", "rama")
+        try save("título de rama", "fin de rama")
+        try git("switch", "main")
+        try save("título de main", "fin de main")
+        let app = launch()
+        let branch = app.buttons["rama"].firstMatch
+        wait(for: branch)
+        branch.rightClick()
+        let item = app.menuItems["Fusionar rama en main"].firstMatch
+        wait(for: item)
+        item.click()
+        // The conflict opens by itself.
+        wait(for: app.staticTexts["Merge en curso"].firstMatch)
+        let use = app.buttons.matching(identifier: "Usar")
+        wait(for: use.firstMatch)
+        XCTAssertEqual(use.count, 4)
+        use.element(boundBy: 0).click()
+        app.buttons.matching(identifier: "Ambos: entrante primero").element(boundBy: 1).click()
+        wait(for: app.staticTexts["Todo resuelto"].firstMatch)
+        app.buttons["Guardar y preparar"].firstMatch.click()
+        let next = app.buttons["Continuar"].firstMatch
+        wait(for: next)
+        next.click()
+        wait(for: app.staticTexts["No hay cambios sin commit."].firstMatch)
+        XCTAssertEqual(try git("show", "HEAD:a.txt"), (["título de main"] + lines + ["fin de rama", "fin de main"]).joined(separator: "\n"))
+        XCTAssertEqual(try git("rev-list", "--count", "--merges", "main"), "1")
+    }
+
+    func testRebasesInteractively() throws {
+        for name in ["b", "c", "d"] {
+            try write(name, name + ".txt")
+            try git("add", "-A")
+            try git("commit", "-m", "Añade \(name)")
+        }
+        let app = launch()
+        let commit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Añade b'")).firstMatch
+        wait(for: commit)
+        commit.rightClick()
+        let item = app.menuItems["Rebase interactivo desde aquí…"].firstMatch
+        wait(for: item)
+        item.click()
+        let start = app.buttons["Iniciar rebase"].firstMatch
+        wait(for: start)
+        let actions = app.sheets.firstMatch.popUpButtons
+        XCTAssertEqual(actions.count, 3)
+        for (row, action) in [(1, "Unir sin su mensaje (fixup)"), (2, "Eliminar (drop)")] {
+            actions.element(boundBy: row).click()
+            app.menuItems[action].firstMatch.click()
+        }
+        start.click()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        let deadline = Date.now + 10
+        while try git("rev-list", "--count", "main") != "2", Date.now < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(try git("log", "--format=%s", "main"), "Añade b\nPrimer commit")
+        XCTAssertEqual(try git("ls-files"), "a.txt\nb.txt\nc.txt")
+        // The panel moves on from the commit that is gone.
+        wait(for: app.buttons.matching(NSPredicate(format: "label CONTAINS 'b.txt'")).firstMatch)
+        wait(for: app.buttons.matching(NSPredicate(format: "label CONTAINS 'c.txt'")).firstMatch)
+    }
+
     func testWarnsBeforeQuittingWhileGitWorks() throws {
         // Git runs this as a shell command every time it reads a file to stage, so nothing has to be executable.
         try git("config", "filter.lento.clean", "sleep 8; cat")

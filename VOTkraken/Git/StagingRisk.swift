@@ -4,6 +4,8 @@ import Foundation
 struct StagingRisk: Hashable, Sendable {
     let path: String
     let reason: String
+    /// Asked every time: the same file can come back with another conflict.
+    var isConflict = false
 
     /// GitHub warns at 50 MB and rejects files over 100 MB.
     static let sizeLimit = 50_000_000

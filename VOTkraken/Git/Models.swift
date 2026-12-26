@@ -118,7 +118,19 @@ struct BlameLine: Identifiable, Hashable, Sendable {
 }
 
 struct RebaseStep: Identifiable, Hashable, Sendable {
-    enum Action: String, CaseIterable, Sendable { case pick, reword, squash, fixup, drop }
+    enum Action: String, CaseIterable, Sendable {
+        case pick, reword, squash, fixup, drop
+
+        var title: String {
+            switch self {
+            case .pick: tr("Conservar (pick)")
+            case .reword: tr("Cambiar el mensaje (reword)")
+            case .squash: tr("Unir al anterior (squash)")
+            case .fixup: tr("Unir sin su mensaje (fixup)")
+            case .drop: tr("Eliminar (drop)")
+            }
+        }
+    }
     let commit: Commit
     var action: Action = .pick
     var message: String

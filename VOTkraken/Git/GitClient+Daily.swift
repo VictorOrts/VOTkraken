@@ -105,6 +105,9 @@ extension GitClient {
     }
 
     func stagingRisks(_ files: [FileChange]) async -> [StagingRisk] {
+        let unresolved = files.filter { $0.kind == .conflicted }.filter { file in
+            (try? readFile(file.path)).flatMap(ConflictFile.init)?.conflicts.isEmpty == false
+        }.map { StagingRisk(path: $0.path, reason: tr("tiene conflictos sin resolver"), isConflict: true) }
         // Several groups at a time, put together in the original order.
         var risks = await withTaskGroup(of: (Int, [StagingRisk]).self) { group in
             for start in stride(from: 0, to: files.count, by: 500) {
@@ -121,7 +124,7 @@ extension GitClient {
                 in: root, outputLimit: FileDiff.sizeLimit) else { continue }
             risks += StagingRisk.secrets(inPatch: diff)
         }
-        return risks
+        return unresolved + risks
     }
 
     // MARK: Several commits
