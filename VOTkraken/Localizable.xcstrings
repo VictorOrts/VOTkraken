@@ -6771,6 +6771,16 @@
         }
       }
     },
+    "Revisar y fusionar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review and merge"
+          }
+        }
+      }
+    },
     "Revisiones pedidas y checks terminados": {
       "localizations": {
         "en": {

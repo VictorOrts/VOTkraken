@@ -91,14 +91,14 @@ extension RepositoryStore {
         }
     }
 
-    func createPullRequest(title: String, body: String, base: String, draft: Bool) async -> URL? {
+    func createPullRequest(title: String, body: String, base: String, draft: Bool) async -> PullRequest? {
         guard let forge, let branch = currentBranch else { return nil }
-        var url: URL?
+        var pull: PullRequest?
         _ = await attempt {
-            url = try await forge.createPullRequest(title: title, body: body, head: branch.name, base: base, draft: draft).htmlUrl
+            pull = try await forge.createPullRequest(title: title, body: body, head: branch.name, base: base, draft: draft)
             await loadPullRequests()
         }
-        return url
+        return pull
     }
 
     // MARK: Conversation
@@ -121,6 +121,17 @@ extension RepositoryStore {
             let loaded = try await (talk, state)
             guard review == target else { return }
             (conversation, mergeState) = loaded
+        }
+    }
+
+    /// GitHub needs a few seconds to know whether a new pull request can be merged.
+    func waitForMergeState() async {
+        for _ in 0..<8 {
+            guard let forge, let target = review, let number = target.pullRequest?.number,
+                  let mergeState, mergeState.mergeable == nil, mergeState.merged != true else { return }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let state = try? await forge.mergeState(number), review == target else { return }
+            self.mergeState = state
         }
     }
 

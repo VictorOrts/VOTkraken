@@ -61,7 +61,7 @@
 - [x] Ocultar y aislar ramas en el grafo
 - [x] Aviso de conflictos antes de fusionar con la rama principal
 - [x] Revisión de una rama con comentarios por línea, archivos vistos y exportación a Markdown
-- [~] Pull requests de GitHub: lista, checks, revisión y creación (probado con respuestas simuladas)
+- [~] Pull requests de GitHub: lista, checks, revisión y creación (creación probada con una cuenta real; el resto, con respuestas simuladas)
 - [~] Ver y responder los comentarios que ya tiene una pull request (falta con un token real)
 - [~] Fusionar una pull request: merge, squash o rebase (falta con un token real)
 - [~] Issues de GitHub: lista, creación y rama desde una issue (falta con un token real)
