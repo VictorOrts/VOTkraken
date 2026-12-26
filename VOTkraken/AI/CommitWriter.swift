@@ -30,6 +30,22 @@ enum CommitWriter {
         return try await Generator(context: context).run()
     }
 
+    /// Titles that would fit any commit ("Mejoras de rendimiento", "Several updates") or that GitHub would cut.
+    static func needsAnotherTitle(_ title: String) -> Bool {
+        if title.count > 72 { return true }
+        let words = title.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en"))
+            .replacing(#/^[a-z]+(?:\([^)]*\))?!?: /#, with: "").split { !$0.isLetter }
+        let nouns: Set<Substring> = ["mejoras", "cambios", "actualizaciones", "ajustes", "correcciones", "novedades", "varios", "varias", "actualizacion",
+                                     "improvements", "changes", "updates", "tweaks", "various", "several", "miscellaneous", "enhancements"]
+        guard let first = words.first else { return true }
+        // "Añade cambios sin commit al grafo" is fine; "Añade mejoras" is not.
+        if nouns.contains(first) || (words.count > 1 && nouns.subtracting(["cambios", "changes"]).contains(words[1])) { return true }
+        // A list of verbs: "Añade, corrige y permite…", "Añade y mejora…".
+        if title.contains(#/^\S+(?:,| y| and) \S*(?:a|e|s|,)\b/#) { return true }
+        // "Mejora de navegación" is a label; "Mejora la búsqueda por autor" says something.
+        return ["mejora", "improvement", "update", "cambio", "ajuste"].contains(first) && (words.count < 3 || ["de", "del", "en", "y", "of", "in", "and", "to"].contains(words[1]))
+    }
+
     /// Title, blank line and points. Keeps the model's habits out: final stops, quotes, repeated points.
     static func assemble(title: String, points: [String]) -> String {
         func clean(_ text: String) -> String {
@@ -55,6 +71,12 @@ private struct Generator {
         @Guide(description: "The separate changes, most important first, each in a short sentence. One is enough for a small change.", .maximumCount(4))
         var points: [String]
         @Guide(description: "Title: what the most important change does, at most 60 characters, starting with a verb")
+        var title: String
+    }
+
+    @Generable
+    struct Title {
+        @Guide(description: "At most 60 characters, starting with a verb")
         var title: String
     }
 
@@ -92,8 +114,8 @@ private struct Generator {
     /// Only verbs: the model repeats whole example sentences as if they were part of the commit.
     private var example: String {
         switch context.language {
-        case "Spanish": "«Añade…», «Corrige…», «Permite…» or «Evita…»"
-        default: "\"Add…\", \"Fix…\", \"Allow…\" or \"Prevent…\", translated to \(context.language)"
+        case "Spanish": "«Añade», «Corrige», «Permite» or «Evita»"
+        default: "\"Add\", \"Fix\", \"Allow\" or \"Prevent\", translated to \(context.language)"
         }
     }
 
@@ -116,11 +138,30 @@ private struct Generator {
             try Task.checkCancellation()
             if findings.count > 1 {
                 let answer = try await ask(model, joiningInstructions, findings.joined(separator: "\n"))
-                return CommitWriter.assemble(title: answer.title, points: answer.points)
+                return try await finish(answer, model)
             }
         }
         let answer = try await read(context, model, limit)
-        return CommitWriter.assemble(title: answer.title, points: context.isSmall ? [] : answer.points)
+        return try await finish(answer, model)
+    }
+
+    /// A vague title gets a second chance, with nothing to read but the points.
+    private func finish(_ answer: Proposal, _ model: SystemLanguageModel) async throws -> String {
+        var title = answer.title
+        if CommitWriter.needsAnotherTitle(title), !answer.points.isEmpty {
+            let instructions = """
+                You write the title of a git commit in \(context.language), at most 60 characters. You receive its changes, most important first.
+                Say what the first change does, with its concrete words. Add the second one only if both fit.
+                Start with one verb such as \(example), never with several. Never use general words such as improvements, changes or updates.
+                \(context.usesPrefixes ? "Before the verb, put a Conventional Commits prefix: feat, fix, refactor, docs, test or chore." : "")
+                """
+            let session = LanguageModelSession(model: model, instructions: instructions)
+            let list = answer.points.map { "- \($0)" }.joined(separator: "\n")
+            let second = try? await session.respond(to: list, generating: Title.self, options: GenerationOptions(temperature: 0.2, maximumResponseTokens: 80)).content.title
+            try Task.checkCancellation()
+            if let second, !CommitWriter.needsAnotherTitle(second) { title = second }
+        }
+        return CommitWriter.assemble(title: title, points: context.isSmall ? [] : answer.points)
     }
 
     private func read(_ context: CommitContext, _ model: SystemLanguageModel, _ limit: Int) async throws -> Proposal {

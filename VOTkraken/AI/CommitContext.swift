@@ -118,6 +118,8 @@ struct CommitContext: Equatable, Sendable {
                 if !isDocument(path), let range = line.range(of: " @@ ") { lines.append("@@ " + line[range.upperBound...]) }
             } else if isBody {
                 if line.hasPrefix("+") { added += 1 } else if line.hasPrefix("-") { removed += 1 } else { continue }
+                // A task still to do says what the commit does not have.
+                if isDocument(path), line.contains(#/^[+-]\s*[-*+] \[ \]/#) { continue }
                 if line.dropFirst().contains(where: { $0.isLetter }) { lines.append(line.prefix(160)) }
             } else if line.hasPrefix("new file") {
                 kind = .added
