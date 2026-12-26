@@ -223,6 +223,39 @@ import Testing
         store.commitMessage = ""
     }
 
+    @Test func offersToFinishAfterMergingAPullRequest() async throws {
+        try await commit("0", "a.txt", "base")
+        let server = client.root.appendingPathComponent("servidor.git")
+        try Data("servidor.git\n".utf8).write(to: client.root.appendingPathComponent(".git/info/exclude"))
+        try await client.run("init", "--bare", "-b", "main", server.path)
+        try await client.run("remote", "add", "origin", server.path)
+        try await client.run("push", "-u", "origin", "main")
+        try await client.run("switch", "-c", "rama")
+        let head = try await commit("1", "b.txt", "cambio")
+        // The server squashes: main gets a commit that is not the branch's.
+        try await client.run("switch", "-c", "squash", "main")
+        try await commit("1", "b.txt", "cambio (#1)")
+        try await client.run("push", "origin", "squash:main")
+        try await client.run("switch", "rama")
+        try await client.run("branch", "-D", "squash")
+        try await client.fetch()
+
+        let json = #"{"number":1,"title":"x","html_url":"https://github.com/o/r/pull/1","updated_at":"2026-12-01T10:00:00Z","labels":[],"head":{"ref":"rama","sha":"\#(head)"},"base":{"ref":"main","sha":"def"}}"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .iso8601
+        let pull = try decoder.decode(PullRequest.self, from: Data(json.utf8))
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        store.offerCleanup(after: pull, merged: "otro") // The branch has commits that were not merged.
+        #expect(store.confirmation == nil)
+        store.offerCleanup(after: pull, merged: head)
+        await (try #require(store.confirmation)).action()
+        #expect(store.errorMessage == nil)
+        #expect(store.status.branch == "main" && store.references.branches.map(\.name) == ["main"])
+        #expect(try await subjects().first == "cambio (#1)")
+    }
+
     @Test func theSelectionLeavesARemovedCommit() async throws {
         let first = try await commit("0", "a.txt", "base")
         let gone = try await commit("1", "b.txt", "sobra")

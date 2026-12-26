@@ -532,6 +532,16 @@
         }
       }
     },
+    "Actualizando %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating %@"
+          }
+        }
+      }
+    },
     "Actualizando el mapa": {
       "localizations": {
         "en": {
@@ -568,6 +578,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Refresh"
+          }
+        }
+      }
+    },
+    "Actualizar %@ y eliminar la rama": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update %@ and delete the branch"
           }
         }
       }
@@ -3877,6 +3897,16 @@
         }
       }
     },
+    "Fusionada. ¿Terminar con «%@»?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged. Finish with “%@”?"
+          }
+        }
+      }
+    },
     "Fusionando %@": {
       "localizations": {
         "en": {
@@ -6908,6 +6938,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folder %@ is deleted. The branch is kept. Git refuses if there are uncommitted changes."
+          }
+        }
+      }
+    },
+    "Se cambia a %@, se actualiza y se elimina la rama local. En %@ la rama no se toca.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switches to %1$@, updates it and deletes the local branch. The branch on %2$@ is not touched."
           }
         }
       }
