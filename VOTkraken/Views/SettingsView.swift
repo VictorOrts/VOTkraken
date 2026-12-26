@@ -145,13 +145,10 @@ private struct ForgeSettings: View {
     @State private var hosts = ForgeHost.custom
     @AppStorage(Notifier.minutesKey) private var minutes = 0
     @State private var isDenied = false
-    @State private var signIns = 0
 
     var body: some View {
         Section {
-            if !GitHubLogin.registeredClientID.isEmpty { GitHubLoginRow { signIns += 1 } }
-            // A new identity makes the rows read the keychain again.
-            ForEach(ForgeHost.known, id: \.host) { TokenRow(host: $0.host) }.id(signIns)
+            ForEach(ForgeHost.known, id: \.host) { TokenRow(host: $0.host) }
             ForEach($hosts) { $host in
                 HStack {
                     TextField("Servidor", text: $host.host, prompt: Text(verbatim: "git.example.com"))
@@ -187,8 +184,14 @@ private struct ForgeSettings: View {
 private struct TokenRow: View {
     let host: String
     @State private var token = ""
-    @State private var hasToken = false
+    /// Unknown until the keychain has been read.
+    @State private var hasToken: Bool?
     @State private var status: Status?
+    @State private var typesToken = false
+
+    /// Only github.com lets the app sign in from the browser.
+    private var canSignIn: Bool { host == "github.com" && !GitHubLogin.registeredClientID.isEmpty }
+    private var hasFailed: Bool { if case .failed = status { true } else { false } }
 
     private enum Status { case checking, connected(String), failed(String) }
 
@@ -209,28 +212,50 @@ private struct TokenRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            field
+            if !canSignIn {
+                field
+            } else if hasToken == true {
+                LabeledContent { Button("Cerrar sesión", action: remove) } label: { Text(verbatim: host) }
+            }
             switch status {
             case nil: EmptyView()
             case .checking: Text("Comprobando el token…").foregroundStyle(.secondary)
             case .connected(let user): Label("Conectado como \(user)", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.added)
             case .failed(let reason): Label { Text(verbatim: reason) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.foregroundStyle(Theme.removed)
             }
+            // Signed in, the buttons to do it again would only confuse; an expired session needs them.
+            if canSignIn, hasToken == false || hasFailed {
+                GitHubLoginRow { Task { await load() } }
+                if typesToken { field } else { Button("Usar un token") { typesToken = true }.buttonStyle(.link) }
+            }
         }
         .font(.callout)
-        .task { hasToken = TokenStore.read(host) != nil; await check() }
+        .task { await load() }
+    }
+
+    private func load() async {
+        hasToken = TokenStore.read(host) != nil
+        await check()
+    }
+
+    private func remove() {
+        TokenStore.save("", for: host)
+        (hasToken, status) = (false, nil)
+        typesToken = false
     }
 
     private var field: some View {
         HStack {
-            SecureField(text: $token, prompt: Text(hasToken ? "Guardado en el llavero" : "Token")) { Text(verbatim: host) }
+            SecureField(text: $token, prompt: Text(hasToken == true ? "Guardado en el llavero" : "Token")) { Text(verbatim: host) }
+                .accessibilityLabel(Text(verbatim: host))
             Button("Guardar") {
                 hasToken = TokenStore.save(token.trimmingCharacters(in: .whitespacesAndNewlines), for: host)
                 token = ""
+                typesToken = false
                 Task { await check() }
             }
             .disabled(token.isEmpty)
-            if hasToken { Button("Borrar") { TokenStore.save("", for: host); hasToken = false; status = nil } }
+            if hasToken == true, !canSignIn { Button("Borrar", action: remove) }
         }
     }
 }

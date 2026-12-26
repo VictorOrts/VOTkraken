@@ -15,7 +15,8 @@ struct Credential: Codable, Equatable, Sendable {
 enum TokenStore {
     private static func query(_ host: String) -> [String: Any] { [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "com.vot.VOTkraken.github",
+        // The interface tests have their own identifier, so they never see the user's tokens.
+        kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "com.vot.VOTkraken") + ".github",
         // The first versions only knew github.com.
         kSecAttrAccount as String: host == "github.com" ? "token" : host,
     ] }
