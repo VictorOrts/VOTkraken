@@ -217,6 +217,11 @@ struct GitHubClient: Forge {
         try await http.post("issues", ["title": title, "body": body])
     }
 
+    func comments(ofIssue number: Int) async throws -> [PublishedComment] { try await http.getAll("issues/\(number)/comments") }
+
+    // Pull requests are issues too, so it is the same address.
+    func comment(onIssue number: Int, body: String) async throws { try await comment(on: number, body: body) }
+
     func labels() async throws -> [String] {
         let labels: [PullRequest.Label] = try await http.getAll("labels")
         return labels.map(\.name)

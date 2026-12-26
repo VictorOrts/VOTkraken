@@ -286,6 +286,16 @@ extension RepositoryStore {
         }
     }
 
+    func comments(of issue: Issue) async throws -> [PublishedComment] {
+        guard let forge else { return [] }
+        return try await forge.comments(ofIssue: issue.number)
+    }
+
+    func comment(on issue: Issue, _ body: String) async -> Bool {
+        guard let forge else { return false }
+        return await attempt { try await forge.comment(onIssue: issue.number, body: body) }
+    }
+
     func createBranch(for issue: Issue) async {
         if let branch = references.branches.first(where: { $0.name == issue.branchName }) {
             await checkout(branch)

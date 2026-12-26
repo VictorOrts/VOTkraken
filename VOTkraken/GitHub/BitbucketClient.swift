@@ -190,6 +190,8 @@ struct BitbucketClient: Forge {
     private var unsupported: ForgeError { ForgeError(kind: .bitbucket, status: 501, message: tr("no disponible en Bitbucket")) }
     func issues(_ query: ItemQuery) async throws -> Page<Issue> { throw unsupported }
     func createIssue(title: String, body: String) async throws -> Issue { throw unsupported }
+    func comments(ofIssue number: Int) async throws -> [PublishedComment] { throw unsupported }
+    func comment(onIssue number: Int, body: String) async throws { throw unsupported }
     func labels() async throws -> [String] { [] }
     func people() async throws -> [PullRequest.User] { [] }
 

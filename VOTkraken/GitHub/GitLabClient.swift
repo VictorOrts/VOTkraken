@@ -217,6 +217,25 @@ struct GitLabClient: Forge {
         return created.shared
     }
 
+    func comments(ofIssue number: Int) async throws -> [PublishedComment] {
+        struct Note: Decodable {
+            let id: Int
+            let body: String
+            let author: User?
+            let createdAt: Date
+            /// Written by GitLab itself: labels, assignments…
+            let system: Bool
+        }
+        let notes: [Note] = try await http.getAll("issues/\(number)/notes", [("sort", "asc"), ("order_by", "created_at")])
+        return notes.filter { !$0.system }.map {
+            PublishedComment(id: $0.id, body: $0.body, user: $0.author?.shared, createdAt: $0.createdAt, path: nil, line: nil, side: nil, inReplyToId: nil)
+        }
+    }
+
+    func comment(onIssue number: Int, body: String) async throws {
+        try await http.send("POST", "issues/\(number)/notes", ["body": body])
+    }
+
     func labels() async throws -> [String] {
         let labels: [PullRequest.Label] = try await http.getAll("labels")
         return labels.map(\.name)
