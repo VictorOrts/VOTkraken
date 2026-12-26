@@ -572,6 +572,40 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Cambio 1 de 1"].firstMatch.waitForNonExistence(timeout: 5))
     }
 
+    func testShowsTheStartOfLongLines() throws {
+        func text(_ word: String) -> String { (1...120).map { "\(word) \($0) " + String(repeating: "larga ", count: 60) }.joined(separator: "\n") + "\n" }
+        try write(text("vieja"), "c.txt")
+        try git("add", "c.txt")
+        try git("commit", "-m", "Larga")
+        try write(text("nueva"), "c.txt")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey("1", modifierFlags: .command)
+        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS 'c.txt'")).firstMatch
+        wait(for: file)
+        file.click()
+        app.typeKey("d", modifierFlags: .command)
+        wait(for: app.staticTexts["Cambio 1 de 1"].firstMatch)
+        sleep(1)
+        capture(app, "cuenta-largas")
+        // Clear of the numbers, which are to the left of the text.
+        func start(_ number: Int) -> Double {
+            let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'vieja \(number) ' OR value CONTAINS 'vieja \(number) '")).firstMatch
+            wait(for: line)
+            return line.frame.minX - app.staticTexts["Preparado"].firstMatch.frame.minX
+        }
+        XCTAssertGreaterThan(start(1), 30)
+        app.typeKey("f", modifierFlags: .command)
+        let find = app.textFields["Buscar en las dos versiones"].firstMatch
+        wait(for: find)
+        sleep(1)
+        find.typeText("vieja 110\r")
+        wait(for: app.staticTexts["1 de 1"].firstMatch)
+        sleep(1)
+        capture(app, "cuenta-largas-abajo")
+        XCTAssertGreaterThan(start(110), 30)
+    }
+
     func testPushesAndPullsWithCounts() throws {
         let server = folder.path + "-servidor.git"
         defer { try? FileManager.default.removeItem(atPath: server) }
