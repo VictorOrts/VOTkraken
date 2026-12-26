@@ -44,7 +44,7 @@ votkraken .
 - `VOTkraken/AI`: mensajes de commit con el modelo de Apple, en el propio Mac (macOS 26 y Apple Intelligence).
 - `VOTkraken/Codemap`: relaciones aproximadas entre archivos, diagrama por capas y mapa por tamaño.
 - `VOTkraken/GitHub`: clientes de GitHub, GitLab y Bitbucket, tokens en el llavero y borradores de revisión.
-- `VOTkraken/App`: estado de la app (`AppModel`) y de cada repositorio (`RepositoryStore`).
+- `VOTkraken/App`: estado de la app (`AppModel`) y de cada repositorio (`RepositoryStore`, repartido por temas en `RepositoryStore+*.swift`).
 - `VOTkraken/Views`: vistas SwiftUI.
 - `VOTkrakenTests`: tests unitarios y de integración con repositorios git temporales.
 - `VOTkrakenUITests`: tests de interfaz y de accesibilidad.
