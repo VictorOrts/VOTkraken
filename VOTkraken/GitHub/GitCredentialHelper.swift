@@ -1,0 +1,44 @@
+import Foundation
+
+/// Lets git use the session of the app for github.com when the Mac has no other credentials for it.
+/// Git asks this same program, which reads the keychain: the token is never in arguments, variables or files.
+enum GitCredentialHelper {
+    static let flag = "--git-credential"
+    private static let commands: Set<String> = ["fetch", "pull", "push", "clone", "submodule", "lfs"]
+
+    /// What git reads from a credential helper. Only for github.com over HTTPS, and only to `get`: git's other requests are ignored.
+    static func answer(to operation: String?, _ input: String, token: () -> String?) -> String {
+        let fields = input.split(separator: "\n")
+        guard operation == "get", fields.contains("protocol=https"), fields.contains("host=github.com"), let token = token() else { return "" }
+        return "username=x-access-token\npassword=\(token)\n"
+    }
+
+    /// Runs instead of the app when git calls. Returns false when this is a normal launch.
+    static func runIfAsked() -> Bool {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: flag) else { return false }
+        let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+        let operation = arguments.dropFirst(index + 1).first
+        FileHandle.standardOutput.write(Data(answer(to: operation, input) { TokenStore.read("github.com") }.utf8))
+        return true
+    }
+
+    /// Options for git before a command that may need the network. Empty when the user's own credentials work, which go first.
+    static func options(for arguments: [String], in directory: URL) async -> [String] {
+        guard let command = arguments.first, commands.contains(command),
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+              TokenStore.exists("github.com"), let program = Bundle.main.executablePath else { return [] }
+        let own = try? await GitRunner.run(["credential", "fill"], in: directory, input: Data("protocol=https\nhost=github.com\n\n".utf8),
+                                           extraEnvironment: ["GIT_ASKPASS": "", "GCM_INTERACTIVE": "never"])
+        guard own == nil else { return [] }
+        // Renewed here, because each refresh token works only once and the helper runs apart.
+        _ = try? await GitHubAccount.shared.token()
+        return options(program: program)
+    }
+
+    /// The empty one drops the other helpers, so that none of them keeps a copy of the token.
+    static func options(program: String) -> [String] {
+        let quoted = "'" + program.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        return ["-c", "credential.https://github.com.helper=", "-c", "credential.https://github.com.helper=!\(quoted) \(flag)"]
+    }
+}

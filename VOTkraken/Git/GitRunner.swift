@@ -7,7 +7,7 @@ struct GitError: LocalizedError {
 }
 
 /// Runs the system `git` executable. Never touches a terminal, so credentials
-/// must come from a credential helper or the SSH agent.
+/// must come from a credential helper (see `GitCredentialHelper`) or the SSH agent.
 enum GitRunner {
     static let executablePathKey = "gitExecutablePath"
 
@@ -65,6 +65,7 @@ enum GitRunner {
         onProgress: (@Sendable (String) -> Void)? = nil,
         tool: URL? = nil
     ) async throws -> Data {
+        let credentials = tool == nil ? await GitCredentialHelper.options(for: arguments, in: directory) : []
         if onProgress == nil { try await gate.enter() }
         defer { if onProgress == nil { gate.leave() } }
 
@@ -73,7 +74,7 @@ enum GitRunner {
         // File names may contain glob characters. Only for commands that take paths: git exports this
         // option to its children, and `stash --include-untracked` relies on pathspec magic internally.
         let takesPaths = arguments.contains("--") || arguments.contains("--pathspec-file-nul") && arguments.first != "stash"
-        process.arguments = tool == nil ? baseArguments + (takesPaths ? ["--literal-pathspecs"] : []) + arguments : arguments
+        process.arguments = tool == nil ? baseArguments + credentials + (takesPaths ? ["--literal-pathspecs"] : []) + arguments : arguments
         process.currentDirectoryURL = directory
         process.environment = environment.merging(extraEnvironment) { $1 }
 

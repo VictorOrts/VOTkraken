@@ -2,6 +2,37 @@ import Foundation
 import Testing
 @testable import VOTkraken
 
+struct GitCredentialHelperTests {
+    @Test func answersOnlyForGitHub() {
+        func answer(_ operation: String?, _ input: String) -> String { GitCredentialHelper.answer(to: operation, input) { "secreto" } }
+        #expect(answer("get", "protocol=https\nhost=github.com\n") == "username=x-access-token\npassword=secreto\n")
+        #expect(answer("get", "protocol=https\nhost=github.com.evil.com\n").isEmpty)
+        #expect(answer("get", "protocol=http\nhost=github.com\n").isEmpty)
+        #expect(answer("store", "protocol=https\nhost=github.com\n").isEmpty)
+        #expect(GitCredentialHelper.answer(to: "get", "protocol=https\nhost=github.com\n") { nil }.isEmpty)
+    }
+
+    /// Git runs a program with a difficult path and uses its answer, ignoring the user's other helpers.
+    @Test func gitUnderstandsTheOptions() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("l'app \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let program = folder.appendingPathComponent("ayudante")
+        try Data("#!/bin/sh\n[ \"$1 $2\" = '--git-credential get' ] && echo username=ana && echo password=clave\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        let output = try await GitRunner.run(GitCredentialHelper.options(program: program.path) + ["credential", "fill"], in: folder,
+                                             input: Data("protocol=https\nhost=github.com\n\n".utf8)).trimmedString
+        #expect(output.contains("username=ana") && output.contains("password=clave"))
+    }
+
+    /// The app itself, called as git does, answers and leaves without opening a window.
+    @Test(.timeLimit(.minutes(1))) func theAppAnswersAndLeaves() async throws {
+        let output = try await GitRunner.run([GitCredentialHelper.flag, "get"], in: FileManager.default.temporaryDirectory,
+                                             input: Data("protocol=https\nhost=example.com\n\n".utf8), tool: Bundle.main.executableURL)
+        #expect(output.isEmpty)
+    }
+}
+
 /// Answers in order and never reaches GitHub.
 private final class LoginStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var answers: [String] = []

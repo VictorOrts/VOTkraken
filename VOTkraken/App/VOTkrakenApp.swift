@@ -1,6 +1,12 @@
 import SwiftUI
 
 @main
+enum Main {
+    @MainActor static func main() {
+        if !GitCredentialHelper.runIfAsked() { VOTkrakenApp.main() }
+    }
+}
+
 struct VOTkrakenApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var app = AppModel()
