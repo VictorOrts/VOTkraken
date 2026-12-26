@@ -516,6 +516,28 @@ import XCTest
         XCTAssertFalse(sheet.buttons["Publicar"].firstMatch.isEnabled)
     }
 
+    func testRemovesACommandWhileEditingIt() throws {
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey(",", modifierFlags: .command)
+        let commands = app.buttons["Comandos"].firstMatch
+        wait(for: commands)
+        commands.click()
+        let add = app.buttons["Añadir comando"].firstMatch, remove = app.buttons.matching(identifier: "Quitar")
+        wait(for: add)
+        while remove.count > 0 { remove.firstMatch.click() } // Left by a run that was cut short.
+        add.click()
+        add.click()
+        let name = app.textFields.matching(NSPredicate(format: "value == 'Nuevo comando'")).element(boundBy: 1)
+        wait(for: name)
+        name.click()
+        name.typeText("x")
+        remove.element(boundBy: 1).click()
+        remove.firstMatch.click()
+        XCTAssertTrue(remove.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
     func testKeepsOnlySomeFolders() throws {
         for name in ["app", "docs"] {
             try FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import VOTkraken
 
@@ -22,6 +23,20 @@ struct InterfaceTests {
         #expect(rows.map(\.name) == ["App/Views/List", "a.swift", "b.swift", "Tests", "README.md"])
         #expect(rows.map(\.depth) == [0, 1, 1, 0, 0])
         #expect(rows.filter { !$0.isFolder }.map(\.id) == ["App/Views/List/a.swift", "App/Views/List/b.swift", "README.md"])
+    }
+
+    /// Removing a row whose text field is still on screen used to close the app.
+    @MainActor @Test func removedRowsKeepTheirLastValue() {
+        final class Box { var commands = [CustomCommand(name: "a"), CustomCommand(name: "b")] }
+        let box = Box()
+        let list = Binding { box.commands } set: { box.commands = $0 }
+        let last = list.row(box.commands[1])
+        last.wrappedValue.name = "c"
+        #expect(box.commands.map(\.name) == ["a", "c"])
+        box.commands.removeLast()
+        #expect(last.wrappedValue.name == "b")
+        last.wrappedValue.name = "d"
+        #expect(box.commands.map(\.name) == ["a"])
     }
 
     @Test func countsChangesByKind() {
