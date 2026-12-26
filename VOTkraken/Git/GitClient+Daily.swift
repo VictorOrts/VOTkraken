@@ -134,6 +134,45 @@ extension GitClient {
         try await GitRunner.run(["cherry-pick"] + hashes, in: root)
     }
 
+    /// Leaves the changes staged.
+    func cherryPickWithoutCommit(_ hash: String) async throws {
+        try await GitRunner.run(["cherry-pick", "--no-commit", hash], in: root)
+    }
+
+    /// Whether some remote branch already has the commit.
+    func isPublished(_ hash: String) async throws -> Bool {
+        try await !run("for-each-ref", "--contains=\(hash)", "--count=1", "--format=%(refname)", "refs/remotes").trimmedString.isEmpty
+    }
+
+    /// Joins what is staged to an older commit of the current branch. The rest of the changes wait apart.
+    func addStaged(to hash: String) async throws {
+        // Fails before touching anything when the range has merges.
+        _ = try await rebaseSteps(from: hash)
+        let parents = try await run("rev-list", "--parents", "-n", "1", hash).trimmedString.split(separator: " ")
+        let head = try await run("rev-parse", "HEAD").trimmedString
+        try await GitRunner.run(["commit", "--fixup=\(hash)"], in: root)
+        do {
+            try await GitRunner.run(["rebase", "-i", "--autosquash", "--autostash", parents.count == 1 ? "--root" : "\(hash)^"], in: root,
+                                    extraEnvironment: ["GIT_SEQUENCE_EDITOR": "true"], onProgress: onProgress)
+        } catch {
+            // Back to how it was, with the changes still staged: resolving this halfway would rewrite every later commit.
+            _ = try? await GitRunner.run(["rebase", "--abort"], in: root)
+            guard try await run("log", "-1", "--format=%P").trimmedString == head else { throw error }
+            try await GitRunner.run(["reset", "--soft", head], in: root)
+            if error is CancellationError { throw error }
+            throw GitError(command: "git rebase --autosquash", message: tr("Estos cambios chocan con los commits posteriores, así que no se han añadido. Siguen preparados."))
+        }
+    }
+
+    /// Everything the commit contains, in a file.
+    func archive(_ ref: String, to url: URL, prefix: String) async throws {
+        try await GitRunner.run(["archive", "--format=zip", "--prefix=\(prefix)/", "-o", url.path, ref], in: root)
+    }
+
+    func deleteRemoteTag(_ name: String, from remote: String) async throws {
+        try await GitRunner.run(["push", remote, "--delete", "refs/tags/\(name)"], in: root, onProgress: onProgress)
+    }
+
     /// Newest first.
     func revert(_ hashes: [String]) async throws {
         try await GitRunner.run(["revert", "--no-edit"] + hashes, in: root)

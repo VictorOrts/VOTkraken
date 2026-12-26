@@ -71,6 +71,44 @@ extension RepositoryStore {
         await startReview(base: commits[1].hash, head: commits[0].hash, isDirect: true)
     }
 
+    // MARK: Older commits
+
+    func addStaged(to commit: Commit) async {
+        let run: @MainActor @Sendable () async -> Void = {
+            _ = await self.perform(tr("Añadiendo al commit")) { try await $0.addStaged(to: commit.hash) }
+        }
+        guard (try? await client.isPublished(commit.hash)) == true else { return await run() }
+        confirmation = Confirmation(
+            title: tr("¿Cambiar un commit que ya se envió?"),
+            message: tr("«\(commit.subject)» ya está en el remoto. Al añadirle cambios se reescriben él y los posteriores, y tendrás que hacer force push."),
+            button: tr("Añadir"), action: run)
+    }
+
+    func cherryPickWithoutCommit(_ commit: Commit) async {
+        if await perform("Cherry-pick", { try await $0.cherryPickWithoutCommit(commit.hash) }) { await setWorkspace(.changes) }
+    }
+
+    func exportZip(of ref: String, named name: String) async {
+        let base = "\(self.name)-\(name.replacingOccurrences(of: "/", with: "-"))"
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = base + ".zip"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        await perform(tr("Exportando \(url.lastPathComponent)"), recordsUndo: false) { try await $0.archive(ref, to: url, prefix: base) }
+    }
+
+    func confirmDeleteEverywhere(_ tag: Tag) {
+        guard let remote = preferredRemote else { return confirmDelete(tag) }
+        confirmation = Confirmation(title: tr("¿Eliminar la etiqueta «\(tag.name)» también de \(remote)?"),
+                                    message: tr("Desaparece para todos los que usan el repositorio. En GitHub, una release publicada con ella vuelve a ser un borrador."),
+                                    button: tr("Eliminar")) {
+            await self.perform(tr("Eliminando etiqueta")) {
+                // First the remote one: if it fails, nothing has changed.
+                try await $0.deleteRemoteTag(tag.name, from: remote)
+                try await $0.deleteTag(tag.name)
+            }
+        }
+    }
+
     // MARK: Files
 
     func ignore(_ pattern: String) async {

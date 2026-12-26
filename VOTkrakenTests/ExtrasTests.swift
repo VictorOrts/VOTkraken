@@ -313,6 +313,71 @@ import Testing
         #expect(try await client.status().isClean)
     }
 
+    @Test func addsStagedChangesToAnOlderCommit() async throws {
+        try write("1\n", "a.txt")
+        let first = try await commit("uno")
+        try write("b\n", "b.txt")
+        try await commit("dos")
+        try write("c\n", "c.txt")
+        let head = try await commit("tres")
+
+        // Staged goes in; unstaged stays as it was.
+        try write("1\n2\n", "a.txt")
+        try await GitRunner.run(["add", "a.txt"], in: client.root)
+        try write("sin preparar\n", "b.txt")
+        #expect(try await client.isPublished(first) == false)
+        try await client.addStaged(to: first)
+        let log = try await GitRunner.run(["log", "--reverse", "--format=%s"], in: client.root).trimmedString
+        #expect(log == "uno\ndos\ntres")
+        #expect(try await GitRunner.run(["show", "HEAD~2:a.txt"], in: client.root).trimmedString == "1\n2")
+        #expect(try await client.status().unstaged.map(\.path) == ["b.txt"])
+        #expect(try await GitRunner.run(["rev-parse", "HEAD"], in: client.root).trimmedString != head)
+    }
+
+    @Test func leavesEverythingAsItWasWhenTheOlderCommitClashes() async throws {
+        try write("1\n", "a.txt")
+        try await commit("uno")
+        try write("2\n", "a.txt")
+        let second = try await commit("dos")
+        try write("3\n", "a.txt")
+        let head = try await commit("tres")
+        try write("otra cosa\n", "a.txt")
+        try await GitRunner.run(["add", "a.txt"], in: client.root)
+        try write("sin preparar\n", "nuevo.txt")
+        await #expect(throws: GitError.self) { try await client.addStaged(to: second) }
+        #expect(try await GitRunner.run(["rev-parse", "HEAD"], in: client.root).trimmedString == head)
+        let status = try await client.status()
+        #expect(status.staged.map(\.path) == ["a.txt"])
+        #expect(status.unstaged.map(\.path) == ["nuevo.txt"])
+        #expect(try await GitRunner.run(["show", ":a.txt"], in: client.root).trimmedString == "otra cosa")
+    }
+
+    @Test func picksWithoutCommittingExportsAndDeletesRemoteTags() async throws {
+        try write("1\n", "a.txt")
+        let base = try await commit("uno")
+        try await client.createBranch("otra", at: nil)
+        try write("b\n", "b.txt")
+        let picked = try await commit("dos")
+        try await client.switchTo(branch: "main")
+        try await client.cherryPickWithoutCommit(picked)
+        #expect(try await client.status().staged.map(\.path) == ["b.txt"])
+        #expect(try await GitRunner.run(["rev-parse", "HEAD"], in: client.root).trimmedString == base)
+
+        let zip = folder.appendingPathComponent("salida.zip")
+        try await client.archive(picked, to: zip, prefix: "repo")
+        #expect(try Data(contentsOf: zip).starts(with: Data("PK".utf8)))
+
+        let remote = folder.appendingPathComponent("remoto.git")
+        try await GitRunner.run(["init", "--bare", "-q", remote.path], in: folder)
+        try await client.addRemote(Remote(name: "origin", address: remote.path))
+        try await client.createTag("v1", at: base)
+        try await GitRunner.run(["push", "-q", "origin", "main", "v1"], in: client.root)
+        #expect(try await client.isPublished(base))
+        try await client.deleteRemoteTag("v1", from: "origin")
+        #expect(try await GitRunner.run(["tag"], in: remote).isEmpty)
+        #expect(try await GitRunner.run(["tag"], in: client.root).trimmedString == "v1")
+    }
+
     @Test func installsTheTerminalCommand() throws {
         let bin = folder.appendingPathComponent("bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
