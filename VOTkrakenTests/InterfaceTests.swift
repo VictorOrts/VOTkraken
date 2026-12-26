@@ -73,4 +73,13 @@ struct InterfaceTests {
         var all: [String] { lock.withLock { lines } }
         func add(_ line: String) { lock.withLock { lines.append(line) } }
     }
+
+    @Test func aTagIsNotHiddenBehindTheBranch() {
+        let main = RefLabel(name: "main", isLocal: true, isCurrent: true), other = RefLabel(name: "otra", isLocal: true)
+        let first = RefLabel(name: "v1.0", isTag: true), second = RefLabel(name: "v1.1", isTag: true)
+        #expect(RefLabel.split([]).shown.isEmpty)
+        #expect(RefLabel.split([main, other, first, second]) == ([main, first], [other, second]))
+        #expect(RefLabel.split([first, second]) == ([first], [second]))
+        #expect(RefLabel.split([main, other]) == ([main], [other]))
+    }
 }

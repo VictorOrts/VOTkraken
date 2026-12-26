@@ -4,7 +4,7 @@ private enum Metrics {
     static let rowHeight: CGFloat = 32
     static let laneWidth: CGFloat = 22
     static let nodeSize: CGFloat = 20
-    static let refsWidth: CGFloat = 176
+    static let refsWidth: CGFloat = 200
     static let maxGraphWidth: CGFloat = 260
 }
 
@@ -270,10 +270,15 @@ private struct CommitRow: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                if let first = labels.first { RefChip(label: first, color: color).layoutPriority(1) }
-                if labels.count > 1 {
-                    Text("+\(labels.count - 1)").font(.caption2.bold()).foregroundStyle(.secondary).padding(.leading, 4).layoutPriority(2)
-                        .help(labels.dropFirst().map(\.name).joined(separator: "\n"))
+                let (shown, hidden) = RefLabel.split(labels)
+                ForEach(shown) { label in
+                    // A short branch such as main is always whole; the rest share what is left.
+                    RefChip(label: label, color: color).fixedSize(horizontal: label == shown.first && label.name.count <= 8, vertical: false)
+                        .padding(.leading, label == shown.first ? 0 : 4).layoutPriority(1)
+                }
+                if !hidden.isEmpty {
+                    Text("+\(hidden.count)").font(.caption2.bold()).foregroundStyle(.secondary).fixedSize().padding(.leading, 4).layoutPriority(2)
+                        .help(hidden.map(\.name).joined(separator: "\n"))
                 }
                 // Ties the label to its commit across the columns.
                 if !labels.isEmpty { color.opacity(0.55).frame(height: 1.5) }
