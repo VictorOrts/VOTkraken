@@ -149,6 +149,8 @@ extension RepositoryStore {
 
     /// Keeps the selection valid after the repository changes underneath it.
     func reconcileSelection() async {
+        // Two files of anywhere have nothing to do with the state of the repository.
+        if case .files = selectedFile?.source { return }
         if workspace == .changes {
             if selection != .wip { await select(.wip) }
         } else if selection == nil || (selection == .wip && status.isClean) {

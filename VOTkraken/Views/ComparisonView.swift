@@ -13,6 +13,7 @@ struct ComparisonView: View {
         /// Wide enough for the longest line.
         let textWidth: Double
         let ignoresWhitespace: Bool
+        var conflict: ConflictFile?
         /// Comments and strings that go on from the line above.
         let leftStates, rightStates: [DiffLine.ID: SyntaxHighlighter.State]
     }
@@ -31,6 +32,12 @@ struct ComparisonView: View {
     @State private var current: Int?
     @State private var viewport = CGSize.zero
     @State private var choices: [Int: MergeChoice] = [:]
+    /// The result once the user writes on it.
+    @State private var edited: String?
+    @State private var isFinding = false
+    @State private var query = ""
+    @State private var places: [Comparison.Place] = []
+    @State private var place: Int?
     @AppStorage("compare.ignoresWhitespace") private var ignoresWhitespace = false
 
     private static let gutter = 64.0, map = 16.0, numbers = 66.0, bottom = 40.0
@@ -43,6 +50,7 @@ struct ComparisonView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if isFinding { findBar }
             Theme.border.frame(height: 1)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -56,19 +64,29 @@ struct ComparisonView: View {
         guard store.diff != nil else { return } // The file is still being read.
         do {
             let ignores = ignoresWhitespace, advance = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular).maximumAdvancement.width
-            let (diff, comparison) = try await store.client.wholeDiff(selection, ignoresWhitespace: ignores)
-            let result = await Task.detached {
+            var conflict: ConflictFile?, diff = FileDiff(Data()), comparison: Comparison
+            if selection.file.kind == .conflicted {
+                guard let file = ConflictFile(try store.client.readFile(selection.file.path)) else {
+                    throw GitError(command: "", message: tr("El archivo es binario o ya no contiene marcadores de conflicto."))
+                }
+                (conflict, comparison) = (file, Comparison(file))
+            } else {
+                (diff, comparison) = try await store.client.wholeDiff(selection, ignoresWhitespace: ignores)
+            }
+            let result = await Task.detached { [conflict, diff, comparison] in
                 let columns = (comparison.left + comparison.right).map { min($0.text.utf16.count + $0.text.count { $0 == "\t" } * 7, 2000) }.max() ?? 0
                 let highlighter = SyntaxHighlighter(fileName: selection.file.fileName)
                 func states(_ lines: [Comparison.Line]) -> [DiffLine.ID: SyntaxHighlighter.State] { highlighter?.states(lines.map { ($0.id, $0.text) }) ?? [:] }
                 return Loaded(selection: selection, diff: diff, comparison: comparison, layout: ComparisonLayout(comparison),
-                              textWidth: Double(columns) * advance + 24, ignoresWhitespace: ignores,
+                              textWidth: Double(columns) * advance + 24, ignoresWhitespace: ignores, conflict: conflict,
                               leftStates: states(comparison.left), rightStates: states(comparison.right))
             }.value
             guard !Task.isCancelled else { return }
             let isNew = loaded?.selection != selection
             loaded = result
             choices = [:] // Blocks are numbered again.
+            edited = nil
+            find()
             if !canMerge(result) { store.isMerging = false }
             failure = nil
             if isNew {
@@ -113,6 +131,35 @@ struct ComparisonView: View {
         go(to: min(max((current ?? -1) + offset, 0), loaded.comparison.blocks.count - 1), in: loaded)
     }
 
+    // MARK: Searching
+
+    private func find() {
+        places = loaded.map { $0.comparison.places(of: query, in: $0.layout) } ?? []
+        place = nil
+    }
+
+    private func findNext(_ offset: Int) {
+        guard let loaded, !places.isEmpty else { return }
+        let next = place.map { ($0 + offset + places.count) % places.count } ?? 0
+        place = next
+        let start = loaded.layout.position(ofLine: places[next].line, isLeft: places[next].isLeft)
+        current = loaded.layout.block(at: start) ?? 0
+        withAnimation(.snappy(duration: 0.3)) {
+            position.scrollTo(y: loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded)))
+        }
+    }
+
+    private var findBar: some View {
+        FindBar(query: $query, count: places.count, current: place, move: findNext, close: stopFinding)
+            .onChange(of: query) { find() }
+    }
+
+    private func stopFinding() {
+        isFinding = false
+        query = ""
+        find()
+    }
+
     // MARK: Header
 
     private var header: some View {
@@ -121,7 +168,7 @@ struct ComparisonView: View {
             Theme.border.frame(width: 1, height: 18)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(selection.file.fileName).font(.headline).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                Text(selection.file.directory).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                Text(details.left != nil && selection.file.originalPath == nil ? "" : selection.file.directory).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
             }
             .help(selection.file.path)
             files
@@ -129,13 +176,16 @@ struct ComparisonView: View {
             if let comparison = loaded?.comparison { legend(comparison) }
             Spacer()
             if loaded?.comparison.blocks.isEmpty == false { changes }
+            Toggle("Buscar", systemImage: "magnifyingglass", isOn: Binding(get: { isFinding }, set: { if $0 { isFinding = true } else { stopFinding() } }))
+                .toggleStyle(.button).labelStyle(.iconOnly).keyboardShortcut("f").help("Buscar en las dos versiones (⌘F)")
+                .disabled(loaded?.comparison.blocks.isEmpty != false)
             if let loaded, canMerge(loaded) {
-                Toggle("Combinar", systemImage: "arrow.triangle.merge", isOn: Binding(get: { store.isMerging }, set: { store.isMerging = $0; choices = [:] }))
+                Toggle("Combinar", systemImage: "arrow.triangle.merge", isOn: Binding(get: { store.isMerging }, set: { store.isMerging = $0; choices = [:]; edited = nil }))
                     .toggleStyle(.button).labelStyle(.titleAndIcon)
                     .help("Elegir qué coger de cada lado y guardar el resultado")
             }
             Menu("Opciones", systemImage: "slider.horizontal.3") {
-                Toggle("Ignorar espacios", isOn: $ignoresWhitespace)
+                Toggle("Ignorar espacios", isOn: $ignoresWhitespace).disabled(loaded?.conflict != nil)
                 if let loaded, let current, loaded.comparison.blocks.indices.contains(current) {
                     let block = loaded.comparison.blocks[current]
                     Divider()
@@ -144,7 +194,7 @@ struct ComparisonView: View {
                 }
             }
             .menuIndicator(.hidden).labelStyle(.iconOnly).fixedSize().help("Opciones de la comparación")
-            Button("Cerrar comparación", systemImage: "xmark") { store.isComparing = false }
+            Button("Cerrar comparación", systemImage: "xmark") { if isFinding { stopFinding() } else { store.closeComparison() } }
                 .keyboardShortcut(.cancelAction).labelStyle(.iconOnly).help("Volver (Esc)")
         }
         .padding(.horizontal, 12)
@@ -185,7 +235,7 @@ struct ComparisonView: View {
     /// Says what each colour means, only for those in this file.
     private func legend(_ comparison: Comparison) -> some View {
         HStack(spacing: 6) {
-            ForEach([Comparison.Kind.changed, .added, .removed, .moved], id: \.self) { kind in
+            ForEach([Comparison.Kind.conflict, .changed, .added, .removed, .moved], id: \.self) { kind in
                 let count = kind == .moved ? comparison.moves.count : comparison.count(kind)
                 if count > 0 {
                     HStack(spacing: 4) {
@@ -220,11 +270,12 @@ struct ComparisonView: View {
             } else {
                 VStack(spacing: 0) {
                     names
-                    if store.isMerging {
+                    if isChoosing(loaded) {
                         VSplitView {
                             panes(loaded).frame(minHeight: 160, idealHeight: 420, maxHeight: .infinity)
-                            MergeResult(store: store, comparison: loaded.comparison, diff: loaded.diff, fileName: selection.file.fileName,
-                                        states: (loaded.leftStates, loaded.rightStates), sides: sides, current: current, choices: $choices)
+                            MergeResult(store: store, comparison: loaded.comparison, fileName: selection.file.fileName,
+                                        states: (loaded.leftStates, loaded.rightStates), sides: sides, isConflict: loaded.conflict != nil, current: current, choices: $choices, edited: $edited,
+                                        output: { output(loaded) }, save: { await save(loaded) })
                                 .frame(minHeight: 180, idealHeight: 260, maxHeight: .infinity)
                         }
                     } else {
@@ -238,12 +289,22 @@ struct ComparisonView: View {
     }
 
     private var sides: (left: String, right: String) {
-        switch selection.source {
+        if let first = loaded?.conflict?.conflicts.first { return (tr("Actual · \(first.oursLabel)"), tr("Entrante · \(first.theirsLabel)")) }
+        return switch selection.source {
+        case .files(let left, let right): (left.lastPathComponent, right.lastPathComponent)
         case .unstaged: (selection.file.kind == .untracked ? tr("No existía") : tr("Preparado"), tr("Tu archivo"))
         case .staged: (tr("Último commit"), tr("Preparado"))
         case .commit(let hash): (tr("Antes"), String(hash.prefix(7)))
         case .range(let base, let head): (Self.short(base), Self.short(head))
         }
+    }
+
+    private var details: (left: String?, right: String?) {
+        if case .files(let left, let right) = selection.source {
+            func folder(_ file: URL) -> String { (file.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
+            return (folder(left), folder(right))
+        }
+        return selection.file.originalPath.map { ($0, selection.file.path) } ?? (nil, nil)
     }
 
     private static func short(_ revision: String) -> String {
@@ -252,9 +313,9 @@ struct ComparisonView: View {
 
     private var names: some View {
         HStack(spacing: 0) {
-            name(sides.left, detail: selection.file.originalPath)
+            name(sides.left, detail: details.left)
             Color.clear.frame(width: Self.gutter)
-            name(sides.right, detail: selection.file.originalPath == nil ? nil : selection.file.path)
+            name(sides.right, detail: details.right)
             Color.clear.frame(width: Self.map)
         }
         .frame(height: 26)
@@ -263,7 +324,7 @@ struct ComparisonView: View {
 
     private func name(_ title: String, detail: String?) -> some View {
         HStack(spacing: 6) {
-            Text(title).font(.caption.bold())
+            Text(title).font(.caption.bold()).lineLimit(1).truncationMode(.middle).layoutPriority(1)
             if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
         }
         .padding(.horizontal, 12)
@@ -326,12 +387,14 @@ struct ComparisonView: View {
         let highlighted = current.flatMap { loaded.comparison.blocks.indices.contains($0) ? loaded.comparison.blocks[$0] : nil }
         return ZStack(alignment: .topLeading) {
             RowBackgrounds(lines: Array(lines[range]), first: range.lowerBound, blocks: loaded.comparison.blocks, isLeft: isLeft,
-                           current: highlighted.map { isLeft ? $0.left : $0.right })
+                           current: highlighted.map { isLeft ? $0.left : $0.right },
+                           found: place.map { places[$0] }.flatMap { $0.isLeft == isLeft ? $0.line : nil })
                 .equatable().offset(y: y + Double(range.lowerBound) * height)
             Color.clear.overlay(alignment: .topLeading) {
                 RowTexts(lines: Array(lines[range]), first: range.lowerBound, blocks: loaded.comparison.blocks, isLeft: isLeft, highlighter: highlighter,
                          states: isLeft ? loaded.leftStates : loaded.rightStates,
-                         dimmed: store.isMerging ? Set(loaded.comparison.blocks.map(\.id).filter { let choice = choices[$0] ?? MergeChoice(); return !(isLeft ? choice.left : choice.right) }) : [])
+                         dimmed: isChoosing(loaded) ? Set(loaded.comparison.blocks.map(\.id).filter { leavesOut($0, isLeft: isLeft, in: loaded) }) : [],
+                         query: query)
                     .equatable().fixedSize().offset(x: -max(scroll.x, 0), y: y + Double(range.lowerBound) * height)
             }
             .clipped()
@@ -349,9 +412,34 @@ struct ComparisonView: View {
         if lines.indices.contains(line), let block = lines[line].block { current = block }
     }
 
+    // MARK: Joining both versions
+
+    /// A conflict is always waiting for a choice.
+    private func isChoosing(_ loaded: Loaded) -> Bool { store.isMerging || loaded.conflict != nil }
+
+    private func leavesOut(_ block: Int, isLeft: Bool, in loaded: Loaded) -> Bool {
+        guard let choice = choices[block] ?? (loaded.conflict == nil ? MergeChoice() : nil) else { return false }
+        return !(isLeft ? choice.left : choice.right)
+    }
+
+    /// `nil` while something is still to be chosen.
+    private func output(_ loaded: Loaded) -> Data? {
+        if let edited { return Data(edited.utf8) }
+        return loaded.conflict.map { $0.resolved(choices) } ?? loaded.comparison.merged(loaded.diff, choices)
+    }
+
+    private func save(_ loaded: Loaded) async {
+        guard let data = output(loaded) else { return }
+        if let conflict = loaded.conflict {
+            await store.save(data, resolving: conflict, to: selection.file.path)
+        } else {
+            await store.save(data, over: loaded.comparison.merged(loaded.diff, [:]))
+        }
+    }
+
     /// Both versions must exist, with every byte of them read.
     private func canMerge(_ loaded: Loaded) -> Bool {
-        [.modified, .renamed].contains(selection.file.kind) && !loaded.comparison.blocks.isEmpty && !loaded.ignoresWhitespace && !ignoresWhitespace
+        loaded.conflict == nil && [.modified, .renamed].contains(selection.file.kind) && !loaded.comparison.blocks.isEmpty && !loaded.ignoresWhitespace && !ignoresWhitespace
     }
 
     // MARK: Copying from one side to the other
@@ -364,7 +452,7 @@ struct ComparisonView: View {
 
     @ViewBuilder
     private func actions(_ loaded: Loaded, left: Double, right: Double, height: Double) -> some View {
-        if store.isMerging || canCopy(loaded) {
+        if isChoosing(loaded) || canCopy(loaded) {
             let line = ComparisonLayout.lineHeight
             ZStack(alignment: .top) {
                 Color.clear.allowsHitTesting(false)
@@ -376,7 +464,7 @@ struct ComparisonView: View {
                     let bottom = (left + right + Double(block.left.upperBound + block.right.upperBound) * line) / 2
                     // Long changes keep their buttons in sight.
                     let middle = min(max((top + bottom) / 2, min(20, bottom - line / 2)), max(height - 20, top + line / 2))
-                    Group { if store.isMerging { picks(block) } else { arrows(block, loaded) } }.offset(y: middle - 10)
+                    Group { if isChoosing(loaded) { picks(block, isConflict: loaded.conflict != nil).disabled(edited != nil) } else { arrows(block, loaded) } }.offset(y: middle - 10)
                 }
             }
             .disabled(store.isBusy)
@@ -384,19 +472,24 @@ struct ComparisonView: View {
     }
 
     /// Both, one or none.
-    private func picks(_ block: Comparison.Block) -> some View {
-        let choice = choices[block.id] ?? MergeChoice()
+    private func picks(_ block: Comparison.Block, isConflict: Bool) -> some View {
+        let start = isConflict ? MergeChoice(left: false, right: false) : MergeChoice(), choice = choices[block.id] ?? start
         return HStack(spacing: 6) {
-            pick("chevron.left", choice.left, tr("Coger la izquierda en el cambio \(block.id + 1)"), block) { $0.left.toggle() }
-            pick("chevron.right", choice.right, tr("Coger la derecha en el cambio \(block.id + 1)"), block) { $0.right.toggle() }
+            pick("chevron.left", choice.left, tr("Coger la izquierda en el cambio \(block.id + 1)"), block) { set(MergeChoice(left: !choice.left, right: choice.right), block, isConflict) }
+            pick("chevron.right", choice.right, tr("Coger la derecha en el cambio \(block.id + 1)"), block) { set(MergeChoice(left: choice.left, right: !choice.right), block, isConflict) }
         }
         .frame(height: 20)
     }
 
-    private func pick(_ symbol: String, _ isOn: Bool, _ label: String, _ block: Comparison.Block, _ change: @escaping (inout MergeChoice) -> Void) -> some View {
+    /// A conflict without any side is still a conflict: removing both is done by writing on the result.
+    private func set(_ choice: MergeChoice, _ block: Comparison.Block, _ isConflict: Bool) {
+        choices[block.id] = isConflict && !choice.left && !choice.right ? nil : choice
+    }
+
+    private func pick(_ symbol: String, _ isOn: Bool, _ label: String, _ block: Comparison.Block, _ change: @escaping () -> Void) -> some View {
         Button {
             current = block.id
-            change(&choices[block.id, default: MergeChoice()])
+            change()
         } label: {
             Image(systemName: isOn ? "checkmark" : symbol).font(.system(size: 10, weight: .bold))
                 .foregroundStyle(isOn ? Theme.background : block.kind.color)
@@ -440,40 +533,97 @@ struct ComparisonView: View {
     }
 }
 
+private struct FindBar: View {
+    @Binding var query: String
+    let count: Int
+    let current: Int?
+    let move: (Int) -> Void
+    let close: () -> Void
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Buscar en las dos versiones", text: $query).accessibilityLabel("Buscar en las dos versiones")
+                .textFieldStyle(.roundedBorder).frame(maxWidth: 280)
+                .focused($isFocused)
+                .onSubmit { move(1); isFocused = true }
+            if !query.isEmpty {
+                Text(count == 0 ? tr("Sin resultados") : tr("\((current ?? -1) + 1) de \(count)")).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Button("Resultado anterior", systemImage: "chevron.up") { move(-1) }.keyboardShortcut("g", modifiers: [.command, .shift]).disabled(count == 0)
+            Button("Resultado siguiente", systemImage: "chevron.down") { move(1) }.keyboardShortcut("g").disabled(count == 0)
+            Spacer()
+            Button("Cerrar búsqueda", systemImage: "xmark", action: close)
+        }
+        .labelStyle(.iconOnly).controlSize(.small)
+        .padding(.horizontal, 12).frame(height: 34).background(Theme.raised)
+        .task {
+            // The panes below change their size when this appears, and a focus given before that is lost.
+            try? await Task.sleep(for: .milliseconds(80))
+            isFocused = true
+        }
+    }
+}
+
 /// The file that comes out of what has been chosen, before saving it.
 private struct MergeResult: View {
     let store: RepositoryStore
     let comparison: Comparison
-    let diff: FileDiff
     let fileName: String
     let states: (left: [DiffLine.ID: SyntaxHighlighter.State], right: [DiffLine.ID: SyntaxHighlighter.State])
     let sides: (left: String, right: String)
+    let isConflict: Bool
     let current: Int?
     @Binding var choices: [Int: MergeChoice]
+    @Binding var edited: String?
+    let output: () -> Data?
+    let save: () async -> Void
+
+    private func chooseAll(_ choice: MergeChoice) { choices = Dictionary(uniqueKeysWithValues: comparison.blocks.map { ($0.id, choice) }) }
 
     var body: some View {
         let lines = comparison.result(choices), highlighter = SyntaxHighlighter(fileName: fileName)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Label("Resultado", systemImage: "arrow.triangle.merge").font(.caption.bold())
-                Text("\(lines.count) líneas").font(.caption).foregroundStyle(.secondary)
+                let pending = isConflict ? comparison.blocks.count - choices.count : 0
+                if edited != nil {
+                    Text("Escribiendo a mano").font(.caption).foregroundStyle(Theme.accent)
+                } else if isConflict {
+                    Text(pending == 0 ? tr("Todo resuelto") : tr("Pendientes: \(pending) de \(comparison.blocks.count)"))
+                        .font(.caption).foregroundStyle(pending == 0 ? Theme.added : Theme.warning)
+                } else {
+                    Text("\(lines.count) líneas").font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
-                Button("Todo de la izquierda") { choices = Dictionary(uniqueKeysWithValues: comparison.blocks.map { ($0.id, .onlyLeft) }) }
-                Button("Todo de la derecha") { choices = [:] }
-                Button("Guardar resultado") { Task { await store.save(comparison, choices, of: diff) } }
-                    .mainButton().keyboardShortcut("s").disabled(store.isBusy).help("Guardar en tu archivo (⌘S)")
+                if edited == nil {
+                    Button("Todo de la izquierda") { chooseAll(.onlyLeft) }
+                    Button("Todo de la derecha") { chooseAll(MergeChoice()) }
+                    Button("Escribir en el resultado") { edited = output().flatMap { String(data: $0, encoding: .utf8) } }
+                        .disabled(pending > 0).help("Cambiar el resultado a mano antes de guardarlo")
+                } else {
+                    Button("Descartar lo escrito") { edited = nil }
+                }
+                Button(isConflict ? "Guardar y preparar" : "Guardar resultado") { Task { await save() } }
+                    .mainButton().keyboardShortcut("s").disabled(store.isBusy || (pending > 0 && edited == nil)).help("Guardar en tu archivo (⌘S)")
             }
             .controlSize(.small).padding(.horizontal, 12).frame(height: 34).background(Theme.raised)
-            ScrollViewReader { proxy in
-                ScrollView([.vertical, .horizontal]) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in row(index + 1, line, highlighter) }
+            if let text = edited {
+                TextEditor(text: Binding(get: { text }, set: { edited = $0 }))
+                    .font(.system(size: 12, design: .monospaced)).scrollContentBackground(.hidden).padding(.horizontal, 8)
+                    .accessibilityLabel("Resultado")
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView([.vertical, .horizontal]) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in row(index + 1, line, highlighter) }
+                        }
                     }
+                    .defaultScrollAnchor(.topLeading)
+                    .onChange(of: current) { show(current, lines, proxy) }
+                    .onChange(of: choices) { show(current, lines, proxy) }
+                    .onAppear { show(current, lines, proxy) }
                 }
-                .defaultScrollAnchor(.topLeading)
-                .onChange(of: current) { show(current, lines, proxy) }
-                .onChange(of: choices) { show(current, lines, proxy) }
-                .onAppear { show(current, lines, proxy) }
             }
         }
         .background(Theme.background)
@@ -491,14 +641,80 @@ private struct MergeResult: View {
         return HStack(spacing: 0) {
             (color ?? .clear).frame(width: 4)
             Text(verbatim: "\(number)").foregroundStyle(.tertiary).frame(width: 42, alignment: .trailing)
-            Text(line.block == nil ? "" : line.isLeft ? "◀" : "▶").font(.system(size: 8)).foregroundStyle(color ?? .clear).frame(width: 20)
+            Text(line.block == nil || line.id < 0 ? "" : line.isLeft ? "◀" : "▶").font(.system(size: 8)).foregroundStyle(color ?? .clear).frame(width: 20)
                 .help(line.isLeft ? sides.left : sides.right)
-            Text(CodeText(text: line.text, highlighter: highlighter, state: (line.isLeft ? states.left : states.right)[line.id] ?? .code).styled).lineLimit(1).fixedSize()
+            Text(CodeText(text: line.text, highlighter: line.id < 0 ? nil : highlighter, state: (line.isLeft ? states.left : states.right)[line.id] ?? .code).styled).lineLimit(1).fixedSize()
         }
         .font(.system(size: 12, design: .monospaced))
         .frame(height: ComparisonLayout.lineHeight)
         .frame(minWidth: 2000, alignment: .leading)
         .background(color?.opacity(line.block == current ? 0.27 : 0.13) ?? .clear)
+    }
+}
+
+/// Chooses two files, from anywhere, to compare them.
+struct CompareFilesSheet: View {
+    let store: RepositoryStore
+    @State var left: URL?
+    @State var right: URL?
+    @State private var isChoosingLeft: Bool?
+    @Environment(\.dismiss) private var dismiss
+
+    init(store: RepositoryStore, right: URL?) {
+        self.store = store
+        _right = State(initialValue: right)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Comparar dos archivos").font(.title2.bold())
+            Text("Elígelos o arrástralos desde el Finder. No hace falta que estén en el repositorio.").foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                slot(tr("Izquierda"), $left, isLeft: true)
+                Button("Intercambiar", systemImage: "arrow.left.arrow.right") { (left, right) = (right, left) }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Theme.accent).help("Intercambiar")
+                slot(tr("Derecha"), $right, isLeft: false)
+            }
+            HStack {
+                Spacer()
+                Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Comparar") {
+                    guard let left, let right else { return }
+                    dismiss()
+                    Task { await store.compare(left, with: right) }
+                }
+                .mainButton().keyboardShortcut(.defaultAction).disabled(left == nil || right == nil || left == right)
+            }
+        }
+        .padding(20).frame(width: 640)
+        .fileImporter(isPresented: Binding(get: { isChoosingLeft != nil }, set: { if !$0 { isChoosingLeft = nil } }), allowedContentTypes: [.data]) { [isChoosingLeft] result in
+            guard let file = try? result.get() else { return }
+            if isChoosingLeft == true { left = file } else { right = file }
+        }
+        .fileDialogDefaultDirectory(store.client.root)
+    }
+
+    private func slot(_ title: String, _ file: Binding<URL?>, isLeft: Bool) -> some View {
+        Button { isChoosingLeft = isLeft } label: {
+            VStack(spacing: 6) {
+                Image(systemName: file.wrappedValue == nil ? "doc.badge.plus" : "doc.text.fill").font(.title).foregroundStyle(Theme.accent)
+                Text(file.wrappedValue?.lastPathComponent ?? title).bold().lineLimit(1).truncationMode(.middle)
+                Text(file.wrappedValue.map { ($0.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath } ?? tr("Elegir…"))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+            }
+            .padding(12).frame(maxWidth: .infinity, minHeight: 110)
+            .background(Theme.background, in: .rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: file.wrappedValue == nil ? [5] : [])) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title): \(file.wrappedValue?.lastPathComponent ?? tr("sin elegir"))")
+        .dropDestination(for: URL.self) { files, _ in
+            // Folders cannot be compared.
+            guard let chosen = files.first(where: { $0.isFileURL && !$0.hasDirectoryPath }) else { return false }
+            file.wrappedValue = chosen
+            return true
+        }
     }
 }
 
@@ -532,6 +748,7 @@ extension Comparison.Kind {
         case .removed: Theme.removed
         case .changed: Theme.blue
         case .moved: Theme.violet
+        case .conflict: Theme.warning
         }
     }
 
@@ -541,6 +758,7 @@ extension Comparison.Kind {
         case .removed: "minus"
         case .changed: "pencil"
         case .moved: "arrow.up.arrow.down"
+        case .conflict: "exclamationmark"
         }
     }
 
@@ -551,6 +769,7 @@ extension Comparison.Kind {
         case .removed: "−"
         case .changed: "~"
         case .moved: "↕"
+        case .conflict: "!"
         }
     }
 
@@ -560,6 +779,7 @@ extension Comparison.Kind {
         case .removed: count == 1 ? tr("eliminado") : tr("eliminados")
         case .changed: count == 1 ? tr("modificado") : tr("modificados")
         case .moved: count == 1 ? tr("movido") : tr("movidos")
+        case .conflict: count == 1 ? tr("conflicto") : tr("conflictos")
         }
     }
 }
@@ -578,6 +798,8 @@ private struct RowBackgrounds: View, @MainActor Equatable {
     let blocks: [Comparison.Block]
     let isLeft: Bool
     let current: Range<Int>?
+    /// The line found by the search.
+    let found: Int?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -594,6 +816,7 @@ private struct RowBackgrounds: View, @MainActor Equatable {
                 .font(.system(size: 11, design: .monospaced))
                 .frame(height: ComparisonLayout.lineHeight)
                 .background(kind.map { $0.color.opacity(isCurrent ? 0.27 : 0.15) } ?? .clear)
+                .overlay { if number == found { Rectangle().strokeBorder(Theme.warning, lineWidth: 1.5) } }
             }
         }
         .accessibilityHidden(true)
@@ -609,16 +832,17 @@ private struct RowTexts: View, @MainActor Equatable {
     let states: [DiffLine.ID: SyntaxHighlighter.State]
     /// Blocks that the joined file leaves out.
     let dimmed: Set<Int>
+    let query: String
 
     static func == (a: Self, b: Self) -> Bool {
-        a.first == b.first && a.isLeft == b.isLeft && a.dimmed == b.dimmed && a.lines == b.lines && a.blocks == b.blocks
+        a.first == b.first && a.isLeft == b.isLeft && a.dimmed == b.dimmed && a.query == b.query && a.lines == b.lines && a.blocks == b.blocks
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
                 let kind = line.kind(in: blocks, isLeft: isLeft)
-                Text(CodeText(text: line.text, highlighter: highlighter, state: states[line.id] ?? .code, changes: line.changes, changeColor: isLeft ? Theme.removed : Theme.added, changeStrength: 0.6).styled)
+                Text(CodeText(text: line.text, highlighter: highlighter, state: states[line.id] ?? .code, changes: line.changes, changeColor: isLeft ? Theme.removed : Theme.added, changeStrength: 0.6, query: query).styled)
                     .font(.system(size: 12, design: .monospaced))
                     .lineLimit(1).fixedSize()
                     .frame(height: ComparisonLayout.lineHeight)
@@ -635,6 +859,7 @@ private struct RowTexts: View, @MainActor Equatable {
         case .removed: tr("Línea \(number), eliminada")
         case .changed: tr("Línea \(number), modificada")
         case .moved: tr("Línea \(number), movida")
+        case .conflict: tr("Línea \(number), en conflicto")
         }
     }
 }

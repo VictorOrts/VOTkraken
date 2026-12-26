@@ -307,6 +307,7 @@ private struct DiffView: View {
         switch selection.source {
         case .commit(let commit), .range(_, let commit):
             (numbers, hash, file) = (lines.compactMap(\.newNumber), commit, path)
+        case .files: return nil
         case .unstaged where store.status.staged.contains(where: { $0.path == path }): return nil
         case .staged, .unstaged:
             guard let head = store.status.headHash else { return nil }

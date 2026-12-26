@@ -2,7 +2,7 @@ import Foundation
 
 /// Two whole versions of a file, line by line, and what differs between them.
 struct Comparison: Equatable, Sendable {
-    enum Kind: Sendable { case added, removed, changed, moved }
+    enum Kind: Sendable { case added, removed, changed, moved, conflict }
 
     struct Line: Equatable, Sendable {
         let id: DiffLine.ID
@@ -55,6 +55,33 @@ struct Comparison: Equatable, Sendable {
         for index in blocks.indices { describe(index) }
     }
 
+    /// Both sides of an unfinished merge. What git joined on its own is the same in both.
+    init(_ file: ConflictFile) {
+        var next = 0
+        func lines(_ data: Data, block: Int?) -> [Line] {
+            var texts = String(decoding: data, as: UTF8.self).split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+            if texts.last?.isEmpty == true { texts.removeLast() }
+            return texts.map { text in
+                next += 1
+                return Line(id: next, text: String(text), block: block)
+            }
+        }
+        for segment in file.segments {
+            switch segment {
+            case .common(_, let data):
+                let common = lines(data, block: nil)
+                left += common
+                right += common
+            case .conflict(let conflict):
+                let ours = lines(conflict.ours, block: blocks.count), theirs = lines(conflict.theirs, block: blocks.count)
+                blocks.append(Block(id: blocks.count, left: left.count..<left.count + ours.count, right: right.count..<right.count + theirs.count, kind: .conflict))
+                left += ours
+                right += theirs
+            }
+        }
+        for index in blocks.indices { markWords(index) }
+    }
+
     /// Git takes the lines that only differ in spaces from the new version; the left has its own.
     mutating func showOwnSpaces(of old: Data) {
         var texts = String(decoding: old, as: UTF8.self).split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
@@ -66,6 +93,22 @@ struct Comparison: Equatable, Sendable {
     }
 
     func lines(of block: Block) -> Set<DiffLine.ID> { Set(left[block.left].map(\.id) + right[block.right].map(\.id)) }
+
+    struct Place: Hashable, Sendable {
+        let isLeft: Bool
+        let line: Int
+    }
+
+    /// Lines with a text, from top to bottom. What both have the same is found once, on the right.
+    func places(of text: String, in layout: ComparisonLayout) -> [Place] {
+        guard !text.isEmpty else { return [] }
+        func find(_ lines: [Line], isLeft: Bool) -> [Place] {
+            lines.indices.filter { (!isLeft || lines[$0].block != nil) && lines[$0].text.localizedCaseInsensitiveContains(text) }
+                .map { Place(isLeft: isLeft, line: $0) }
+        }
+        return (find(left, isLeft: true) + find(right, isLeft: false))
+            .map { ($0, layout.position(ofLine: $0.line, isLeft: $0.isLeft)) }.sorted { $0.1 < $1.1 }.map(\.0)
+    }
 
     func count(_ kind: Kind) -> Int { blocks.count { $0.kind == kind } }
 
@@ -79,8 +122,13 @@ struct Comparison: Equatable, Sendable {
         } else if block.right.isEmpty {
             blocks[index].kind = .removed
         }
+        markWords(index)
+    }
+
+    private mutating func markWords(_ index: Int) {
+        let block = blocks[index]
         // In a rewrite of thousands of lines, comparing words says nothing and takes long.
-        guard lines.count < 2000 else { return }
+        guard block.left.count + block.right.count < 2000 else { return }
         for (old, new) in zip(block.left, block.right) where left[old].movedTo == nil && right[new].movedTo == nil {
             guard let changes = WordDiff.changes(left[old].text, right[new].text) else { continue }
             left[old].changes = changes.old
@@ -141,7 +189,7 @@ extension Comparison {
         let isLeft: Bool
     }
 
-    /// The joined file as it is shown. Blocks without a choice stay as on the right.
+    /// The joined file as it is shown. Blocks without a choice stay as on the right, and conflicts as a line that asks for one.
     func result(_ choices: [Block.ID: MergeChoice]) -> [ResultLine] {
         var lines: [ResultLine] = [], next = 0
         func add(_ source: [Line], _ range: Range<Int>, isLeft: Bool) {
@@ -149,10 +197,14 @@ extension Comparison {
         }
         for block in blocks {
             add(right, next..<block.right.lowerBound, isLeft: false)
+            next = block.right.upperBound
+            if block.kind == .conflict, choices[block.id] == nil {
+                lines.append(ResultLine(id: -1 - block.id, text: tr("Conflicto \(block.id + 1): elige un lado"), block: block.id, isLeft: false))
+                continue
+            }
             let choice = choices[block.id] ?? MergeChoice()
             if choice.left { add(left, block.left, isLeft: true) }
             if choice.right { add(right, block.right, isLeft: false) }
-            next = block.right.upperBound
         }
         add(right, next..<right.count, isLeft: false)
         return lines
@@ -174,6 +226,18 @@ extension Comparison {
             data.append(0x0a)
         }
         return data
+    }
+}
+
+extension ConflictFile {
+    /// With what was chosen for each block, in order.
+    func resolved(_ choices: [Comparison.Block.ID: MergeChoice]) -> Data? {
+        var file = self
+        for (index, conflict) in conflicts.enumerated() {
+            guard let choice = choices[index], choice.left || choice.right else { return nil }
+            file.resolve(conflict.id, with: choice.left ? choice.right ? .oursThenTheirs : .ours : .theirs)
+        }
+        return file.resolved
     }
 }
 
@@ -243,6 +307,14 @@ struct ComparisonLayout: Equatable, Sendable {
         return high
     }
 
+    /// The point where a line is being read.
+    func position(ofLine line: Int, isLeft: Bool) -> Double {
+        let y = Double(line) * Self.lineHeight
+        guard let segment = segments.last(where: { isLeft ? $0.left <= y && $0.leftLength > 0 : $0.right <= y && $0.rightLength > 0 }) else { return 0 }
+        let (start, length) = isLeft ? (segment.left, segment.leftLength) : (segment.right, segment.rightLength)
+        return segment.start + (y - start) / length * segment.length
+    }
+
     /// The block being read, or the last one before it.
     func block(at position: Double) -> Int? { starts.lastIndex { $0 <= position + 1 } }
 }
@@ -260,7 +332,7 @@ extension GitClient {
 
     /// In place, to keep the file's permissions.
     func overwrite(_ path: String, with data: Data) throws {
-        let handle = try FileHandle(forWritingTo: root.appendingPathComponent(path))
+        let handle = try FileHandle(forWritingTo: url(path))
         try handle.truncate(atOffset: 0)
         try handle.write(contentsOf: data)
         try handle.close()

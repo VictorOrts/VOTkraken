@@ -46,7 +46,10 @@ extension RepositoryStore {
     }
 
     func save(_ conflict: ConflictFile, to path: String) async {
-        guard let data = conflict.resolved else { return }
+        if let data = conflict.resolved { await save(data, resolving: conflict, to: path) }
+    }
+
+    func save(_ data: Data, resolving conflict: ConflictFile, to path: String) async {
         await perform(tr("Guardando resolución")) { client in
             guard try client.readFile(path) == conflict.original else {
                 throw GitError(command: "", message: tr("El archivo ha cambiado en disco. Vuelve a abrirlo antes de guardar."))

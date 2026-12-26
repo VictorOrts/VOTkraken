@@ -32,6 +32,7 @@ struct CommandPalette: View {
             Item(title: tr("Nuevo worktree…"), symbol: "folder.badge.plus") { store.sheet = .worktree },
             Item(title: tr("Git Flow…"), symbol: "arrow.triangle.merge") { store.sheet = .gitFlow },
             Item(title: tr("Ramas apiladas…"), symbol: "square.stack.3d.up") { store.sheet = .stack },
+            Item(title: tr("Comparar dos archivos…"), symbol: "arrow.left.arrow.right.square") { store.sheet = .compare(with: nil) },
             Item(title: tr("Estadísticas…"), symbol: "chart.bar") { store.sheet = .statistics },
             Item(title: tr("Notas de la versión…"), symbol: "list.bullet.rectangle") { store.sheet = .notes(of: nil) },
             Item(title: tr("Qué se descarga…"), symbol: "square.and.arrow.down.on.square") { store.sheet = .partial },

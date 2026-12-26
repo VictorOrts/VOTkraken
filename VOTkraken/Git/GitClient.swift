@@ -126,6 +126,9 @@ struct GitClient: Sendable {
             arguments = ["diff"] + options + ["--"] + file.allPaths
         case .staged:
             arguments = ["diff", "--cached"] + options + ["--"] + file.allPaths
+        case .files(let left, let right):
+            codes = [0, 1]
+            arguments = ["diff", "--no-index"] + options + ["--", left.path, right.path]
         case .range(let base, let head):
             arguments = ["diff"] + options + [base, head, "--"] + file.allPaths
         case .commit(let hash):
@@ -229,7 +232,10 @@ struct GitClient: Sendable {
         }
     }
 
-    func readFile(_ path: String) throws -> Data { try Data(contentsOf: root.appendingPathComponent(path)) }
+    func readFile(_ path: String) throws -> Data { try Data(contentsOf: url(path)) }
+
+    /// Files outside the repository have the whole path.
+    func url(_ path: String) -> URL { path.hasPrefix("/") ? URL(fileURLWithPath: path) : root.appendingPathComponent(path) }
 
     /// Writes in place to keep the file's permissions.
     func writeResolved(_ data: Data, to path: String) async throws {

@@ -116,12 +116,12 @@ import Testing
         await store.compare(selection)
         store.isMerging = true
         try Data("otra cosa\n".utf8).write(to: folder.appendingPathComponent("f.swift"))
-        await store.save(comparison, [0: .onlyLeft], of: diff)
+        await store.save(comparison.merged(diff, [0: .onlyLeft]), over: comparison.merged(diff, [:]))
         #expect(store.errorMessage != nil)
         #expect(text(try client.readFile("f.swift")) == "otra cosa\n")
         store.errorMessage = nil
         try Data("A\nb\nc\nd\nE\n".utf8).write(to: folder.appendingPathComponent("f.swift"))
-        await store.save(comparison, [0: .init(left: true, right: true)], of: diff)
+        await store.save(comparison.merged(diff, [0: .init(left: true, right: true)]), over: comparison.merged(diff, [:]))
         #expect(text(try client.readFile("f.swift")) == "a\nA\nb\nc\nd\nE\n")
         #expect(!store.isMerging)
         await store.undoRevert()
@@ -156,7 +156,7 @@ import Testing
         try Data(mine.utf8).write(to: folder.appendingPathComponent("f.swift"))
         let (store, diff, comparison) = try await open(FileChange(path: "f.swift", kind: .modified), .commit(hash))
         store.isMerging = true
-        await store.save(comparison, [1: .onlyLeft], of: diff)
+        await store.save(comparison.merged(diff, [1: .onlyLeft]), over: comparison.merged(diff, [:]))
         #expect(text(try client.readFile("f.swift")) == mine)
         let confirmation = try #require(store.confirmation)
         await confirmation.action()
@@ -172,7 +172,7 @@ import Testing
         try Data("A\nb\nc\nd\nE\n".utf8).write(to: folder.appendingPathComponent("f.swift"))
         _ = try await client.run("commit", "-am", "Cambia")
         let (store, diff, comparison) = try await open(FileChange(path: "f.swift", kind: .modified), .range(base: "main", head: "otra"))
-        await store.save(comparison, [0: .init(left: true, right: true)], of: diff)
+        await store.save(comparison.merged(diff, [0: .init(left: true, right: true)]), over: comparison.merged(diff, [:]))
         await store.confirmation?.action()
         #expect(text(try client.readFile("f.swift")) == "a\nA\nb\nc\nd\nE\n")
     }
@@ -186,7 +186,7 @@ import Testing
         let (store, diff, comparison) = try await open(FileChange(path: "nuevo.swift", originalPath: "f.swift", kind: .renamed), .staged)
         #expect(comparison.blocks.map(\.kind) == [.changed])
         #expect(comparison.left.count == 20)
-        await store.save(comparison, [0: .onlyLeft], of: diff)
+        await store.save(comparison.merged(diff, [0: .onlyLeft]), over: comparison.merged(diff, [:]))
         await store.confirmation?.action()
         #expect(text(try client.readFile("nuevo.swift")) == body)
     }
@@ -207,10 +207,60 @@ import Testing
         let mine = "a\r\nB\r\nc\r\n"
         try Data(mine.utf8).write(to: folder.appendingPathComponent("f.swift"))
         let (store, diff, comparison) = try await open(FileChange(path: "f.swift", kind: .modified), .unstaged)
-        await store.save(comparison, [0: .init(left: true, right: true)], of: diff)
+        await store.save(comparison.merged(diff, [0: .init(left: true, right: true)]), over: comparison.merged(diff, [:]))
         #expect(!text(try client.readFile("f.swift")).replacingOccurrences(of: "\r\n", with: "").contains("\n"))
         store.errorMessage = nil
         await store.revert(comparison.lines(of: comparison.blocks[0]), of: diff)
         #expect(!text(try client.readFile("f.swift")).replacingOccurrences(of: "\r\n", with: "").contains("\n"))
+    }
+
+    private static let conflicted = "a\n<<<<<<< HEAD\nmío\n=======\nsuyo\n>>>>>>> otra\nb\n<<<<<<< HEAD\n=======\nsolo suyo\n>>>>>>> otra\nfin"
+
+    @Test func showsBothSidesOfAConflict() throws {
+        let file = try #require(ConflictFile(Data(Self.conflicted.utf8))), comparison = Comparison(file)
+        #expect(comparison.left.map(\.text) == ["a", "mío", "b", "fin"])
+        #expect(comparison.right.map(\.text) == ["a", "suyo", "b", "solo suyo", "fin"])
+        #expect(comparison.blocks.map(\.kind) == [.conflict, .conflict])
+        #expect(Set((comparison.left + comparison.right).map(\.id)).count == 6)
+        // What has no choice yet asks for one, and there is nothing to save.
+        #expect(comparison.result([:]).map(\.id).filter { $0 < 0 } == [-1, -2])
+        #expect(file.resolved([0: .onlyLeft]) == nil)
+        #expect(file.resolved([0: .onlyLeft, 1: MergeChoice(left: false, right: false)]) == nil)
+        #expect(text(try #require(file.resolved([0: .onlyLeft, 1: MergeChoice()]))) == "a\nmío\nb\nsolo suyo\nfin")
+        #expect(text(try #require(file.resolved([0: .init(left: true, right: true), 1: .onlyLeft]))) == "a\nmío\nsuyo\nb\nfin")
+        #expect(comparison.result([0: .init(left: true, right: true), 1: .onlyLeft]).map(\.text) == ["a", "mío", "suyo", "b", "fin"])
+    }
+
+    @Test func findsTextInBothVersions() async throws {
+        let (_, _, comparison) = try await compare("Aguja\nb\nvieja aguja\nc\n", "Aguja\nb\nnueva aguja\nc\nd\naguja\n")
+        let layout = ComparisonLayout(comparison), line = ComparisonLayout.lineHeight
+        #expect(comparison.places(of: "aguja", in: layout) == [.init(isLeft: false, line: 0), .init(isLeft: true, line: 2),
+                                                              .init(isLeft: false, line: 2), .init(isLeft: false, line: 5)])
+        #expect(comparison.places(of: "", in: layout).isEmpty)
+        #expect(layout.position(ofLine: 5, isLeft: false) == 5 * line)
+    }
+
+    @Test func comparesAnyTwoFiles() async throws {
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent("vot otros \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let one = outside.appendingPathComponent("uno.txt"), two = outside.appendingPathComponent("dos.txt")
+        try Data("a\nb\n".utf8).write(to: one)
+        try Data("a\nB\n".utf8).write(to: two)
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.compare(one, with: two)
+        let selection = try #require(store.selectedFile)
+        #expect(store.isComparing && store.diff?.additions == 1)
+        let (diff, comparison) = try await client.wholeDiff(selection, ignoresWhitespace: false)
+        await store.save(comparison.merged(diff, [0: .onlyLeft]), over: comparison.merged(diff, [:]))
+        #expect(store.errorMessage == nil)
+        #expect(try String(contentsOf: two, encoding: .utf8) == "a\nb\n")
+        #expect(store.diff?.hunks.isEmpty == true)
+        await store.undoRevert()
+        #expect(try String(contentsOf: two, encoding: .utf8) == "a\nB\n")
+        #expect(store.diff?.additions == 1)
+        store.closeComparison()
+        #expect(store.selectedFile == nil)
     }
 }

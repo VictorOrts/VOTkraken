@@ -216,6 +216,8 @@ enum DiffSource: Hashable, Sendable {
     case unstaged, staged
     case commit(String)
     case range(base: String, head: String)
+    /// Any two files, in the repository or not.
+    case files(left: URL, right: URL)
 }
 
 struct FileSelection: Hashable, Sendable {

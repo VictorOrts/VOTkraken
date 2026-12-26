@@ -33,6 +33,10 @@ struct ConflictView: View {
             }
             .fixedSize()
             Button("Recargar") { load() }
+            if conflict != nil {
+                Button("Resolver en Tentáculo", systemImage: "arrow.left.arrow.right.square") { store.isComparing = true }
+                    .keyboardShortcut("d").help("Las dos versiones enteras y el resultado (⌘D)")
+            }
             Spacer()
             if let conflict {
                 Text(conflict.unresolvedCount == 0 ? "Todo resuelto"

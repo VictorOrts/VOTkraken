@@ -338,7 +338,7 @@ struct FileRow: View {
                 switch selection.source {
                 case .unstaged: Button("Preparar") { Task { await store.stage([file]) } }.controlSize(.small)
                 case .staged: Button("Quitar") { Task { await store.unstage([file]) } }.controlSize(.small)
-                case .commit, .range: EmptyView()
+                case .commit, .range, .files: EmptyView()
                 }
             }
         }
@@ -357,7 +357,7 @@ struct FileRow: View {
                 }
             case .staged: Button("Quitar de preparados") { Task { await store.unstage([file]) } }
             case .commit(let hash): Button("Restaurar esta versión…") { store.confirmRestore(file.path, from: hash) }.disabled(file.kind == .deleted)
-            case .range: EmptyView()
+            case .range, .files: EmptyView()
             }
             if file.kind == .untracked {
                 Menu("Ignorar") {
@@ -374,6 +374,9 @@ struct FileRow: View {
             Button("Abrir en el editor") { ExternalApp.openInEditor(store.client.root.appendingPathComponent(file.path)) }
             if file.kind != .conflicted {
                 Button("Comparar") { Task { await store.openDiffTool(selection) } }
+            }
+            if file.kind != .deleted {
+                Button("Comparar con otro archivo…") { store.sheet = .compare(with: store.client.url(file.path)) }
             }
             Button("Copiar ruta") { ExternalApp.copy(file.path) }
             Button("Mostrar en Finder") {

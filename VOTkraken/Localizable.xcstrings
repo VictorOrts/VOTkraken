@@ -1446,6 +1446,26 @@
         }
       }
     },
+    "Buscar en las dos versiones": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in both versions"
+          }
+        }
+      }
+    },
+    "Buscar en las dos versiones (⌘F)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in both versions (⌘F)"
+          }
+        }
+      }
+    },
     "Buscar en tus repositorios de GitHub": {
       "localizations": {
         "en": {
@@ -1602,6 +1622,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Change the message (reword)"
+          }
+        }
+      }
+    },
+    "Cambiar el resultado a mano antes de guardarlo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the result by hand before saving it"
           }
         }
       }
@@ -2289,12 +2319,42 @@
         }
       }
     },
+    "Comparar con otro archivo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare with Another File…"
+          }
+        }
+      }
+    },
     "Comparar directamente": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Compare directly"
+          }
+        }
+      }
+    },
+    "Comparar dos archivos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare two files"
+          }
+        }
+      }
+    },
+    "Comparar dos archivos…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare Two Files…"
           }
         }
       }
@@ -2406,6 +2466,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Set up"
+          }
+        }
+      }
+    },
+    "Conflicto %lld: elige un lado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflict %lld: choose a side"
           }
         }
       }
@@ -2832,6 +2902,16 @@
         }
       }
     },
+    "Derecha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right"
+          }
+        }
+      }
+    },
     "Desaparece para todos los que usan el repositorio. En GitHub, una release publicada con ella vuelve a ser un borrador.": {
       "localizations": {
         "en": {
@@ -2958,6 +3038,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Discard changes…"
+          }
+        }
+      }
+    },
+    "Descartar lo escrito": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard edits"
           }
         }
       }
@@ -3475,6 +3565,16 @@
         }
       }
     },
+    "Elegir…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose…"
+          }
+        }
+      }
+    },
     "Elige un archivo": {
       "localizations": {
         "en": {
@@ -3705,6 +3805,16 @@
         }
       }
     },
+    "Elígelos o arrástralos desde el Finder. No hace falta que estén en el repositorio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose them or drag them from the Finder. They do not need to be in the repository."
+          }
+        }
+      }
+    },
     "Empezar": {
       "localizations": {
         "en": {
@@ -3895,6 +4005,16 @@
         }
       }
     },
+    "Escribiendo a mano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing by hand"
+          }
+        }
+      }
+    },
     "Escribiendo el mensaje. Pulsa para cancelar.": {
       "localizations": {
         "en": {
@@ -3921,6 +4041,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write the commit message"
+          }
+        }
+      }
+    },
+    "Escribir en el resultado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the result"
           }
         }
       }
@@ -5202,6 +5332,16 @@
         }
       }
     },
+    "Intercambiar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swap"
+          }
+        }
+      }
+    },
     "Interfaz": {
       "extractionState": "manual",
       "localizations": {
@@ -5240,6 +5380,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Issues"
+          }
+        }
+      }
+    },
+    "Izquierda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left"
           }
         }
       }
@@ -5361,6 +5511,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The others stay in the repository but take no space on your Mac. The files of the main folder are always there."
+          }
+        }
+      }
+    },
+    "Las dos versiones enteras y el resultado (⌘D)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both whole versions and the result (⌘D)"
           }
         }
       }
@@ -5581,6 +5741,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Line %lld, deleted"
+          }
+        }
+      }
+    },
+    "Línea %lld, en conflicto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line %lld, in conflict"
           }
         }
       }
@@ -7781,6 +7951,16 @@
         }
       }
     },
+    "Resolver en Tentáculo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve in Tentacle"
+          }
+        }
+      }
+    },
     "Resolviendo conflicto": {
       "localizations": {
         "en": {
@@ -7851,12 +8031,32 @@
         }
       }
     },
+    "Resultado anterior": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous result"
+          }
+        }
+      }
+    },
     "Resultado del conflicto": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Conflict result"
+          }
+        }
+      }
+    },
+    "Resultado siguiente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next result"
           }
         }
       }
@@ -9337,6 +9537,26 @@
         }
       }
     },
+    "conflicto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conflict"
+          }
+        }
+      }
+    },
+    "conflictos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conflicts"
+          }
+        }
+      }
+    },
     "contiene un token de GitHub o GitLab": {
       "localizations": {
         "en": {
@@ -9553,6 +9773,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "no details"
+          }
+        }
+      }
+    },
+    "sin elegir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not chosen"
           }
         }
       }
