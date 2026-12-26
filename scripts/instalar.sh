@@ -11,9 +11,15 @@ new="$target.nueva"
 log=$(mktemp -t votkraken-instalar)
 trap 'rm -rf "$new"' EXIT
 
-echo "Compilando la versión Release…"
+# La versión sale de la última etiqueta (v1.2 → 1.2); sin etiquetas, vale la del proyecto.
+tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+version=$(sed -nE 's/^v([0-9]+(\.[0-9]+)*).*/\1/p' <<< "$tag")
+settings=(CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD 2>/dev/null || echo 1)")
+if [ -n "$version" ]; then settings+=(MARKETING_VERSION="$version"); fi
+
+echo "Compilando la versión Release ${version:-del proyecto}…"
 if ! xcodebuild -project "$project" -scheme VOTkraken -configuration Release \
-    -destination 'platform=macOS' -derivedDataPath build build > "$log" 2>&1; then
+    -destination 'platform=macOS' -derivedDataPath build "${settings[@]}" build > "$log" 2>&1; then
     grep -E 'error:' "$log" || tail -20 "$log"
     echo "No se ha instalado nada. Detalles en $log" >&2
     exit 1
