@@ -28,7 +28,7 @@ El grafo carga los commits por páginas de 1.500 y sigue al bajar. Al preparar a
 scripts/instalar.sh
 ```
 
-Compila la versión Release y la deja en Aplicaciones. Después borra la versión anterior y todo lo compilado (Debug, Release e índices), así que la siguiente compilación empieza de cero. En VS Code es la tarea «Instalar en Aplicaciones».
+Compila la versión Release y la deja en Aplicaciones. Después borra la versión anterior y todo lo compilado (Debug, Release e índices), así que la siguiente compilación empieza de cero. En VS Code es la tarea «Instalar en Aplicaciones». Si hay un certificado «Apple Development» en el llavero, firma la app con él, y así macOS no vuelve a pedir permiso para el llavero en cada versión.
 
 ## Estructura
 
