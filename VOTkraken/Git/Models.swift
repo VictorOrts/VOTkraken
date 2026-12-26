@@ -55,11 +55,68 @@ struct Stash: Identifiable, Hashable, Sendable {
     var id: String { hash }
 }
 
-struct References: Sendable {
+struct Remote: Identifiable, Hashable, Sendable {
+    let name: String
+    let address: String
+    var id: String { name }
+}
+
+struct FileHistoryEntry: Identifiable, Hashable, Sendable {
+    let commit: Commit
+    /// The file as it was named in that commit.
+    let file: FileChange
+    var id: String { commit.hash }
+}
+
+struct BlameLine: Identifiable, Hashable, Sendable {
+    let number: Int
+    let hash: String
+    let author: String
+    let date: Date
+    let summary: String
+    let text: String
+    var id: Int { number }
+    var isUncommitted: Bool { hash.allSatisfy { $0 == "0" } }
+}
+
+struct RebaseStep: Identifiable, Hashable, Sendable {
+    enum Action: String, CaseIterable, Sendable { case pick, reword, squash, fixup, drop }
+    let commit: Commit
+    var action: Action = .pick
+    var message: String
+    var id: String { commit.hash }
+}
+
+/// Which branches and tags the graph shows, by full ref name.
+struct RefVisibility: Codable, Equatable, Sendable {
+    var hidden: Set<String> = []
+    /// When not empty, only these are shown.
+    var solo: Set<String> = []
+    var isActive: Bool { !hidden.isEmpty || !solo.isEmpty }
+}
+
+struct References: Equatable, Sendable {
     var branches: [Branch] = []
     var remoteBranches: [RemoteBranch] = []
     var tags: [Tag] = []
+
+    var fullNames: Set<String> {
+        Set(branches.map(\.fullRef) + remoteBranches.map(\.fullRef) + tags.map(\.fullRef))
+    }
+
+    /// The branch others are usually merged into.
+    var defaultBranch: String? {
+        for name in ["main", "master", "develop"] {
+            if let remote = remoteBranches.first(where: { $0.fullName == "origin/\(name)" }) { return remote.fullName }
+            if branches.contains(where: { $0.name == name }) { return name }
+        }
+        return nil
+    }
 }
+
+extension Branch { var fullRef: String { "refs/heads/\(name)" } }
+extension RemoteBranch { var fullRef: String { "refs/remotes/\(fullName)" } }
+extension Tag { var fullRef: String { "refs/tags/\(name)" } }
 
 enum ChangeKind: String, Sendable {
     case added = "A", modified = "M", deleted = "D", renamed = "R", copied = "C"
@@ -74,15 +131,19 @@ struct FileChange: Identifiable, Hashable, Sendable {
     let path: String
     var originalPath: String?
     let kind: ChangeKind
+    /// Two letters from `git status` for unmerged files, e.g. "UU" or "DU".
+    var conflictCode: String?
 
     var id: String { path }
+    /// One side deleted the file, so there are no markers to resolve.
+    var isDeleteConflict: Bool { conflictCode?.contains("D") == true }
     var fileName: String { (path as NSString).lastPathComponent }
     var directory: String { (path as NSString).deletingLastPathComponent }
     /// Both sides of a rename, so staging and diffing see the pair.
     var allPaths: [String] { [originalPath, path].compactMap { $0 } }
 }
 
-struct WorkingTreeStatus: Sendable {
+struct WorkingTreeStatus: Equatable, Sendable {
     /// `nil` when HEAD is detached.
     var branch: String?
     /// `nil` before the first commit.
@@ -104,6 +165,7 @@ enum PendingOperation: String, Sendable {
 enum DiffSource: Hashable, Sendable {
     case unstaged, staged
     case commit(String)
+    case range(base: String, head: String)
 }
 
 struct FileSelection: Hashable, Sendable {
@@ -115,6 +177,19 @@ enum ResetMode: String, CaseIterable, Sendable {
     case soft, mixed, hard
 }
 
-enum PullMode: Sendable {
+enum PullMode: String, CaseIterable, Sendable {
     case merge, fastForwardOnly, rebase
+
+    static let defaultsKey = "pullMode"
+    static var preferred: PullMode {
+        UserDefaults.standard.string(forKey: defaultsKey).flatMap(PullMode.init) ?? .merge
+    }
+
+    var title: String {
+        switch self {
+        case .merge: "Fast-forward o merge"
+        case .fastForwardOnly: "Solo fast-forward"
+        case .rebase: "Rebase"
+        }
+    }
 }

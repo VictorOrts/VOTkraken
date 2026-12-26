@@ -1,0 +1,116 @@
+import Foundation
+
+enum ConflictSide: Sendable { case ours, theirs }
+
+/// A file split at git's conflict markers. Works on bytes, so everything outside a conflict is preserved exactly.
+struct ConflictFile: Sendable {
+    enum Resolution: Hashable, Sendable {
+        case ours, theirs, oursThenTheirs, theirsThenOurs
+        case custom(String)
+    }
+
+    struct Conflict: Identifiable, Sendable {
+        let id: Int
+        let oursLabel: String
+        let theirsLabel: String
+        fileprivate(set) var ours = Data()
+        fileprivate(set) var theirs = Data()
+        var resolution: Resolution?
+
+        var oursText: String { String(decoding: ours, as: UTF8.self) }
+        var theirsText: String { String(decoding: theirs, as: UTF8.self) }
+
+        var result: Data? {
+            switch resolution {
+            case .ours: ours
+            case .theirs: theirs
+            case .oursThenTheirs: ours + theirs
+            case .theirsThenOurs: theirs + ours
+            case .custom(let text): Data(text.utf8)
+            case nil: nil
+            }
+        }
+    }
+
+    enum Segment: Identifiable, Sendable {
+        case common(id: Int, Data)
+        case conflict(Conflict)
+        var id: Int {
+            switch self {
+            case .common(let id, _): id
+            case .conflict(let conflict): conflict.id
+            }
+        }
+    }
+
+    let original: Data
+    private(set) var segments: [Segment] = []
+
+    var conflicts: [Conflict] {
+        segments.compactMap { if case .conflict(let conflict) = $0 { conflict } else { nil } }
+    }
+    var unresolvedCount: Int { conflicts.count { $0.resolution == nil } }
+
+    /// `nil` while any conflict is unresolved.
+    var resolved: Data? {
+        var output = Data()
+        for segment in segments {
+            switch segment {
+            case .common(_, let data): output += data
+            case .conflict(let conflict):
+                guard let result = conflict.result else { return nil }
+                output += result
+            }
+        }
+        return output
+    }
+
+    mutating func resolve(_ id: Int, with resolution: Resolution?) {
+        guard let index = segments.firstIndex(where: { $0.id == id }),
+              case .conflict(var conflict) = segments[index] else { return }
+        conflict.resolution = resolution
+        segments[index] = .conflict(conflict)
+    }
+
+    /// Fails on unbalanced markers rather than guessing.
+    init?(_ data: Data) {
+        enum Part { case common, ours, base, theirs }
+        original = data
+        var part = Part.common
+        var common = Data(), oursLabel = "", ours = Data(), theirs = Data()
+
+        func label(_ line: Data) -> String { Data(line.dropFirst(7)).trimmedString }
+        func isMarker(_ line: Data, _ character: Character) -> Bool {
+            let byte = character.asciiValue!
+            guard line.prefix(7).elementsEqual(repeatElement(byte, count: 7)) else { return false }
+            let next = line.dropFirst(7).first
+            return next == nil || next == 0x20 || next == 0x0a || next == 0x0d
+        }
+
+        var rest = data[...]
+        while !rest.isEmpty {
+            let end = rest.firstIndex(of: 0x0a).map { rest.index(after: $0) } ?? rest.endIndex
+            let line = Data(rest[..<end])
+            rest = rest[end...]
+            switch part {
+            case .common where isMarker(line, "<"):
+                if !common.isEmpty { segments.append(.common(id: segments.count, common)) }
+                common = Data(); ours = Data(); theirs = Data()
+                oursLabel = label(line)
+                part = .ours
+            case .common: common += line
+            case .ours where isMarker(line, "|"): part = .base
+            case .ours where isMarker(line, "="), .base where isMarker(line, "="): part = .theirs
+            case .ours: ours += line
+            case .base: break
+            case .theirs where isMarker(line, ">"):
+                segments.append(.conflict(Conflict(id: segments.count, oursLabel: oursLabel, theirsLabel: label(line),
+                                                   ours: ours, theirs: theirs)))
+                part = .common
+            case .theirs: theirs += line
+            }
+        }
+        guard part == .common, !segments.isEmpty else { return nil }
+        if !common.isEmpty { segments.append(.common(id: segments.count, common)) }
+    }
+}

@@ -9,7 +9,7 @@ struct GraphEdge: Hashable, Sendable {
     var isWIP = false
 }
 
-struct GraphRow: Identifiable, Sendable {
+struct GraphRow: Identifiable, Equatable, Sendable {
     let commit: Commit
     let lane: Int
     let top: [GraphEdge]
@@ -17,7 +17,7 @@ struct GraphRow: Identifiable, Sendable {
     var id: String { commit.hash }
 }
 
-struct GraphLayout: Sendable {
+struct GraphLayout: Equatable, Sendable {
     private(set) var rows: [GraphRow] = []
     private(set) var laneCount = 1
 

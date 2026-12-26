@@ -9,9 +9,12 @@ final class AppModel {
     var selectedID: URL?
     var isCloning = false
     var isWorking = false
+    private(set) var cloneProgress: String?
+    private var cloneTask: Task<URL, Error>?
     var errorMessage: String?
 
     private static let recentsKey = "recentRepositories"
+    private static let openKey = "openRepositories"
 
     init() {
         recents = UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? []
@@ -21,8 +24,18 @@ final class AppModel {
 
     /// Supports `open VOTkraken.app --args -openRepo /path`.
     func openLaunchRepository() async {
-        guard repositories.isEmpty, let path = UserDefaults.standard.string(forKey: "openRepo") else { return }
-        await open(URL(fileURLWithPath: path))
+        // The unit test host launches the whole app; leave the user's repositories alone.
+        guard repositories.isEmpty,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        if let path = UserDefaults.standard.string(forKey: "openRepo") {
+            await open(URL(fileURLWithPath: path))
+            return
+        }
+        // Restore last session's tabs, skipping folders that no longer exist.
+        for path in UserDefaults.standard.stringArray(forKey: Self.openKey) ?? []
+        where FileManager.default.fileExists(atPath: path) {
+            await open(URL(fileURLWithPath: path))
+        }
     }
 
     func open(_ folder: URL) async {
@@ -30,6 +43,7 @@ final class AppModel {
             let client = try await GitClient.open(folder)
             if !repositories.contains(where: { $0.id == client.root }) {
                 repositories.append(RepositoryStore(client: client))
+                saveOpenRepositories()
             }
             selectedID = client.root
             let path = client.root.path
@@ -58,19 +72,39 @@ final class AppModel {
 
     func clone(_ address: String, into parent: URL, name: String) async -> Bool {
         isWorking = true
-        defer { isWorking = false }
+        let task = Task { [weak self] in
+            try await GitClient.clone(address, into: parent, name: name) { line in
+                Task { @MainActor in self?.cloneProgress = line }
+            }
+        }
+        cloneTask = task
+        defer {
+            isWorking = false
+            cloneTask = nil
+            cloneProgress = nil
+        }
         do {
-            await open(try await GitClient.clone(address, into: parent, name: name))
+            await open(try await task.value)
             return true
+        } catch is CancellationError {
+            return false
         } catch {
             errorMessage = error.localizedDescription
             return false
         }
     }
 
+    func cancelClone() { cloneTask?.cancel() }
+
+    private func saveOpenRepositories() {
+        UserDefaults.standard.set(repositories.map(\.id.path), forKey: Self.openKey)
+    }
+
     func close(_ store: RepositoryStore) {
         guard let index = repositories.firstIndex(where: { $0.id == store.id }) else { return }
         repositories.remove(at: index)
+        store.stopWatching()
+        saveOpenRepositories()
         if selectedID == store.id {
             selectedID = repositories.isEmpty ? nil : repositories[min(index, repositories.count - 1)].id
         }

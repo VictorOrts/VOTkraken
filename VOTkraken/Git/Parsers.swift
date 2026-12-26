@@ -66,7 +66,8 @@ enum GitParser {
             } else if record.hasPrefix("u ") {
                 let f = record.split(separator: " ", maxSplits: 10, omittingEmptySubsequences: false)
                 guard f.count == 11 else { continue }
-                status.unstaged.append(FileChange(path: String(f[10]), kind: .conflicted))
+                status.unstaged.append(FileChange(path: String(f[10]), kind: .conflicted,
+                                                  conflictCode: String(f[1])))
             } else if record.hasPrefix("1 ") || record.hasPrefix("2 ") {
                 let isRename = record.hasPrefix("2 ")
                 let pathIndex = isRename ? 9 : 8
@@ -99,6 +100,59 @@ enum GitParser {
             }
         }
         return files
+    }
+
+    /// Parses `git log --name-status -z --format=%x1e<logFormat>`.
+    static func fileHistory(_ data: Data) -> [FileHistoryEntry] {
+        data.split(separator: 0x1e).compactMap { record in
+            // <commit fields> NUL [LF] <status> NUL <path> NUL
+            guard let end = record.firstIndex(of: 0),
+                  let commit = commits(Data(record[..<end])).first else { return nil }
+            let rest = record[record.index(after: end)...].drop { $0 == 0x0a || $0 == 0 }
+            guard let file = nameStatus(Data(rest)).first else { return nil }
+            return FileHistoryEntry(commit: commit, file: file)
+        }
+    }
+
+    /// Parses `git blame --porcelain`. Commit headers appear only the first time a commit is seen.
+    static func blame(_ data: Data) -> [BlameLine] {
+        struct Info { var author = "", date = Date.distantPast, summary = "" }
+        var infos: [String: Info] = [:]
+        var lines: [BlameLine] = []
+        var hash = "", number = 0
+        for bytes in data.split(separator: 0x0a) {
+            if bytes.first == 0x09 {
+                var content = bytes.dropFirst()
+                if content.last == 0x0d { content = content.dropLast() }
+                let info = infos[hash] ?? Info()
+                lines.append(BlameLine(number: number, hash: hash, author: info.author, date: info.date,
+                                       summary: info.summary, text: String(decoding: content, as: UTF8.self)))
+                continue
+            }
+            let text = String(decoding: bytes, as: UTF8.self)
+            if let value = text.dropping(prefix: "author ") {
+                infos[hash, default: Info()].author = value
+            } else if let value = text.dropping(prefix: "author-time ") {
+                infos[hash, default: Info()].date = Date(timeIntervalSince1970: TimeInterval(value) ?? 0)
+            } else if let value = text.dropping(prefix: "summary ") {
+                infos[hash, default: Info()].summary = value
+            } else {
+                let parts = text.split(separator: " ")
+                if parts.count >= 3, parts[0].count >= 40, let final = Int(parts[2]) {
+                    hash = String(parts[0])
+                    number = final
+                }
+            }
+        }
+        return lines
+    }
+
+    /// Parses `git remote -v`, keeping the fetch address.
+    static func remotes(_ data: Data) -> [Remote] {
+        data.fields(separatedBy: 0x0a).compactMap { line in
+            guard line.hasSuffix(" (fetch)"), let tab = line.firstIndex(of: "\t") else { return nil }
+            return Remote(name: String(line[..<tab]), address: String(line[line.index(after: tab)...].dropLast(8)))
+        }
     }
 
     /// Parses `git stash list -z --format=%H%x1f%gs`; the position is the stash index.

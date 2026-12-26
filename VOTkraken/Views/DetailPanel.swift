@@ -6,6 +6,7 @@ struct DetailPanel: View {
     var body: some View {
         Group {
             switch store.selection {
+            case _ where store.workspace == .review: ReviewPanel(store: store)
             case .wip: StagingPanel(store: store)
             case .commit:
                 if let detail = store.detail { CommitPanel(store: store, detail: detail) } else { ProgressView() }
@@ -122,7 +123,7 @@ private struct StagingPanel: View {
     }
 }
 
-private struct FileRow: View {
+struct FileRow: View {
     let store: RepositoryStore
     let selection: FileSelection
     @State private var isHovering = false
@@ -148,7 +149,7 @@ private struct FileRow: View {
                 switch selection.source {
                 case .unstaged: Button("Preparar") { Task { await store.stage([file]) } }.controlSize(.small)
                 case .staged: Button("Quitar") { Task { await store.unstage([file]) } }.controlSize(.small)
-                case .commit: EmptyView()
+                case .commit, .range: EmptyView()
                 }
             }
         }
@@ -166,7 +167,7 @@ private struct FileRow: View {
                     Button("Descartar cambios…", role: .destructive) { store.confirmDiscard(file) }
                 }
             case .staged: Button("Quitar de preparados") { Task { await store.unstage([file]) } }
-            case .commit: EmptyView()
+            case .commit, .range: EmptyView()
             }
             Button("Mostrar en Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([store.client.root.appendingPathComponent(file.path)])

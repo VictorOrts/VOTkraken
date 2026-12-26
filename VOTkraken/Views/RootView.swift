@@ -141,17 +141,17 @@ private struct CloneSheet: View {
                     }
                 }
             }
+            .disabled(app.isWorking)
             HStack {
-                if app.isWorking { ProgressView().controlSize(.small); Text("Clonando…").foregroundStyle(.secondary) }
+                if app.isWorking { ProgressView().controlSize(.small); Text(app.cloneProgress ?? "Clonando…").foregroundStyle(.secondary).lineLimit(1) }
                 Spacer()
-                Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancelar", role: .cancel) { app.isWorking ? app.cancelClone() : dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Clonar") {
                     Task { if await app.clone(address, into: parent, name: name) { dismiss() } }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(address.isEmpty || name.isEmpty)
+                .disabled(address.isEmpty || name.isEmpty || app.isWorking)
             }
-            .disabled(app.isWorking)
         }
         .padding(20)
         .frame(width: 480)

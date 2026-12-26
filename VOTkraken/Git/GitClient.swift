@@ -3,6 +3,8 @@ import Foundation
 /// Typed git operations for one repository.
 struct GitClient: Sendable {
     let root: URL
+    /// Receives git's progress lines, e.g. "Receiving objects: 42% (420/1000)".
+    var onProgress: (@Sendable (String) -> Void)?
 
     /// Resolves any folder inside a working tree to its repository root.
     static func open(_ folder: URL) async throws -> GitClient {
@@ -14,14 +16,15 @@ struct GitClient: Sendable {
         try await GitRunner.run(["init"], in: folder)
     }
 
-    static func clone(_ address: String, into parent: URL, name: String) async throws -> URL {
-        try await GitRunner.run(["clone", "--", address, name], in: parent)
+    static func clone(_ address: String, into parent: URL, name: String,
+                      onProgress: (@Sendable (String) -> Void)? = nil) async throws -> URL {
+        try await GitRunner.run(["clone", "--progress", "--", address, name], in: parent, onProgress: onProgress)
         return parent.appendingPathComponent(name, isDirectory: true)
     }
 
     @discardableResult
     private func git(_ arguments: String..., input: Data? = nil) async throws -> Data {
-        try await GitRunner.run(arguments, in: root, input: input)
+        try await GitRunner.run(arguments, in: root, input: input, onProgress: onProgress)
     }
 
     // MARK: Reading
@@ -30,8 +33,22 @@ struct GitClient: Sendable {
         GitParser.status(try await git("status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"))
     }
 
-    func remotes() async throws -> [String] {
-        try await git("remote").fields(separatedBy: 0x0a).filter { !$0.isEmpty }
+    func remotes() async throws -> [Remote] { GitParser.remotes(try await git("remote", "-v")) }
+
+    func gitDirectory() async throws -> URL {
+        URL(fileURLWithPath: try await git("rev-parse", "--absolute-git-dir").trimmedString, isDirectory: true)
+    }
+
+    func history(of path: String, at hash: String?) async throws -> [FileHistoryEntry] {
+        let arguments = ["log", "--follow", "-z", "-n", "500", "-m", "--first-parent", "--name-status",
+                         "--format=%x1e\(GitParser.logFormat)"] + (hash.map { [$0] } ?? []) + ["--", path]
+        return GitParser.fileHistory(try await GitRunner.run(arguments, in: root))
+    }
+
+    /// Without a commit, blames the working tree so uncommitted lines show up too.
+    func blame(_ path: String, at hash: String?) async throws -> [BlameLine] {
+        let arguments = ["blame", "--porcelain"] + (hash.map { [$0] } ?? []) + ["--", path]
+        return GitParser.blame(try await GitRunner.run(arguments, in: root))
     }
 
     func references(remotes: [String]) async throws -> References {
@@ -40,10 +57,18 @@ struct GitClient: Sendable {
         return GitParser.references(data, remotes: remotes)
     }
 
-    func log(includeHead: Bool, limit: Int) async throws -> [Commit] {
-        var arguments = ["log", "-z", "--date-order", "--format=\(GitParser.logFormat)", "-n", "\(limit)",
-                         "--branches", "--remotes", "--tags"]
-        if includeHead { arguments.append("HEAD") }
+    func log(includeHead: Bool, limit: Int, visibility: RefVisibility = RefVisibility()) async throws -> [Commit] {
+        var arguments = ["log", "-z", "--date-order", "--format=\(GitParser.logFormat)", "-n", "\(limit)"]
+        if visibility.solo.isEmpty {
+            for (option, prefix) in [("--branches", "refs/heads/"), ("--remotes", "refs/remotes/"), ("--tags", "refs/tags/")] {
+                // Each --exclude applies only to the next ref option.
+                arguments += visibility.hidden.sorted().compactMap { $0.dropping(prefix: prefix).map { "--exclude=\($0)" } }
+                arguments.append(option)
+            }
+            if includeHead { arguments.append("HEAD") }
+        } else {
+            arguments += visibility.solo.sorted()
+        }
         arguments.append("--")
         return GitParser.commits(try await GitRunner.run(arguments, in: root))
     }
@@ -64,7 +89,7 @@ struct GitClient: Sendable {
     }
 
     func pendingOperation() async throws -> PendingOperation? {
-        let path = try await git("rev-parse", "--absolute-git-dir").trimmedString
+        let path = try await gitDirectory().path
         let markers: [(String, PendingOperation)] = [
             ("rebase-merge", .rebase), ("rebase-apply", .rebase), ("MERGE_HEAD", .merge),
             ("CHERRY_PICK_HEAD", .cherryPick), ("REVERT_HEAD", .revert),
@@ -87,10 +112,52 @@ struct GitClient: Sendable {
             arguments = ["diff"] + options + ["--"] + file.allPaths
         case .staged:
             arguments = ["diff", "--cached"] + options + ["--"] + file.allPaths
+        case .range(let base, let head):
+            arguments = ["diff"] + options + [base, head, "--"] + file.allPaths
         case .commit(let hash):
             arguments = ["show", "-m", "--first-parent", "--format="] + options + [hash, "--"] + file.allPaths
         }
         return FileDiff(try await GitRunner.run(arguments, in: root, acceptedCodes: codes))
+    }
+
+    // MARK: Comparing
+
+    func resolve(_ ref: String) async throws -> String {
+        try await git("rev-parse", "--verify", "--end-of-options", "\(ref)^{commit}").trimmedString
+    }
+
+    func mergeBase(_ a: String, _ b: String) async throws -> String { try await git("merge-base", a, b).trimmedString }
+
+    func changedFiles(from base: String, to head: String) async throws -> [FileChange] {
+        GitParser.nameStatus(try await git("diff", "--name-status", "-M", "-z", base, head))
+    }
+
+    /// Files that would conflict when merging the two commits. Touches neither the index nor the working tree.
+    func conflictingFiles(_ ours: String, _ theirs: String) async throws -> [String] {
+        let output = try await GitRunner.run(
+            ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs],
+            in: root, acceptedCodes: [0, 1])
+        return output.fields(separatedBy: 0).dropFirst().filter { !$0.isEmpty }
+    }
+
+    /// Downloads a pull request, including those from forks, without creating a branch.
+    func fetchPullRequest(_ number: Int, base: String, from remote: String) async throws {
+        try await git("fetch", "--progress", remote, "+refs/pull/\(number)/head:refs/votkraken/pr/\(number)",
+                      "+refs/heads/\(base):refs/remotes/\(remote)/\(base)")
+    }
+
+    // MARK: Codemap
+
+    func trackedFiles() async throws -> [String] {
+        try await git("ls-files", "-z").fields(separatedBy: 0).filter { !$0.isEmpty }
+    }
+
+    func fileActivity(days: Int) async throws -> [String: Int] {
+        guard try await status().headHash != nil else { return [:] }
+        let output = try await git("log", "--no-merges", "--format=", "--name-only", "-z", "-n", "5000", "--since=\(days).days")
+        return output.fields(separatedBy: 0).reduce(into: [:]) { counts, path in
+            if !path.isEmpty { counts[path, default: 0] += 1 }
+        }
     }
 
     // MARK: Staging
@@ -118,6 +185,36 @@ struct GitClient: Sendable {
         try await GitRunner.run(arguments, in: root, input: patch)
     }
 
+    /// Undoes part of an unstaged diff in the working tree.
+    func discardFromWorkingTree(_ patch: Data) async throws {
+        try await git("apply", "--reverse", "--whitespace=nowarn", "-", input: patch)
+    }
+
+    // MARK: Conflicts
+
+    /// Resolves the whole file with one side of the merge and stages it.
+    func resolve(_ file: FileChange, using side: ConflictSide) async throws {
+        // "DU": deleted by us. "UD": deleted by them. Taking that side means removing the file.
+        let code = Array(file.conflictCode ?? "UU")
+        if code[side == .ours ? 0 : 1] == "D" {
+            try await git("rm", "-q", "-f", "--", file.path)
+        } else {
+            try await git("checkout", side == .ours ? "--ours" : "--theirs", "--", file.path)
+            try await git("add", "--", file.path)
+        }
+    }
+
+    func readFile(_ path: String) throws -> Data { try Data(contentsOf: root.appendingPathComponent(path)) }
+
+    /// Writes in place to keep the file's permissions.
+    func writeResolved(_ data: Data, to path: String) async throws {
+        let handle = try FileHandle(forWritingTo: root.appendingPathComponent(path))
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: data)
+        try handle.close()
+        try await git("add", "--", path)
+    }
+
     func commit(message: String, amend: Bool) async throws {
         try await GitRunner.run(["commit", "-F", "-"] + (amend ? ["--amend"] : []),
                                 in: root, input: Data(message.utf8))
@@ -135,6 +232,60 @@ struct GitClient: Sendable {
 
     func deleteBranch(_ name: String) async throws { try await git("branch", "-D", "--", name) }
     func createTag(_ name: String, at hash: String) async throws { try await git("tag", "--", name, hash) }
+    func renameBranch(_ name: String, to newName: String) async throws {
+        try await git("branch", "-m", "--", name, newName)
+    }
+
+    /// Moves the current branch without touching uncommitted work; git refuses if it would.
+    func moveHead(to hash: String, keepingIndex: Bool) async throws {
+        try await git("reset", keepingIndex ? "--soft" : "--keep", hash)
+    }
+
+    /// Commits from HEAD back to `hash`, oldest first. Fails when a merge makes the range non-linear.
+    func rebaseSteps(from hash: String) async throws -> [RebaseStep] {
+        let isRoot = try await git("rev-list", "--parents", "-n", "1", hash).trimmedString.split(separator: " ").count == 1
+        let revisions = isRoot ? "HEAD" : "\(hash)^..HEAD"
+        let commits = GitParser.commits(try await git("log", "-z", "--topo-order", "--reverse",
+                                                      "--format=\(GitParser.logFormat)", revisions))
+        let messages = try await git("log", "-z", "--topo-order", "--reverse", "--format=%B", revisions)
+            .fields(separatedBy: 0)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard commits.first?.hash == hash, messages.count >= commits.count,
+              commits.allSatisfy({ $0.parents.count <= 1 }) else {
+            throw GitError(command: "git rebase -i",
+                           message: "El rebase interactivo necesita un tramo lineal de la rama actual, sin merges.")
+        }
+        return zip(commits, messages).map { RebaseStep(commit: $0, message: $1) }
+    }
+
+    func rebaseInteractively(_ steps: [RebaseStep], originalFirst: Commit) async throws {
+        // Files live in the git directory because a rebase stopped by a conflict reads them later.
+        let folder = try await gitDirectory().appendingPathComponent("votkraken-rebase", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        var todo = ""
+        for (index, step) in steps.enumerated() {
+            guard step.action == .reword else {
+                todo += "\(step.action.rawValue) \(step.commit.hash)\n"
+                continue
+            }
+            let file = folder.appendingPathComponent("message-\(index)")
+            try Data(step.message.utf8).write(to: file)
+            todo += "pick \(step.commit.hash)\nexec git commit --amend -F \(Self.shellQuoted(file.path))\n"
+        }
+        let todoFile = folder.appendingPathComponent("todo")
+        try Data(todo.utf8).write(to: todoFile)
+        let base = originalFirst.parents.first ?? "--root"
+        try await GitRunner.run(["rebase", "-i", "--no-autosquash", base], in: root,
+                                extraEnvironment: ["GIT_SEQUENCE_EDITOR": "cp \(Self.shellQuoted(todoFile.path))"],
+                                onProgress: onProgress)
+    }
+
+    private static func shellQuoted(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
     func deleteTag(_ name: String) async throws { try await git("tag", "-d", "--", name) }
     func merge(_ ref: String) async throws { try await git("merge", "--no-edit", ref) }
     func rebase(onto ref: String) async throws { try await git("rebase", ref) }
@@ -152,24 +303,43 @@ struct GitClient: Sendable {
 
     // MARK: Remotes
 
-    func fetch() async throws { try await git("fetch", "--all", "--prune") }
+    func fetch() async throws { try await git("fetch", "--progress", "--all", "--prune") }
 
     func pull(_ mode: PullMode) async throws {
         switch mode {
-        case .merge: try await git("pull", "--no-rebase", "--ff", "--no-edit")
-        case .fastForwardOnly: try await git("pull", "--ff-only")
-        case .rebase: try await git("pull", "--rebase")
+        case .merge: try await git("pull", "--progress", "--no-rebase", "--ff", "--no-edit")
+        case .fastForwardOnly: try await git("pull", "--progress", "--ff-only")
+        case .rebase: try await git("pull", "--progress", "--rebase")
         }
     }
 
-    func push() async throws { try await git("push") }
+    func push() async throws { try await git("push", "--progress") }
+
+    /// Overwrites the remote branch only if nobody else has pushed since the last fetch.
+    func forcePush() async throws { try await git("push", "--progress", "--force-with-lease") }
+    func push(_ tag: Tag, to remote: String) async throws {
+        try await git("push", "--progress", remote, "refs/tags/\(tag.name)")
+    }
+    func delete(_ branch: RemoteBranch) async throws {
+        try await git("push", branch.remote, ":refs/heads/\(branch.name)")
+    }
+    func addRemote(_ remote: Remote) async throws {
+        try await git("remote", "add", "--", remote.name, remote.address)
+    }
+    func updateRemote(_ remote: Remote) async throws {
+        try await git("remote", "set-url", "--", remote.name, remote.address)
+    }
+    func removeRemote(_ name: String) async throws { try await git("remote", "remove", name) }
     func push(branch: String, settingUpstreamOn remote: String) async throws {
-        try await git("push", "-u", remote, branch)
+        try await git("push", "--progress", "-u", remote, branch)
     }
 
     // MARK: Stash
 
-    func stash() async throws { try await git("stash", "push", "--include-untracked") }
+    func stash(message: String = "") async throws {
+        let name = message.isEmpty ? [] : ["-m", message]
+        try await GitRunner.run(["stash", "push", "--include-untracked"] + name, in: root)
+    }
     func applyStash(_ stash: Stash) async throws { try await git("stash", "apply", stash.hash) }
 
     func popStash(_ stash: Stash) async throws {

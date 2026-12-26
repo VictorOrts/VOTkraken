@@ -1,0 +1,117 @@
+import Foundation
+import Testing
+@testable import VOTkraken
+
+@Suite struct CodemapTests {
+    @Test func treemapKeepsAreasInsideTheRect() {
+        let rect = CGRect(x: 10, y: 20, width: 600, height: 400)
+        let weights = [6.0, 6, 4, 3, 2, 2, 1]
+        let frames = Treemap.squarify(weights, in: rect)
+        let total = weights.reduce(0, +)
+        for (weight, frame) in zip(weights, frames) {
+            #expect(abs(frame.width * frame.height - 240_000 * weight / total) < 1)
+            #expect(rect.insetBy(dx: -0.01, dy: -0.01).contains(frame))
+        }
+        for (i, a) in frames.enumerated() {
+            for b in frames[(i + 1)...] {
+                let overlap = a.intersection(b)
+                #expect(overlap.isNull || overlap.width * overlap.height < 0.01)
+            }
+        }
+        #expect(Treemap.squarify([], in: rect).isEmpty)
+        #expect(Treemap.squarify([1, 1], in: .zero).count == 2)
+    }
+
+    @Test func findsDependenciesInSeveralLanguages() {
+        let files = [
+            "App/A.swift": "struct Uno { let dos: Dos }", "App/B.swift": "final class Dos {}\nenum Repetido {}",
+            "App/C.swift": "enum Repetido {}\nlet x: Repetido", "App/D.swift": "let y = Repetido.self",
+            "web/main.ts": "import { a } from './lib/util'\nimport React from 'react'", "web/lib/util.ts": "export const a = 1",
+            "src/main.c": "#include \"tabla.h\"\n#include <stdio.h>", "include/tabla.h": "",
+            "py/app/run.py": "from .core import x\nimport os", "py/app/core.py": "",
+        ]
+        let result = DependencyAnalyzer.analyze(files.mapValues { Data($0.utf8) })
+        #expect(result == ["App/A.swift": ["App/B.swift"], "web/main.ts": ["web/lib/util.ts"],
+                           "src/main.c": ["include/tabla.h"], "py/app/run.py": ["py/app/core.py"]])
+        let map = Codemap(sizes: files.mapValues(\.utf8.count), activity: ["App/A.swift": 3], dependencies: result)
+        #expect(map.files["App/B.swift"]?.dependents == ["App/A.swift"])
+        #expect(Set(map.tree(at: "").children.map(\.path)) == ["App", "web", "src", "include", "py"])
+        #expect(Set(map.tree(at: "py").children.map(\.path)) == ["py/app"])
+    }
+}
+
+/// Answers requests locally so the tests never reach GitHub.
+private final class StubProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var requests: [(URLRequest, Data)] = []
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        var body = Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { body += buffer[..<count] }
+        }
+        Self.requests.append((request, body))
+        let path = request.url!.path
+        let (status, json): (Int, String) = switch path {
+        case "/repos/o/r/pulls": (200, """
+            [{"number":7,"title":"Mejora","body":null,"draft":true,"html_url":"https://github.com/o/r/pull/7",
+              "updated_at":"2026-12-01T10:00:00Z","user":{"login":"ana"},"labels":[{"name":"bug","color":"f00"}],
+              "head":{"ref":"rama","sha":"abc","repo":null},"base":{"ref":"main","sha":"def"}}]
+            """)
+        case "/repos/o/r/commits/abc/check-runs": (200, """
+            {"total_count":3,"check_runs":[{"name":"a","status":"completed","conclusion":"success"},
+             {"name":"b","status":"completed","conclusion":"timed_out"},{"name":"c","status":"queued","conclusion":null}]}
+            """)
+        case "/repos/o/r/pulls/7/reviews": (200, #"{"id":1}"#)
+        default: (404, #"{"message":"Not Found"}"#)
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+@Suite(.serialized) struct GitHubTests {
+    private func client(_ name: String = "r", token: String? = "secreto") -> GitHubClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        return GitHubClient(repository: GitHubRepository(address: "git@github.com:o/\(name).git")!, token: token,
+                            session: URLSession(configuration: configuration))
+    }
+
+    @Test func parsesRemoteAddresses() {
+        for address in ["https://github.com/o/r.js.git", "https://github.com/o/r.js", "git@github.com:o/r.js.git",
+                        "ssh://git@github.com/o/r.js.git", "https://user@github.com/o/r.js/"] {
+            let repository = GitHubRepository(address: address)
+            #expect(repository?.owner == "o" && repository?.name == "r.js", "\(address)")
+        }
+        // The token must never be sent on behalf of another host.
+        #expect(GitHubRepository(address: "https://gitlab.com/o/r.git") == nil)
+        #expect(GitHubRepository(address: "https://github.com.evil.com/o/r") == nil)
+    }
+
+    @Test func readsPullRequestsAndChecks() async throws {
+        let pulls = try await client().pullRequests()
+        #expect(pulls.map(\.number) == [7])
+        #expect(pulls[0].user?.login == "ana" && pulls[0].head.sha == "abc" && pulls[0].draft == true)
+        #expect(try await client().checks(for: "abc").map(\.state) == [.passed, .failed, .running])
+        await #expect(throws: GitHubError.self) { try await client("otro").pullRequests() }
+    }
+
+    @Test func submitsAReviewWithInlineComments() async throws {
+        let comment = ReviewComment(path: "f.swift", line: 12, side: .RIGHT, body: "¿Y si es nil?")
+        try await client().submitReview(7, commit: "abc", verdict: .requestChanges, body: "Casi", comments: [comment])
+        let (request, body) = try #require(StubProtocol.requests.last)
+        #expect(request.httpMethod == "POST")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer secreto")
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["commit_id"] as? String == "abc")
+        #expect(json["event"] as? String == "REQUEST_CHANGES")
+        let sent = try #require((json["comments"] as? [[String: Any]])?.first)
+        #expect(sent["line"] as? Int == 12 && sent["side"] as? String == "RIGHT" && sent["id"] == nil)
+    }
+}

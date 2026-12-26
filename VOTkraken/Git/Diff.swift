@@ -1,6 +1,6 @@
 import Foundation
 
-struct DiffLine: Identifiable, Sendable {
+struct DiffLine: Identifiable, Equatable, Sendable {
     enum Kind: Sendable { case context, added, removed, note }
     /// Unique across the whole diff; a lazy stack drops rows whose IDs repeat between hunks.
     fileprivate(set) var id = 0
@@ -8,6 +8,8 @@ struct DiffLine: Identifiable, Sendable {
     let text: String
     let oldNumber: Int?
     let newNumber: Int?
+    /// The line exactly as git printed it, without the final LF.
+    fileprivate(set) var raw = Data()
 
     fileprivate init(kind: Kind, text: String, oldNumber: Int?, newNumber: Int?) {
         self.kind = kind
@@ -17,7 +19,7 @@ struct DiffLine: Identifiable, Sendable {
     }
 }
 
-struct DiffHunk: Identifiable, Sendable {
+struct DiffHunk: Identifiable, Equatable, Sendable {
     let id: Int
     let header: String
     var lines: [DiffLine] = []
@@ -25,7 +27,7 @@ struct DiffHunk: Identifiable, Sendable {
     fileprivate(set) var raw = Data()
 }
 
-struct FileDiff: Sendable {
+struct FileDiff: Equatable, Sendable {
     private(set) var hunks: [DiffHunk] = []
     private(set) var isBinary = false
     private var header = Data()
@@ -41,6 +43,34 @@ struct FileDiff: Sendable {
     /// A standalone patch containing a single hunk, suitable for `git apply`.
     func patch(for hunk: DiffHunk) -> Data { header + hunk.raw }
 
+    /// A patch with only the chosen lines. Skipped changes must match the side the patch is applied to:
+    /// the old one when applying forwards, the new one when reversing.
+    func patch(for hunk: DiffHunk, lines selected: Set<DiffLine.ID>, reverse: Bool) -> Data {
+        var body = Data(), old = 0, new = 0, keptPrevious = true
+        for line in hunk.lines {
+            var raw = line.raw
+            switch line.kind {
+            case .note:
+                if keptPrevious { body += raw + [0x0a] }
+                continue
+            case .context:
+                old += 1; new += 1
+            case .added where selected.contains(line.id):
+                new += 1
+            case .removed where selected.contains(line.id):
+                old += 1
+            case .added, .removed:
+                guard (line.kind == .added) == reverse else { keptPrevious = false; continue }
+                raw = [UInt8(ascii: " ")] + raw.dropFirst()
+                old += 1; new += 1
+            }
+            keptPrevious = true
+            body += raw + [0x0a]
+        }
+        let start = Self.hunkRange(hunk.header) ?? (1, 0, 1, 0)
+        return header + Data("@@ -\(start.0),\(old) +\(start.2),\(new) @@\n".utf8) + body
+    }
+
     init(_ data: Data) {
         var old = 0, new = 0
         // Lines left in the current hunk. Counting avoids mistaking content for headers.
@@ -54,6 +84,8 @@ struct FileDiff: Sendable {
             if !inHunk, text.hasPrefix("@@ "), let range = Self.hunkRange(text) {
                 (old, oldLeft, new, newLeft) = range
                 hunks.append(DiffHunk(id: hunks.count, header: text))
+                hunks[hunks.count - 1].raw = bytes + [0x0a]
+                continue
             } else if inHunk || (!hunks.isEmpty && text.hasPrefix("\\")) {
                 let content = Self.displayText(bytes.dropFirst())
                 switch bytes.first {
@@ -76,6 +108,7 @@ struct FileDiff: Sendable {
                 continue
             }
             hunks[hunks.count - 1].raw += bytes + [0x0a]
+            hunks[hunks.count - 1].lines[hunks[hunks.count - 1].lines.count - 1].raw = Data(bytes)
         }
     }
 
@@ -102,5 +135,39 @@ struct FileDiff: Sendable {
         }
         guard let a = parse(parts[1]), let b = parse(parts[2]) else { return nil }
         return (a.0, a.1, b.0, b.1)
+    }
+}
+
+/// One row of the side-by-side view.
+struct DiffPair: Identifiable, Sendable {
+    let id: Int
+    let left: DiffLine?
+    let right: DiffLine?
+
+    /// Aligns each run of removed lines with the run of added lines that follows it.
+    static func pairs(_ lines: [DiffLine]) -> [DiffPair] {
+        var result: [DiffPair] = [], removed: [DiffLine] = [], added: [DiffLine] = []
+        func flush() {
+            for index in 0..<max(removed.count, added.count) {
+                let left = index < removed.count ? removed[index] : nil
+                let right = index < added.count ? added[index] : nil
+                result.append(DiffPair(id: (left ?? right)!.id, left: left, right: right))
+            }
+            removed = []; added = []
+        }
+        for line in lines {
+            switch line.kind {
+            case .removed:
+                if !added.isEmpty { flush() }
+                removed.append(line)
+            case .added: added.append(line)
+            case .note: continue
+            case .context:
+                flush()
+                result.append(DiffPair(id: line.id, left: line, right: line))
+            }
+        }
+        flush()
+        return result
     }
 }

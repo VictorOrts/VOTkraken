@@ -108,6 +108,8 @@ struct GraphView: View {
         Button("Cherry-pick") { Task { await store.cherryPick(commit.hash) } }.disabled(commit.parents.count > 1)
         Button("Revertir") { Task { await store.revert(commit.hash) } }.disabled(commit.parents.count > 1)
         if let branch = store.status.branch {
+            Button("Rebase interactivo desde aquí…") { Task { await store.prepareInteractiveRebase(from: commit) } }
+                .disabled(!store.status.isClean)
             Menu("Reset de \(branch) hasta aquí") {
                 Button("Soft: conserva los cambios preparados") { Task { await store.reset(to: commit, mode: .soft) } }
                 Button("Mixed: conserva los archivos") { Task { await store.reset(to: commit, mode: .mixed) } }
