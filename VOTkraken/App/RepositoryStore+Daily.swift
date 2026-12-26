@@ -14,10 +14,11 @@ struct CommandOutput: Identifiable {
 }
 
 /// A commit dropped onto another one, waiting for the user to choose what to do.
-struct CommitDrop: Hashable {
+struct CommitDrop: Hashable, Identifiable {
     static let prefix = "commit:"
     let source: String
     let target: String
+    var id: Self { self }
 }
 
 struct FragmentRequest: Identifiable, Hashable {

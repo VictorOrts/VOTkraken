@@ -43,9 +43,10 @@ enum FileMode: String, CaseIterable {
 }
 
 /// A branch dropped onto another one, waiting for the user to choose what to do.
-struct BranchDrop: Hashable {
+struct BranchDrop: Hashable, Identifiable {
     let source: String
     let target: String
+    var id: Self { self }
 }
 
 /// Everything that decides which commits the graph loads.
@@ -1247,6 +1248,11 @@ final class RepositoryStore: Identifiable {
             let positions = [drop.source, drop.target].compactMap { hash in commits.firstIndex { $0.hash == hash } }
             guard positions.count == 2, let oldest = positions.max() else { return }
             let steps = try await client.rebaseSteps(from: commits[oldest].hash)
+            let known = Set(steps.map(\.id))
+            guard known.contains(drop.source), known.contains(drop.target) else {
+                errorMessage = tr("Solo se pueden mover commits de la rama actual.")
+                return
+            }
             guard let moved = RebaseStep.moving(drop.source, place, drop.target, in: steps) else { return }
             await rebaseInteractively(moved, originalFirst: steps[0].commit)
         } catch {

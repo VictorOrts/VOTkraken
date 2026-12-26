@@ -7334,6 +7334,16 @@
         }
       }
     },
+    "Solo se pueden mover commits de la rama actual.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only commits on the current branch can be moved."
+          }
+        }
+      }
+    },
     "Stash": {
       "localizations": {
         "en": {
@@ -8383,6 +8393,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove the worktree “%@”?"
+          }
+        }
+      }
+    },
+    "¿Qué quieres hacer con estas ramas?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What do you want to do with these branches?"
           }
         }
       }

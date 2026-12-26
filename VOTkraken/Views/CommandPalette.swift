@@ -53,7 +53,16 @@ struct CommandPalette: View {
         let commands = CustomCommand.all.map { command in
             Item(title: tr("Ejecutar \(command.name)"), symbol: "play") { await store.run(command) }
         }
-        return (actions + commands + sections + local + remote).filter { Self.matches($0.title, query) }
+        let found = (actions + commands + sections + local + remote).filter { Self.matches($0.title, query) }
+        return found.filter { Self.startsWords($0.title, query) } + found.filter { !Self.startsWords($0.title, query) }
+    }
+
+    /// "ir a" means "Ir a Codemap" rather than "Abrir en la terminal".
+    static func startsWords(_ title: String, _ query: String) -> Bool {
+        let words = title.split { !$0.isLetter && !$0.isNumber }
+        return query.split(separator: " ").allSatisfy { part in
+            words.contains { $0.range(of: part, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil }
+        }
     }
 
     /// Every word of the query must appear, in any order.

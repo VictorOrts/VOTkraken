@@ -206,6 +206,157 @@ import XCTest
         wait(for: app.buttons.matching(NSPredicate(format: "label CONTAINS 'c.txt'")).firstMatch)
     }
 
+    private func element(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func drag(_ source: XCUIElement, to target: XCUIElement) {
+        source.click(forDuration: 0.5, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+    }
+
+    /// Git works while the test goes on.
+    private func expect(_ expected: String, from arguments: String..., line: UInt = #line) throws {
+        var output = ""
+        let deadline = Date.now + 10
+        repeat {
+            let process = Process(), pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/var/db/xcode_select_link/usr/bin/git")
+            process.arguments = arguments
+            process.currentDirectoryURL = folder
+            process.standardOutput = pipe
+            try process.run()
+            output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            process.waitUntilExit()
+            if output == expected { return }
+            Thread.sleep(forTimeInterval: 0.3)
+        } while Date.now < deadline
+        XCTAssertEqual(output, expected, line: line)
+    }
+
+    func testDragsABranchOntoAnother() throws {
+        try makeBranch()
+        try write("m", "m.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Avanza main")
+        let app = launch()
+        let main = app.buttons["main"].firstMatch, branch = app.buttons["rama"].firstMatch
+        wait(for: branch)
+        drag(branch, to: main)
+        let rebase = app.buttons["Rebase de rama sobre main"].firstMatch
+        wait(for: rebase)
+        app.buttons["Cancelar"].firstMatch.click()
+        XCTAssertTrue(rebase.waitForNonExistence(timeout: 5))
+        drag(branch, to: main)
+        wait(for: rebase)
+        let capture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        capture.name = "arrastrar"
+        capture.lifetime = .keepAlways
+        add(capture)
+        rebase.click()
+        try expect("Añade c\nAñade b\nAvanza main\nPrimer commit", from: "log", "--format=%s", "rama")
+        wait(for: branch)
+        drag(branch, to: main)
+        let merge = app.buttons["Fusionar rama en main"].firstMatch
+        wait(for: merge)
+        merge.click()
+        try expect(try git("rev-parse", "rama"), from: "rev-parse", "main")
+        try expect("main", from: "branch", "--show-current")
+    }
+
+    func testDragsCommitsInTheGraph() throws {
+        for name in ["b", "c", "d"] {
+            try write(name, name + ".txt")
+            try git("add", "-A")
+            try git("commit", "-m", "Añade \(name)")
+        }
+        let app = launch()
+        wait(for: element("Añade d", in: app))
+        drag(element("Añade b", in: app), to: element("Añade d", in: app))
+        let above = app.buttons["Colocar encima"].firstMatch
+        wait(for: above)
+        above.click()
+        try expect("Añade b\nAñade d\nAñade c\nPrimer commit", from: "log", "--format=%s", "main")
+        app.typeKey("z", modifierFlags: [.command, .option])
+        try expect("Añade d\nAñade c\nAñade b\nPrimer commit", from: "log", "--format=%s", "main")
+        Thread.sleep(forTimeInterval: 1)
+        drag(element("Añade d", in: app), to: element("Añade c", in: app))
+        let squash = app.buttons["Unir los dos commits (squash)"].firstMatch
+        wait(for: squash)
+        squash.click()
+        try expect("3", from: "rev-list", "--count", "main")
+        XCTAssertEqual(try git("show", "--format=", "--name-only", "HEAD"), "c.txt\nd.txt")
+    }
+
+    func testShortcutsPaletteAndTabs() throws {
+        try makeBranch()
+        let app = launch()
+        wait(for: app.buttons["rama"].firstMatch)
+        for (key, title) in [("1", "Cambios"), ("3", "Codemap"), ("4", "Revisión"), ("5", "Pull requests"), ("6", "Issues"), ("2", "Grafo")] {
+            app.typeKey(key, modifierFlags: .command)
+            let selected = app.buttons.matching(NSPredicate(format: "label == %@ AND selected == true", title)).firstMatch
+            wait(for: selected)
+        }
+        // Words in any order, and Return runs the first one.
+        app.typeKey("k", modifierFlags: .command)
+        let search = app.textFields["Buscar acciones y ramas"].firstMatch
+        wait(for: search)
+        search.typeText("rama checkout\r")
+        try expect("rama", from: "branch", "--show-current")
+        app.typeKey("k", modifierFlags: .command)
+        wait(for: search)
+        search.typeText("ir a")
+        search.typeKey(.downArrow, modifierFlags: [])
+        search.typeKey(.downArrow, modifierFlags: [])
+        search.typeText("\r")
+        wait(for: app.buttons.matching(NSPredicate(format: "label == 'Codemap' AND selected == true")).firstMatch)
+
+        app.typeKey("b", modifierFlags: .command)
+        wait(for: app.sheets.firstMatch)
+        app.typeText("nueva\r")
+        try expect("nueva", from: "branch", "--show-current")
+
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["nueva"].firstMatch.waitForNonExistence(timeout: 5))
+        app.typeKey("t", modifierFlags: [.command, .shift])
+        wait(for: app.buttons["nueva"].firstMatch)
+    }
+
+    func testSearchesTheDiffAndStagesLines() throws {
+        let lines = (1...40).map { "línea \($0)" }
+        try write(lines.joined(separator: "\n") + "\n", "b.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Base")
+        var changed = lines
+        changed[1] = "aguja uno"
+        changed[20] = "  línea   21"
+        changed[38] = "aguja dos"
+        try write(changed.joined(separator: "\n") + "\n", "b.txt")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey("1", modifierFlags: .command)
+        let fragments = app.buttons.matching(identifier: "Preparar fragmento")
+        wait(for: fragments.firstMatch)
+        XCTAssertEqual(fragments.count, 3)
+        app.typeKey("f", modifierFlags: .command)
+        let find = app.textFields["Buscar en el diff"].firstMatch
+        wait(for: find)
+        find.typeText("aguja")
+        wait(for: app.staticTexts["1 de 2"].firstMatch)
+        find.typeText("\r\r")
+        wait(for: app.staticTexts["2 de 2"].firstMatch)
+        app.buttons["Cerrar búsqueda"].firstMatch.click()
+
+        app.descendants(matching: .any)["Opciones"].firstMatch.click()
+        app.menuItems["Ignorar espacios"].firstMatch.click()
+        XCTAssertTrue(fragments.firstMatch.waitForNonExistence(timeout: 5))
+        app.descendants(matching: .any)["Opciones"].firstMatch.click()
+        app.menuItems["Ignorar espacios"].firstMatch.click()
+        wait(for: fragments.firstMatch)
+        fragments.element(boundBy: 0).click()
+        try expect("1\t1\tb.txt", from: "diff", "--cached", "--numstat")
+        XCTAssertTrue(try git("diff", "--cached").contains("+aguja uno"))
+    }
+
     func testWarnsBeforeQuittingWhileGitWorks() throws {
         // Git runs this as a shell command every time it reads a file to stage, so nothing has to be executable.
         try git("config", "filter.lento.clean", "sleep 8; cat")
