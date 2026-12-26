@@ -23,6 +23,9 @@ enum TokenStore {
 
     static func read(_ host: String) -> String? { credential(host)?.token }
 
+    /// Without reading it, so macOS never has to ask.
+    static func exists(_ host: String) -> Bool { SecItemCopyMatching(query(host) as CFDictionary, nil) == errSecSuccess }
+
     static func credential(_ host: String) -> Credential? {
         var item: CFTypeRef?
         let search = query(host).merging([kSecReturnData as String: true]) { $1 }
