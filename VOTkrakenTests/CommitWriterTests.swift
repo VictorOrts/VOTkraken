@@ -81,6 +81,23 @@ struct CommitWriterTests {
         #expect(huge.allSatisfy { !$0.files.isEmpty } && huge.flatMap(\.files).count == 2)
     }
 
+    @Test func pendingTasksAreNotPartOfTheCommit() {
+        let tasks = "diff --git a/TAREAS.md b/TAREAS.md\n@@ -1 +1,3 @@\n-- [ ] Tema claro\n+- [x] Tema claro\n+  - [ ] Modelo externo\n+- [~] Aviso si falta git\n"
+        let file = CommitContext.files(in: tasks)[0]
+        #expect(file.lines == ["+- [x] Tema claro", "+- [~] Aviso si falta git"])
+        #expect(file.added == 3 && file.removed == 1)
+        // In code it is an array.
+        #expect(CommitContext.files(in: "diff --git a/a.swift b/a.swift\n@@ -1 +1 @@\n+- [ ] nada\n")[0].lines.count == 1)
+    }
+
+    @Test func recognisesTitlesThatSayNothing() {
+        let vague = ["Mejoras de rendimiento y estabilidad", "Mejora de navegación y visualización", "Actualización de la interfaz", "Varios cambios", "Cambios",
+                     "Añade, corrige y permite cosas", "Añade y mejora el mapa", "Añade mejoras al mapa", "Several improvements", "feat: updates to the interface", "", String(repeating: "Añade ", count: 20)]
+        #expect(vague.filter { !CommitWriter.needsAnotherTitle($0) } == [])
+        let clear = ["Mejora la búsqueda por autor", "Evita bloqueos en git", "Añade cambios sin commit al grafo", "fix(ui): close the window", "Update the token when it expires"]
+        #expect(clear.filter(CommitWriter.needsAnotherTitle) == [])
+    }
+
     @Test func tidiesWhatTheModelWrites() {
         #expect(CommitWriter.assemble(title: "\"Añade el login.\"\n", points: ["- Uno.", "uno", "Dos"]) == "Añade el login\n\n- Uno\n- Dos")
         #expect(CommitWriter.assemble(title: "Título", points: ["Título", "Solo uno"]) == "Título")
