@@ -80,6 +80,7 @@ struct VOTkrakenApp: App {
                     Button("Git Flow…") { app.selected?.sheet = .gitFlow }
                     Button("Ramas apiladas…") { app.selected?.sheet = .stack }
                     Button("Estadísticas…") { app.selected?.sheet = .statistics }
+                    Button("Qué se descarga…") { app.selected?.sheet = .partial }
                     Button("Git LFS…") { app.selected?.sheet = .lfs }
                     Menu("Parches") {
                         Button("Aplicar desde un archivo…") { run { await $0.applyPatch(fromClipboard: false) } }

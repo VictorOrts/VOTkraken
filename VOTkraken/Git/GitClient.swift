@@ -16,9 +16,9 @@ struct GitClient: Sendable {
         try await GitRunner.run(["init"], in: folder)
     }
 
-    static func clone(_ address: String, into parent: URL, name: String,
+    static func clone(_ address: String, into parent: URL, name: String, options: CloneOptions = CloneOptions(),
                       onProgress: (@Sendable (String) -> Void)? = nil) async throws -> URL {
-        try await GitRunner.run(["clone", "--progress", "--", address, name], in: parent, onProgress: onProgress)
+        try await GitRunner.run(["clone", "--progress"] + options.arguments + ["--", address, name], in: parent, onProgress: onProgress)
         return parent.appendingPathComponent(name, isDirectory: true)
     }
 

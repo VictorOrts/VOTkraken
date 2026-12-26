@@ -953,6 +953,16 @@
         }
       }
     },
+    "Archivos antiguos solo cuando hagan falta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Old files only when needed"
+          }
+        }
+      }
+    },
     "Archivos globales de git": {
       "localizations": {
         "en": {
@@ -1462,6 +1472,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switching to %@"
+          }
+        }
+      }
+    },
+    "Cambiando las carpetas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the folders"
           }
         }
       }
@@ -2622,6 +2642,16 @@
         }
       }
     },
+    "Descarga todos los commits, pero el contenido de los antiguos se pide al abrirlos. Necesita conexión.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads every commit, but the contents of old ones are requested when you open them. Needs a connection."
+          }
+        }
+      }
+    },
     "Descargando #%lld": {
       "localizations": {
         "en": {
@@ -2642,12 +2672,42 @@
         }
       }
     },
+    "Descargando la historia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading the history"
+          }
+        }
+      }
+    },
+    "Descargar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download"
+          }
+        }
+      }
+    },
     "Descargar archivos de LFS": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Download LFS files"
+          }
+        }
+      }
+    },
+    "Descargar el resto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download the Rest"
           }
         }
       }
@@ -3141,6 +3201,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose"
+          }
+        }
+      }
+    },
+    "Elegir qué carpetas quiero": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose which folders I want"
           }
         }
       }
@@ -3936,6 +4006,16 @@
         }
       }
     },
+    "Filtrar carpetas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter folders"
+          }
+        }
+      }
+    },
     "Filtrar ramas y etiquetas": {
       "localizations": {
         "en": {
@@ -4550,6 +4630,36 @@
         }
       }
     },
+    "Historia: completa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History: complete."
+          }
+        }
+      }
+    },
+    "Historia: completa. Los archivos antiguos se piden al abrirlos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History: complete. Old files are requested when opened."
+          }
+        }
+      }
+    },
+    "Historia: solo los últimos commits.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History: only the latest commits."
+          }
+        }
+      }
+    },
     "Historial": {
       "extractionState": "manual",
       "localizations": {
@@ -4895,6 +5005,16 @@
         }
       }
     },
+    "Las demás siguen en el repositorio, pero no ocupan sitio en tu Mac. Los archivos de la carpeta principal están siempre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The others stay in the repository but take no space on your Mac. The files of the main folder are always there."
+          }
+        }
+      }
+    },
     "Las features se fusionan en %@. Releases y hotfixes, también en %@, con una etiqueta.": {
       "localizations": {
         "en": {
@@ -4965,6 +5085,16 @@
         }
       }
     },
+    "Lo normal. Funciona entero sin conexión.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The usual choice. Everything works offline."
+          }
+        }
+      }
+    },
     "Lo que diga la configuración de git": {
       "localizations": {
         "en": {
@@ -5011,6 +5141,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Local · %lld"
+          }
+        }
+      }
+    },
+    "Los 50 últimos commits de cada rama. Después puedes descargar el resto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The latest 50 commits of each branch. You can download the rest later."
           }
         }
       }
@@ -5503,6 +5643,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "There are no uncommitted changes. %lld commits left to push."
+          }
+        }
+      }
+    },
+    "No hay carpetas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folders"
           }
         }
       }
@@ -6525,6 +6675,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "What it does and why it exists"
+          }
+        }
+      }
+    },
+    "Qué se descarga": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What Is Downloaded"
+          }
+        }
+      }
+    },
+    "Qué se descarga…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What Is Downloaded…"
           }
         }
       }
@@ -7664,6 +7834,16 @@
         }
       }
     },
+    "Solo los últimos commits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the latest commits"
+          }
+        }
+      }
+    },
     "Solo se elimina la etiqueta local.": {
       "localizations": {
         "en": {
@@ -7751,6 +7931,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Theme"
+          }
+        }
+      }
+    },
+    "Tener solo algunas carpetas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep only some folders"
           }
         }
       }

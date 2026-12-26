@@ -86,6 +86,7 @@ final class AppModel {
         do {
             let client = try await GitClient.open(folder)
             if !repositories.contains(where: { $0.id == client.root }) {
+                if try await client.partialState().isOnDemand { await GitCredentialHelper.prepare(in: client.root) }
                 repositories.append(RepositoryStore(client: client))
                 saveOpenRepositories()
             }
@@ -122,10 +123,10 @@ final class AppModel {
         }
     }
 
-    func clone(_ address: String, into parent: URL, name: String) async -> Bool {
+    func clone(_ address: String, into parent: URL, name: String, options: CloneOptions = CloneOptions()) async -> Bool {
         isWorking = true
         let task = Task { [weak self] in
-            try await GitClient.clone(address, into: parent, name: name) { line in
+            try await GitClient.clone(address, into: parent, name: name, options: options) { line in
                 Task { @MainActor in self?.cloneProgress = line }
             }
         }
@@ -137,6 +138,10 @@ final class AppModel {
         }
         do {
             await open(try await task.value)
+            if options.choosesFolders {
+                // Two sheets cannot swap in the same update.
+                Task { try? await Task.sleep(for: .milliseconds(600)); selected?.sheet = .partial }
+            }
             return true
         } catch is CancellationError {
             return false

@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 
 enum RepositorySheet: String, Identifiable {
-    case stash, lfs, reflog, cleanup, identity, gitFlow, statistics, stack, worktree, remote, publish
+    case stash, lfs, reflog, cleanup, identity, gitFlow, statistics, stack, worktree, remote, publish, partial
     var id: Self { self }
 }
 
@@ -79,6 +79,14 @@ extension RepositoryStore {
             try await $0.addRemote(Remote(name: name, address: address))
             if let branch { try await $0.push(branch: branch, settingUpstreamOn: name) }
         }
+    }
+
+    func setFolders(_ folders: [String]?) async {
+        await perform(tr("Cambiando las carpetas"), recordsUndo: false) { try await $0.setFolders(folders) }
+    }
+
+    func fetchWholeHistory() async {
+        await perform(tr("Descargando la historia"), recordsUndo: false) { try await $0.fetchWholeHistory() }
     }
 
     // MARK: Older commits
