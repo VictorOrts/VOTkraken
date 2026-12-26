@@ -190,6 +190,29 @@ extension RepositoryStore {
                 await self.setWorkspace(.pullRequests)
                 await self.loadPullRequests()
                 await self.fetch()
+                self.offerCleanup(after: pull, merged: review.headHash)
+            }
+        }
+    }
+
+    /// Offers to go back to the base branch and delete the merged one. Only when the local branch is exactly
+    /// what was merged: after a squash git cannot tell, and later commits would be lost.
+    func offerCleanup(after pull: PullRequest, merged hash: String) {
+        let branches = references.branches
+        guard let branch = branches.first(where: { $0.name == pull.head.ref }), branch.hash == hash,
+              let base = branches.first(where: { $0.name == pull.base.ref }), base != branch,
+              let upstream = base.upstream, !base.upstreamGone, branch.isCurrent || base.isCurrent, operation == nil else { return }
+        confirmation = Confirmation(
+            title: tr("Fusionada. ¿Terminar con «\(branch.name)»?"),
+            message: tr("Se cambia a \(base.name), se actualiza y se elimina la rama local. En \(forgeName) la rama no se toca."),
+            button: tr("Actualizar \(base.name) y eliminar la rama")
+        ) {
+            // Without undo: it would go back to a branch that no longer exists.
+            await self.perform(tr("Actualizando \(base.name)"), recordsUndo: false) { client in
+                if !base.isCurrent { try await client.switchTo(branch: base.name) }
+                try await client.merge(upstream, mode: .fastForward)
+                guard try await client.resolve(branch.name) == hash else { return }
+                try await client.deleteBranch(branch.name)
             }
         }
     }
