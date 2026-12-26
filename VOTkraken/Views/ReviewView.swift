@@ -328,6 +328,7 @@ private struct MergeBar: View {
         .padding(12)
         .background(message.color.opacity(0.12), in: .rect(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).stroke(message.color.opacity(0.35)) }
+        .task(id: store.mergeState == nil) { await store.waitForMergeState() }
     }
 }
 

@@ -84,7 +84,7 @@ private struct PullRequestRow: View {
                 ItemEditMenu(store: store, item: .pullRequest(pull), labels: pull.labels.map(\.name), assignees: pull.assignees ?? [],
                              reviewers: pull.requestedReviewers ?? [], isOpen: nil)
             }
-            Button("Revisar") { Task { await store.review(pull) } }.disabled(store.isBusy)
+            Button(pull.isOpen ? "Revisar y fusionar" : "Revisar") { Task { await store.review(pull) } }.disabled(store.isBusy)
             Link("Abrir en \(store.forgeName)", destination: pull.htmlUrl)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -259,7 +259,6 @@ struct ItemEditMenu: View {
 private struct CreatePullRequestSheet: View {
     let store: RepositoryStore
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @State private var title = ""
     @State private var text = ""
     @State private var base = ""
@@ -298,11 +297,12 @@ private struct CreatePullRequestSheet: View {
                 Button("Crear en \(store.forgeName)") {
                     isSending = true
                     Task {
-                        let url = await store.createPullRequest(title: title, body: text, base: base, draft: isDraft)
+                        let pull = await store.createPullRequest(title: title, body: text, base: base, draft: isDraft)
                         isSending = false
-                        guard let url else { failure = store.takeError(); return }
+                        guard let pull else { failure = store.takeError(); return }
                         dismiss()
-                        openURL(url)
+                        // On to the next step: its state, its comments and the button to merge it.
+                        await store.review(pull)
                     }
                 }
                 .mainButton()
