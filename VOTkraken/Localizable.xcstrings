@@ -2029,6 +2029,16 @@
         }
       }
     },
+    "Comprobando el token…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the token…"
+          }
+        }
+      }
+    },
     "Comprobando…": {
       "localizations": {
         "en": {
@@ -2055,6 +2065,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "With uncommitted changes"
+          }
+        }
+      }
+    },
+    "Conectado como %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected as %@"
           }
         }
       }
@@ -3998,12 +4018,12 @@
         }
       }
     },
-    "GitHub: Pull requests, Issues y Contents (lectura y escritura), Checks y Actions (lectura). GitLab: permiso «api». Bitbucket: correo:token, o el token del repositorio.": {
+    "GitHub: Pull requests, Issues y Contents (lectura y escritura) y Actions (lectura). GitLab: permiso «api». Bitbucket: correo:token, o el token del repositorio.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "GitHub: Pull requests, Issues and Contents (read and write), Checks and Actions (read). GitLab: the “api” scope. Bitbucket: email:token, or the repository’s token."
+            "value": "GitHub: Pull requests, Issues and Contents (read and write) and Actions (read). GitLab: the “api” scope. Bitbucket: email:token, or the repository’s token."
           }
         }
       }

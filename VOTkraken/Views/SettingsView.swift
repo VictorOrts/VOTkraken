@@ -151,7 +151,7 @@ private struct ForgeSettings: View {
         Section {
             if !GitHubLogin.registeredClientID.isEmpty { GitHubLoginRow { signIns += 1 } }
             // A new identity makes the rows read the keychain again.
-            ForEach(ForgeHost.known, id: \.host) { TokenRow(host: $0.host, kind: $0.kind) }.id(signIns)
+            ForEach(ForgeHost.known, id: \.host) { TokenRow(host: $0.host) }.id(signIns)
             ForEach($hosts) { $host in
                 HStack {
                     TextField("Servidor", text: $host.host, prompt: Text(verbatim: "git.example.com"))
@@ -165,11 +165,11 @@ private struct ForgeSettings: View {
                     }
                     .labelStyle(.iconOnly)
                 }
-                if host.host.contains(".") { TokenRow(host: host.host.lowercased(), kind: host.kind).id(host.host) }
+                if host.host.contains(".") { TokenRow(host: host.host.lowercased()).id(host.host) }
             }
             Button("Añadir servidor propio") { hosts.append(ForgeHost(host: "", kind: .gitHub)) }
         } header: { Text("Cuentas") } footer: {
-            Text("GitHub: Pull requests, Issues y Contents (lectura y escritura), Checks y Actions (lectura). GitLab: permiso «api». Bitbucket: correo:token, o el token del repositorio.")
+            Text("GitHub: Pull requests, Issues y Contents (lectura y escritura) y Actions (lectura). GitLab: permiso «api». Bitbucket: correo:token, o el token del repositorio.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onChange(of: hosts) { ForgeHost.save(hosts.filter { $0.host.contains(".") }) }
@@ -186,20 +186,51 @@ private struct ForgeSettings: View {
 
 private struct TokenRow: View {
     let host: String
-    let kind: ForgeKind
     @State private var token = ""
     @State private var hasToken = false
+    @State private var status: Status?
+
+    private enum Status { case checking, connected(String), failed(String) }
+
+    /// Asks the server whose token it is, so a wrong one shows here and not later.
+    private func check() async {
+        // The path does not matter; the address makes sure that the server is a known one.
+        guard let token = TokenStore.read(host), let server = ForgeRepository(address: "https://\(host)/o/r") else { status = nil; return }
+        status = .checking
+        do {
+            status = .connected(try await server.client(token: token).currentUser())
+        } catch let error as ForgeError where error.status == 403 {
+            status = nil // Valid, but without permission to say whose it is.
+        } catch is CancellationError {
+        } catch {
+            status = .failed(error.localizedDescription)
+        }
+    }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            field
+            switch status {
+            case nil: EmptyView()
+            case .checking: Text("Comprobando el token…").foregroundStyle(.secondary)
+            case .connected(let user): Label("Conectado como \(user)", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.added)
+            case .failed(let reason): Label { Text(verbatim: reason) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.foregroundStyle(Theme.removed)
+            }
+        }
+        .font(.callout)
+        .task { hasToken = TokenStore.read(host) != nil; await check() }
+    }
+
+    private var field: some View {
         HStack {
             SecureField(text: $token, prompt: Text(hasToken ? "Guardado en el llavero" : "Token")) { Text(verbatim: host) }
             Button("Guardar") {
                 hasToken = TokenStore.save(token.trimmingCharacters(in: .whitespacesAndNewlines), for: host)
                 token = ""
+                Task { await check() }
             }
             .disabled(token.isEmpty)
-            if hasToken { Button("Borrar") { TokenStore.save("", for: host); hasToken = false } }
+            if hasToken { Button("Borrar") { TokenStore.save("", for: host); hasToken = false; status = nil } }
         }
-        .onAppear { hasToken = TokenStore.read(host) != nil }
     }
 }

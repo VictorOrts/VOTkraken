@@ -158,6 +158,11 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
             {"id":12,"body":"x","user":null,"created_at":"2026-12-02T11:00:00Z"}
             """)
         case "/repos/o/r/pulls/7/merge": (200, #"{"merged":true,"sha":"x","message":"ok"}"#)
+        case "/repos/o/r/commits/privado/check-runs": (403, #"{"message":"Resource not accessible by personal access token"}"#)
+        case "/repos/o/r/actions/runs": (200, #"{"workflow_runs":[{"id":5}]}"#)
+        case "/repos/o/r/actions/runs/5/jobs": (200, """
+            {"jobs":[{"id":51,"name":"tests","status":"completed","conclusion":"failure"},{"id":52,"name":"lint","status":"in_progress","conclusion":null}]}
+            """)
         default: (404, #"{"message":"Not Found"}"#)
         }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!,
@@ -192,6 +197,15 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(pulls[0].user?.login == "ana" && pulls[0].head.sha == "abc" && pulls[0].draft == true)
         #expect(try await client().checks(for: pulls[0]).map(\.state) == [.passed, .failed, .running])
         await #expect(throws: ForgeError.self) { try await client("otro").pullRequests(ItemQuery()) }
+    }
+
+    @Test func readsActionsWhenTheTokenCannotSeeChecks() async throws {
+        let json = #"{"number":8,"title":"x","html_url":"https://github.com/o/r/pull/8","updated_at":"2026-12-01T10:00:00Z","user":null,"labels":[],"head":{"ref":"rama","sha":"privado"},"base":{"ref":"main","sha":"def"}}"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .iso8601
+        let checks = try await client().checks(for: decoder.decode(PullRequest.self, from: Data(json.utf8)))
+        #expect(checks.map(\.name) == ["tests", "lint"] && checks.map(\.state) == [.failed, .running] && checks.map(\.logID) == [51, nil])
     }
 
     @Test func readsRepliesAndMerges() async throws {

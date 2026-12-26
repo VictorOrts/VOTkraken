@@ -73,14 +73,42 @@ struct GitHubClient: Forge {
         struct App: Decodable { let slug: String? }
         struct Run: Decodable { let id: Int?; let name, status: String; let conclusion: String?; let htmlUrl: URL?; let app: App? }
         struct Response: Decodable { let checkRuns: [Run] }
-        let response: Response = try await http.get("commits/\(pull.head.sha)/check-runs", [("per_page", "100")])
+        let response: Response
+        do {
+            response = try await http.get("commits/\(pull.head.sha)/check-runs", [("per_page", "100")])
+        } catch let error as ForgeError where error.status == 403 || error.status == 404 {
+            // Fine-grained tokens cannot be given access to checks, only to Actions.
+            return try await actionsJobs(at: pull.head.sha)
+        }
         return response.checkRuns.map { run in
-            let state: CheckRun.State = run.status != "completed" ? .running
-                : ["success", "neutral", "skipped"].contains(run.conclusion ?? "") ? .passed : .failed
+            let state = Self.state(run.status, run.conclusion)
             // In GitHub Actions, a check and its job share the number.
             return CheckRun(name: run.name, state: state, url: run.htmlUrl,
                             logID: run.app?.slug == "github-actions" && state != .running ? run.id : nil)
         }
+    }
+
+    /// The checks that GitHub Actions runs; those of other services are missing.
+    private func actionsJobs(at sha: String) async throws -> [CheckRun] {
+        struct Runs: Decodable { struct Run: Decodable { let id: Int }; let workflowRuns: [Run] }
+        struct Jobs: Decodable {
+            struct Job: Decodable { let id: Int; let name, status: String; let conclusion: String?; let htmlUrl: URL? }
+            let jobs: [Job]
+        }
+        let runs: Runs = try await http.get("actions/runs", [("head_sha", sha), ("per_page", "20")])
+        var checks: [CheckRun] = []
+        for run in runs.workflowRuns {
+            let found: Jobs = try await http.get("actions/runs/\(run.id)/jobs", [("per_page", "100")])
+            checks += found.jobs.map { job in
+                let state = Self.state(job.status, job.conclusion)
+                return CheckRun(name: job.name, state: state, url: job.htmlUrl, logID: state == .running ? nil : job.id)
+            }
+        }
+        return checks
+    }
+
+    private static func state(_ status: String, _ conclusion: String?) -> CheckRun.State {
+        status != "completed" ? .running : ["success", "neutral", "skipped"].contains(conclusion ?? "") ? .passed : .failed
     }
 
     func log(of check: CheckRun) async throws -> String {
