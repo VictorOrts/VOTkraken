@@ -245,6 +245,8 @@ struct GraphView: View {
                 .disabled(store.status.staged.isEmpty || store.status.hasConflicts || store.operation != nil || commit.parents.count > 1)
             Button("Rebase interactivo desde aquí…") { Task { await store.prepareInteractiveRebase(from: commit) } }
                 .disabled(!store.status.isClean)
+            Button("Partir en dos…") { Task { await store.prepareInteractiveRebase(from: commit, splitting: true) } }
+                .disabled(!store.status.isClean || commit.parents.count > 1)
             Menu("Reset de \(branch) hasta aquí") {
                 Button("Soft: conserva los cambios preparados") { Task { await store.reset(to: commit, mode: .soft) } }
                 Button("Mixed: conserva los archivos") { Task { await store.reset(to: commit, mode: .mixed) } }

@@ -733,6 +733,50 @@ import XCTest
         wait(for: app.buttons["Comparar"].firstMatch)
     }
 
+    func testSplitsACommit() throws {
+        let lines = (1...20).map { "línea \($0)" }
+        try write(lines.joined(separator: "\n") + "\n", "c.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Base")
+        try write(lines.map { $0 == "línea 2" ? "dos" : $0 == "línea 15" ? "quince" : $0 }.joined(separator: "\n") + "\n", "c.txt")
+        try write("nuevo\n", "d.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Dos cosas")
+        try write("fin\n", "e.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Después")
+        let tree = try git("rev-parse", "HEAD^{tree}")
+        let app = launch()
+        let commit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Dos cosas'")).firstMatch
+        wait(for: commit)
+        commit.rightClick()
+        let item = app.menuItems["Partir en dos…"].firstMatch
+        wait(for: item)
+        item.click()
+        let change = app.buttons["Cambio 1 de c.txt"].firstMatch
+        wait(for: change)
+        change.click()
+        let message = app.textFields["Mensaje: Primero"].firstMatch
+        message.click()
+        message.typeText("Solo el dos")
+        sleep(1)
+        capture(app, "rebase-partir")
+        let split = app.buttons["Partir"].firstMatch
+        XCTAssertTrue(split.isEnabled)
+        split.click()
+        wait(for: app.staticTexts["Sin conflictos. Los archivos quedan exactamente como están ahora."].firstMatch)
+        XCTAssertEqual(app.sheets.firstMatch.popUpButtons.count, 3)
+        sleep(1)
+        capture(app, "rebase-taller")
+        app.buttons["Iniciar rebase"].firstMatch.click()
+        let deadline = Date.now + 10
+        while try git("rev-list", "--count", "main") != "5", Date.now < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(try git("log", "-n", "3", "--format=%s", "main"), "Después\nDos cosas\nSolo el dos")
+        XCTAssertEqual(try git("rev-parse", "main^{tree}"), tree)
+        XCTAssertEqual(try git("show", "--format=", "--name-only", "main~2"), "c.txt")
+        XCTAssertEqual(try git("status", "--porcelain"), "")
+    }
+
     func testPushesAndPullsWithCounts() throws {
         let server = folder.path + "-servidor.git"
         defer { try? FileManager.default.removeItem(atPath: server) }

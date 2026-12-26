@@ -23,8 +23,9 @@ extension RepositoryStore {
         }
     }
 
-    func prepareInteractiveRebase(from commit: Commit) async {
+    func prepareInteractiveRebase(from commit: Commit, splitting: Bool = false) async {
         do {
+            commitToSplit = splitting ? commit.hash : nil
             rebaseSteps = try await client.rebaseSteps(from: commit.hash)
         } catch {
             errorMessage = error.localizedDescription

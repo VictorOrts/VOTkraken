@@ -295,8 +295,13 @@ struct GitClient: Sendable {
         try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        var todo = ""
+        // The list replaces the one git writes, so the branches along the way have to be in it.
+        let branches = Self.updateRefs.isEmpty ? [:] : try await branchesByCommit()
+        var todo = "", waiting: [String] = []
         for (index, step) in steps.enumerated() {
+            // They point to the joined commit, not to its first half.
+            if step.action != .squash, step.action != .fixup { todo += waiting.joined(); waiting = [] }
+            defer { if step.carriesRefs { waiting += (branches[step.origin] ?? []).map { "update-ref \($0)\n" } } }
             guard step.action == .reword else {
                 todo += "\(step.action.rawValue) \(step.commit.hash)\n"
                 continue
@@ -305,12 +310,22 @@ struct GitClient: Sendable {
             try Data(step.message.utf8).write(to: file)
             todo += "pick \(step.commit.hash)\nexec git commit --amend -F \(Self.shellQuoted(file.path))\n"
         }
+        todo += waiting.joined()
         let todoFile = folder.appendingPathComponent("todo")
         try Data(todo.utf8).write(to: todoFile)
         let base = originalFirst.parents.first ?? "--root"
         try await GitRunner.run(["rebase", "-i", "--no-autosquash"] + Self.updateRefs + [base], in: root,
                                 extraEnvironment: ["GIT_SEQUENCE_EDITOR": "cp \(Self.shellQuoted(todoFile.path))"],
                                 onProgress: onProgress)
+    }
+
+    /// Local branches that are not checked out anywhere, by the commit they point to.
+    private func branchesByCommit() async throws -> [String: [String]] {
+        let lines = try await git("for-each-ref", "--format=%(objectname)%00%(refname)%00%(worktreepath)", "refs/heads").fields(separatedBy: 0x0a)
+        return lines.reduce(into: [:]) { result, line in
+            let fields = line.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+            if fields.count == 3, fields[2].isEmpty { result[fields[0], default: []].append(fields[1]) }
+        }
     }
 
     private static func shellQuoted(_ path: String) -> String {

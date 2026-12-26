@@ -192,3 +192,4 @@ Rendimiento y calidad
 - [x] Comentar una revisión o una pull request desde Tentáculo
 - [x] Comparar dos carpetas, ramas o etiquetas como un árbol
 - [x] Tinta: recorrer la vida de un archivo con una línea del tiempo, coloreado por autor o antigüedad
+- [x] Taller de commits: ver cómo quedará la rama, aviso de conflictos antes de empezar y partir un commit en dos

@@ -64,7 +64,7 @@ struct RepositoryView: View {
         .sheet(isPresented: Binding(
             get: { store.rebaseSteps != nil }, set: { if !$0 { store.rebaseSteps = nil } }
         )) {
-            if let steps = store.rebaseSteps { RebaseSheet(store: store, steps: steps).sheetStyle() }
+            if let steps = store.rebaseSteps { RebaseSheet(store: store, steps: steps, splitting: store.commitToSplit).sheetStyle() }
         }
         .sheet(item: $store.branchDrop) { drop in
             DropSheet(title: "\(drop.source) → \(drop.target)", message: tr("¿Qué quieres hacer con estas ramas?"), choices: [
