@@ -912,6 +912,16 @@
         }
       }
     },
+    "Aquí no había nada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There was nothing here"
+          }
+        }
+      }
+    },
     "Aquí verás sus cambios.": {
       "localizations": {
         "en": {
@@ -2065,6 +2075,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Take the left in change %lld"
+          }
+        }
+      }
+    },
+    "Coger todo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take all"
           }
         }
       }
@@ -5525,6 +5545,16 @@
         }
       }
     },
+    "Las dos ramas crearon este archivo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both branches created this file."
+          }
+        }
+      }
+    },
     "Las dos versiones enteras y el resultado (⌘D)": {
       "localizations": {
         "en": {
@@ -5781,6 +5811,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Line %lld, moved"
+          }
+        }
+      }
+    },
+    "Líneas %lld–%lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines %lld–%lld"
           }
         }
       }
@@ -6203,6 +6243,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Did not exist"
+          }
+        }
+      }
+    },
+    "No había una versión anterior": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There was no earlier version"
           }
         }
       }
@@ -6743,6 +6793,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Map options"
+          }
+        }
+      }
+    },
+    "Original": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
           }
         }
       }
@@ -9323,6 +9383,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "View contents"
+          }
+        }
+      }
+    },
+    "Ver cómo era antes de que cambiaran las dos ramas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what it was before both branches changed it"
           }
         }
       }

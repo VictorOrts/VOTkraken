@@ -263,4 +263,29 @@ import Testing
         store.closeComparison()
         #expect(store.selectedFile == nil)
     }
+
+    @Test func findsWhatAConflictWasBefore() async throws {
+        let file = folder.appendingPathComponent("f.txt")
+        func save(_ lines: [String]) async throws {
+            try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file)
+            _ = try await client.run("add", "-A")
+            _ = try await client.run("commit", "-m", "f")
+        }
+        let main = try await client.run("branch", "--show-current").trimmedString
+        let middle = (1...20).map { "línea \($0)" }
+        try await save(["título", "segunda"] + middle + ["fin"])
+        _ = try await client.run("switch", "-c", "otra")
+        // A change that git joins on its own, right before a line that both added at the end.
+        try await save(["título suyo", "segunda"] + middle.map { $0 == "línea 10" ? "diez" : $0 } + ["fin", "suya"])
+        _ = try await client.run("switch", main)
+        try await save(["título mío", "extra", "segunda"] + middle + ["fin", "mía"])
+        _ = try await client.run("merge", "otra", codes: [1])
+        let conflict = try #require(ConflictFile(client.readFile("f.txt"))), comparison = Comparison(conflict)
+        let base = try #require(try await client.conflictBase(of: "f.txt", comparison))
+        #expect(base.lines.count == 23)
+        #expect(base.ranges.count == 2)
+        #expect(base.ranges.first.map { Array(base.lines[$0]) } == ["título"])
+        #expect(base.ranges.last == 23..<23)
+        #expect(try await client.conflictBase(of: "no existe", comparison) == nil)
+    }
 }
