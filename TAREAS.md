@@ -106,7 +106,7 @@ Rendimiento y calidad
 - [x] No refrescar por cambios en carpetas ignoradas, como `build/` o `node_modules/`
 - [~] Cargar más commits al llegar al final, sin pulsar el botón
 - [x] Pedir confirmación antes de mostrar diffs de más de 20.000 líneas y recortar líneas enormes
-- [x] Tests de interfaz: preparar y hacer commit, y abrir todas las pantallas en inglés
+- [x] Tests de interfaz: preparar y hacer commit, abrir pantallas en inglés, fusionar con commit de merge o squash, y aviso al salir con git en marcha
 - [~] Accesibilidad: nombres en campos, menús y diagrama, y activar commits del grafo (falta repetir la auditoría y un repaso con VoiceOver)
 - [~] Integración continua en `.github/workflows/ci.yml` (falta el primer push para verla funcionar)
 
