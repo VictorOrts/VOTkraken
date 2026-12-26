@@ -506,6 +506,7 @@ import XCTest
         wait(for: app.staticTexts["Pendientes: 2 de 2"].firstMatch)
         let save = app.buttons["Guardar y preparar"].firstMatch
         XCTAssertFalse(save.isEnabled)
+        wait(for: app.staticTexts["Línea 1"].firstMatch)
         capture(app, "cuenta-tentaculo-conflicto")
 
         app.typeKey("f", modifierFlags: .command)

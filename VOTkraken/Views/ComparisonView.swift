@@ -14,6 +14,8 @@ struct ComparisonView: View {
         let textWidth: Double
         let ignoresWhitespace: Bool
         var conflict: ConflictFile?
+        /// What both branches started from.
+        var base: ConflictBase?
         /// Comments and strings that go on from the line above.
         let leftStates, rightStates: [DiffLine.ID: SyntaxHighlighter.State]
     }
@@ -40,6 +42,7 @@ struct ComparisonView: View {
     @State private var query = ""
     @State private var places: [Comparison.Place] = []
     @State private var place: Int?
+    @AppStorage("compare.showsOriginal") private var showsOriginal = true
     @AppStorage("compare.ignoresWhitespace") private var ignoresWhitespace = false
 
     private static let gutter = 64.0, map = 16.0, numbers = 66.0, bottom = 40.0
@@ -66,21 +69,23 @@ struct ComparisonView: View {
         guard store.diff != nil else { return } // The file is still being read.
         do {
             let ignores = ignoresWhitespace, advance = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular).maximumAdvancement.width
-            var conflict: ConflictFile?, diff = FileDiff(Data()), comparison: Comparison
+            var conflict: ConflictFile?, base: ConflictBase?, diff = FileDiff(Data()), comparison: Comparison
             if selection.file.kind == .conflicted {
                 guard let file = ConflictFile(try store.client.readFile(selection.file.path)) else {
                     throw GitError(command: "", message: tr("El archivo es binario o ya no contiene marcadores de conflicto."))
                 }
                 (conflict, comparison) = (file, Comparison(file))
+                // Only a help: without it the conflict can still be resolved.
+                base = try? await store.client.conflictBase(of: selection.file.path, comparison)
             } else {
                 (diff, comparison) = try await store.client.wholeDiff(selection, ignoresWhitespace: ignores)
             }
-            let result = await Task.detached { [conflict, diff, comparison] in
+            let result = await Task.detached { [conflict, base, diff, comparison] in
                 let columns = (comparison.left + comparison.right).map { min($0.text.utf16.count + $0.text.count { $0 == "\t" } * 7, 2000) }.max() ?? 0
                 let highlighter = SyntaxHighlighter(fileName: selection.file.fileName)
                 func states(_ lines: [Comparison.Line]) -> [DiffLine.ID: SyntaxHighlighter.State] { highlighter?.states(lines.map { ($0.id, $0.text) }) ?? [:] }
                 return Loaded(selection: selection, diff: diff, comparison: comparison, layout: ComparisonLayout(comparison),
-                              textWidth: Double(columns) * advance + 24, ignoresWhitespace: ignores, conflict: conflict,
+                              textWidth: Double(columns) * advance + 24, ignoresWhitespace: ignores, conflict: conflict, base: base,
                               leftStates: states(comparison.left), rightStates: states(comparison.right))
             }.value
             guard !Task.isCancelled else { return }
@@ -185,6 +190,10 @@ struct ComparisonView: View {
             Toggle("Buscar", systemImage: "magnifyingglass", isOn: Binding(get: { isFinding }, set: { if $0 { isFinding = true } else { stopFinding() } }))
                 .toggleStyle(.button).labelStyle(.iconOnly).keyboardShortcut("f").help("Buscar en las dos versiones (⌘F)")
                 .disabled(loaded?.comparison.blocks.isEmpty != false)
+            if loaded?.conflict != nil {
+                Toggle("Original", systemImage: "clock.arrow.circlepath", isOn: $showsOriginal)
+                    .toggleStyle(.button).labelStyle(.titleAndIcon).help("Ver cómo era antes de que cambiaran las dos ramas")
+            }
             if let loaded, canMerge(loaded) {
                 Toggle("Combinar", systemImage: "arrow.triangle.merge", isOn: Binding(get: { store.isMerging }, set: { store.isMerging = $0; choices = [:]; edited = nil }))
                     .toggleStyle(.button).labelStyle(.titleAndIcon)
@@ -279,9 +288,16 @@ struct ComparisonView: View {
                     if isChoosing(loaded) {
                         VSplitView {
                             panes(loaded).frame(minHeight: 160, idealHeight: 420, maxHeight: .infinity)
-                            MergeResult(store: store, comparison: loaded.comparison, fileName: selection.file.fileName,
-                                        states: (loaded.leftStates, loaded.rightStates), sides: sides, isConflict: loaded.conflict != nil, current: current, choices: $choices, edited: $edited,
-                                        output: { output(loaded) }, save: { await save(loaded) })
+                            HSplitView {
+                                if loaded.conflict != nil, showsOriginal {
+                                    OriginalPane(base: loaded.base, current: current, highlighter: SyntaxHighlighter(fileName: selection.file.fileName))
+                                        .frame(minWidth: 240, idealWidth: 380, maxWidth: 460)
+                                }
+                                MergeResult(store: store, comparison: loaded.comparison, fileName: selection.file.fileName,
+                                            states: (loaded.leftStates, loaded.rightStates), sides: sides, isConflict: loaded.conflict != nil, current: current, choices: $choices, edited: $edited,
+                                            output: { output(loaded) }, save: { await save(loaded) })
+                                    .frame(minWidth: 460, maxWidth: .infinity)
+                            }
                                 .frame(minHeight: 180, idealHeight: 260, maxHeight: .infinity)
                         }
                     } else {
@@ -592,6 +608,13 @@ private struct MergeResult: View {
 
     private func chooseAll(_ choice: MergeChoice) { choices = Dictionary(uniqueKeysWithValues: comparison.blocks.map { ($0.id, choice) }) }
 
+    private var takeAll: some View {
+        Group {
+            Button("Todo de la izquierda") { chooseAll(.onlyLeft) }
+            Button("Todo de la derecha") { chooseAll(MergeChoice()) }
+        }
+    }
+
     var body: some View {
         let lines = comparison.result(choices), highlighter = SyntaxHighlighter(fileName: fileName)
         VStack(spacing: 0) {
@@ -602,23 +625,25 @@ private struct MergeResult: View {
                     Text("Escribiendo a mano").font(.caption).foregroundStyle(Theme.accent)
                 } else if isConflict {
                     Text(pending == 0 ? tr("Todo resuelto") : tr("Pendientes: \(pending) de \(comparison.blocks.count)"))
-                        .font(.caption).foregroundStyle(pending == 0 ? Theme.added : Theme.warning)
+                        .font(.caption).foregroundStyle(pending == 0 ? Theme.added : Theme.warning).fixedSize()
                 } else {
                     Text("\(lines.count) líneas").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if edited == nil {
-                    Button("Todo de la izquierda") { chooseAll(.onlyLeft) }
-                    Button("Todo de la derecha") { chooseAll(MergeChoice()) }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { takeAll }.fixedSize()
+                        Menu("Coger todo") { takeAll }.fixedSize()
+                    }
                     Button("Escribir en el resultado") { edited = output().flatMap { String(data: $0, encoding: .utf8) } }
-                        .disabled(pending > 0).help("Cambiar el resultado a mano antes de guardarlo")
+                        .disabled(pending > 0).help("Cambiar el resultado a mano antes de guardarlo").fixedSize()
                 } else {
                     Button("Descartar lo escrito") { edited = nil }
                 }
                 Button(isConflict ? "Guardar y preparar" : "Guardar resultado") { Task { await save() } }
-                    .mainButton().keyboardShortcut("s").disabled(store.isBusy || (pending > 0 && edited == nil)).help("Guardar en tu archivo (⌘S)")
+                    .mainButton().keyboardShortcut("s").disabled(store.isBusy || (pending > 0 && edited == nil)).help("Guardar en tu archivo (⌘S)").fixedSize()
             }
-            .controlSize(.small).padding(.horizontal, 12).frame(height: 34).background(Theme.raised)
+            .lineLimit(1).controlSize(.small).padding(.horizontal, 12).frame(height: 34).background(Theme.raised)
             if let text = edited {
                 TextEditor(text: Binding(get: { text }, set: { edited = $0 }))
                     .font(.system(size: 12, design: .monospaced)).scrollContentBackground(.hidden).padding(.horizontal, 8)
@@ -660,6 +685,63 @@ private struct MergeResult: View {
         .frame(height: ComparisonLayout.lineHeight)
         .frame(minWidth: 2000, alignment: .leading)
         .background(color?.opacity(line.block == current ? 0.27 : 0.13) ?? .clear)
+    }
+}
+
+/// The file before both branches changed it, at the part of the current conflict.
+private struct OriginalPane: View {
+    let base: ConflictBase?
+    let current: Int?
+    let highlighter: SyntaxHighlighter?
+
+    private var range: Range<Int>? { current.flatMap { index in base.flatMap { $0.ranges.indices.contains(index) ? $0.ranges[index] : nil } } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Label("Original", systemImage: "clock.arrow.circlepath").font(.caption.bold())
+                if let range { Text(range.isEmpty ? tr("Aquí no había nada") : range.count == 1 ? tr("Línea \(range.upperBound)") : tr("Líneas \(range.lowerBound + 1)–\(range.upperBound)")).font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+            }
+            .lineLimit(1).padding(.horizontal, 12).frame(height: 34).background(Theme.raised)
+            if let base {
+                let states = highlighter?.states(base.lines.enumerated().map { ($0.offset, $0.element) }) ?? [:]
+                ScrollViewReader { proxy in
+                    ScrollView([.vertical, .horizontal]) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(base.lines.enumerated()), id: \.offset) { index, text in row(index, text, states[index] ?? .code) }
+                        }
+                    }
+                    .defaultScrollAnchor(.topLeading)
+                    .onChange(of: current) { show(proxy) }
+                    .onAppear { show(proxy) }
+                }
+            } else {
+                ContentUnavailableView("No había una versión anterior", systemImage: "doc.badge.plus", description: Text("Las dos ramas crearon este archivo."))
+            }
+        }
+        .background(Theme.background)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("original")
+    }
+
+    private func show(_ proxy: ScrollViewProxy) {
+        if let range { proxy.scrollTo(max(range.lowerBound - (range.isEmpty ? 1 : 0), 0), anchor: UnitPoint(x: 0, y: 0.4)) }
+    }
+
+    private func row(_ index: Int, _ text: String, _ state: SyntaxHighlighter.State) -> some View {
+        let isCurrent = range?.contains(index) == true, isInConflict = base?.ranges.contains { $0.contains(index) } == true
+        return HStack(spacing: 0) {
+            (isInConflict ? Theme.warning : .clear).frame(width: 4)
+            Text(verbatim: "\(index + 1)").foregroundStyle(.tertiary).frame(width: 42, alignment: .trailing).padding(.trailing, 12)
+            Text(CodeText(text: text, highlighter: highlighter, state: state).styled).lineLimit(1).fixedSize()
+        }
+        .font(.system(size: 12, design: .monospaced))
+        .frame(height: ComparisonLayout.lineHeight)
+        .frame(minWidth: 2000, alignment: .leading)
+        .background(Theme.warning.opacity(isCurrent ? 0.27 : isInConflict ? 0.13 : 0))
+        // Where both branches added something.
+        .overlay(alignment: .bottom) { if let range, range.isEmpty, index == range.lowerBound - 1 { Theme.warning.frame(height: 2) } }
     }
 }
 
