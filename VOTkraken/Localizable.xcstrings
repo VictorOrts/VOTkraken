@@ -5808,12 +5808,12 @@
         }
       }
     },
-    "Propone un mensaje a partir de los archivos preparados, con el modelo de Apple. Nada sale del Mac.": {
+    "Propone un mensaje a partir de los archivos preparados, con el modelo de Apple. Nada sale del Mac. Los commits grandes se leen por partes y tardan unos 20 segundos.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suggests a message from the staged files, with Apple’s model. Nothing leaves your Mac."
+            "value": "Suggests a message from the staged files, with Apple’s model. Nothing leaves your Mac. Big commits are read in parts and take about 20 seconds."
           }
         }
       }

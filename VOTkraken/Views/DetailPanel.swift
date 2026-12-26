@@ -229,7 +229,7 @@ private struct StagingPanel: View {
                 Button("Escribir el mensaje", systemImage: "sparkles") { store.writeMessage() }
                     .labelStyle(.titleAndIcon)
                     .disabled(!store.canWriteMessage)
-                    .help("Propone un mensaje a partir de los archivos preparados, con el modelo de Apple. Nada sale del Mac.")
+                    .help("Propone un mensaje a partir de los archivos preparados, con el modelo de Apple. Nada sale del Mac. Los commits grandes se leen por partes y tardan unos 20 segundos.")
             }
             if store.replacedMessage != nil {
                 Button("Volver a mi mensaje", systemImage: "arrow.uturn.backward") { store.restoreMessage() }
