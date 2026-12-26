@@ -124,7 +124,7 @@ struct ReviewPanel: View {
                     .lineLimit(3...6)
                     .textFieldStyle(.roundedBorder)
                 Picker("Veredicto", selection: $verdict) {
-                    ForEach(store.forge?.features.verdicts ?? [.comment], id: \.self) { Text($0.title).tag($0) }
+                    ForEach(store.forgeFeatures?.verdicts ?? [.comment], id: \.self) { Text($0.title).tag($0) }
                 }
                 Button { isConfirming = true } label: { Text("Enviar a \(store.forgeName)…").frame(maxWidth: .infinity) }
                     .mainButton()
@@ -321,7 +321,7 @@ private struct MergeBar: View {
             Spacer()
             Button("Actualizar") { Task { await store.loadConversation() } }
             Menu("Fusionar…") {
-                ForEach(store.forge?.features.mergeMethods ?? [], id: \.self) { method in
+                ForEach(store.forgeFeatures?.mergeMethods ?? [], id: \.self) { method in
                     Button(method.title) { store.confirmMerge(method) }
                 }
             }

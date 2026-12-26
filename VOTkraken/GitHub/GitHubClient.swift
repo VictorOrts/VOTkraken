@@ -29,10 +29,12 @@ struct GitHubClient: Forge {
     // MARK: Lists
 
     private static let pageSize = 50
+    /// Fewer arrive sooner, and the rest load when scrolling.
+    private static let issuesPage = 25
 
     func pullRequests(_ query: ItemQuery) async throws -> Page<PullRequest> {
         guard !query.text.isEmpty else {
-            let items: [PullRequest] = try await http.get("pulls", listing(query))
+            let items: [PullRequest] = try await http.get("pulls", listing(query, size: Self.pageSize))
             return Page(items: items, hasMore: items.count == Self.pageSize)
         }
         // Search returns issues, without branches, so each result is loaded apart.
@@ -48,13 +50,13 @@ struct GitHubClient: Forge {
     }
 
     func issues(_ query: ItemQuery) async throws -> Page<Issue> {
-        guard query.text.isEmpty else { return try await search(query, kind: "issue", size: Self.pageSize) }
-        let all: [Issue] = try await http.get("issues", listing(query))
-        return Page(items: all.filter { $0.pullRequest == nil }, hasMore: all.count == Self.pageSize)
+        guard query.text.isEmpty else { return try await search(query, kind: "issue", size: Self.issuesPage) }
+        let all: [Issue] = try await http.get("issues", listing(query, size: Self.issuesPage))
+        return Page(items: all.filter { $0.pullRequest == nil }, hasMore: all.count == Self.issuesPage)
     }
 
-    private func listing(_ query: ItemQuery) -> [(String, String)] {
-        [("state", query.includesClosed ? "all" : "open"), ("per_page", "\(Self.pageSize)"), ("page", "\(query.page)"),
+    private func listing(_ query: ItemQuery, size: Int) -> [(String, String)] {
+        [("state", query.includesClosed ? "all" : "open"), ("per_page", "\(size)"), ("page", "\(query.page)"),
          ("sort", "updated"), ("direction", "desc")]
     }
 

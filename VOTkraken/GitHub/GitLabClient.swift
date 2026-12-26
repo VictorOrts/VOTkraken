@@ -77,9 +77,10 @@ struct GitLabClient: Forge {
     // MARK: Lists
 
     private static let pageSize = 50
+    private static let issuesPage = 25
 
-    private func listing(_ query: ItemQuery) -> [(String, String)] {
-        [("state", query.includesClosed ? "all" : "opened"), ("order_by", "updated_at"), ("per_page", "\(Self.pageSize)"),
+    private func listing(_ query: ItemQuery, size: Int = pageSize) -> [(String, String)] {
+        [("state", query.includesClosed ? "all" : "opened"), ("order_by", "updated_at"), ("per_page", "\(size)"),
          ("page", "\(query.page)")] + (query.text.isEmpty ? [] : [("search", query.text)])
     }
 
@@ -89,8 +90,8 @@ struct GitLabClient: Forge {
     }
 
     func issues(_ query: ItemQuery) async throws -> Page<Issue> {
-        let items: [GitLabIssue] = try await http.get("issues", listing(query))
-        return Page(items: items.map(\.shared), hasMore: items.count == Self.pageSize)
+        let items: [GitLabIssue] = try await http.get("issues", listing(query, size: Self.issuesPage))
+        return Page(items: items.map(\.shared), hasMore: items.count == Self.issuesPage)
     }
 
     // MARK: Checks
