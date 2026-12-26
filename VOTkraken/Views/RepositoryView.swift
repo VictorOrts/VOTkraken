@@ -87,6 +87,7 @@ struct RepositoryView: View {
                 case .identity: IdentitySheet(store: store)
                 case .remote: RemoteSheet(store: store, edit: RemoteEdit(remote: nil))
                 case .partial: PartialSheet(store: store)
+                case .notes(let tag): ReleaseNotesSheet(store: store, tag: tag)
                 case .publish: PublishSheet(store: store)
                 case .gitFlow: GitFlowSheet(store: store)
                 case .statistics: StatisticsSheet(store: store)

@@ -177,3 +177,4 @@ Rendimiento y calidad
 - [x] `RepositoryStore` repartido en archivos por temas
 - [x] Quitar una fila mientras se edita (comandos, servidores, recorridos) ya no cierra la app
 - [x] Tras fusionar en un solo commit, el panel muestra siempre los cambios preparados
+- [x] Notas de la versión a partir de los commits entre dos etiquetas

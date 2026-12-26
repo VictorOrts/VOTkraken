@@ -378,6 +378,24 @@ import Testing
         #expect(try await GitRunner.run(["tag"], in: client.root).trimmedString == "v1")
     }
 
+    @Test func writesTheNotesOfAVersion() async throws {
+        try write("1", "a.txt"); try await commit("Crea la app")
+        #expect(try await client.earlierTags(than: "HEAD").isEmpty)
+        try await client.createTag("v1.0", at: "HEAD")
+        try write("2", "a.txt"); try await commit("Añade el grafo")
+        try await client.createTag("v1.1", at: "HEAD")
+        try await client.createTag("estable", at: "HEAD")
+        try write("3", "a.txt"); try await commit("Corrige el grafo\n\nCon detalle.")
+        #expect(try await client.earlierTags(than: "HEAD").first.map { ["v1.1", "estable"].contains($0) } == true)
+        #expect(try await client.earlierTags(than: "refs/tags/v1.1") == ["v1.0"])
+        #expect(try await client.titles(from: "v1.1", to: "HEAD") == ["Corrige el grafo"])
+        #expect(try await client.titles(from: nil, to: "refs/tags/v1.1") == ["Añade el grafo", "Crea la app"])
+
+        #expect(ReleaseNotes.markdown(version: "v2", titles: ["Uno", "Dos", "Uno"]) == "## v2\n\n- Uno\n- Dos\n")
+        let grouped = ReleaseNotes.markdown(version: "v2", titles: ["fix: arregla x", "feat(ui)!: nuevo panel", "Nota: suelta"])
+        #expect(grouped == "## v2\n\n### \(tr("Novedades"))\n\n- Nuevo panel\n\n### \(tr("Correcciones"))\n\n- Arregla x\n\n### \(tr("Otros cambios"))\n\n- Nota: suelta\n")
+    }
+
     @Test func downloadsOnlyAPart() async throws {
         for (path, text) in [("raiz.txt", "r"), ("app/a.txt", "a"), ("app/ios/i.txt", "i"), ("web \"x\"/w.txt", "w"), ("docs/d.txt", "d")] {
             let url = client.root.appendingPathComponent(path)
