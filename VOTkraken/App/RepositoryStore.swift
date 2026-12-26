@@ -77,6 +77,14 @@ struct RefLabel: Identifiable, Hashable {
     var isRemote = false
     var isCurrent = false
     var id: String { (isTag ? "tag:" : "branch:") + name }
+
+    /// What fits next to a commit: its first label and, if that is a branch, also a tag, because versions matter.
+    static func split(_ labels: [RefLabel]) -> (shown: [RefLabel], hidden: [RefLabel]) {
+        guard let first = labels.first else { return ([], []) }
+        let tag = first.isTag ? nil : labels.first(where: \.isTag)
+        let shown = [first] + (tag.map { [$0] } ?? [])
+        return (shown, labels.filter { !shown.contains($0) })
+    }
 }
 
 @MainActor @Observable
