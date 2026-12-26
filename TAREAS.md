@@ -70,7 +70,7 @@
 - [~] Pull requests apiladas (ramas y push con test; falta crear las pull requests con un token real)
 
 ## 8. Necesitan una decisión o cuenta tuya
-- [~] Iniciar sesión en GitHub desde el navegador, con renovación automática (con test y Client ID aceptado por GitHub; falta completarlo con una cuenta)
+- [x] Iniciar sesión en GitHub desde el navegador, con renovación automática (probado con una cuenta real; la renovación, solo con test)
 - [x] Mensajes de commit con IA, con el modelo de Apple y sin enviar nada fuera del Mac
 - [ ] Revisión de código con IA, y mensajes con un modelo externo (requiere elegir proveedor y clave de API)
 - [ ] Firma con Developer ID y notarización (requiere cuenta de Apple Developer)
