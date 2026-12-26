@@ -169,7 +169,7 @@ Rendimiento y calidad
 - [x] Abrir repositorios desde Finder, el Dock y la terminal (`votkraken .`)
 - [x] Añadir lo preparado a un commit antiguo; si choca con los posteriores, todo queda como estaba
 - [x] Cherry-pick sin crear el commit, exportar como `.zip` y eliminar etiquetas también del remoto
-- [~] Publicar un repositorio en GitHub y clonar desde la lista de los tuyos (falta con una cuenta real)
+- [~] Publicar un repositorio en GitHub o GitLab y clonar desde la lista de los tuyos (falta con una cuenta real)
 - [~] Al clonar, repositorios de GitHub, GitLab y Bitbucket con filtro por cuenta (Bitbucket, solo con respuestas simuladas)
 - [ ] Terminal integrada
 - [~] La sesión de GitHub de la app sirve también para push, pull y clonar (falta en un Mac sin otras credenciales)

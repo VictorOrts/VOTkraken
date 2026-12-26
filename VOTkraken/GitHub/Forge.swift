@@ -244,7 +244,10 @@ struct ForgeHTTP: Sendable {
         if let error = json["error"] as? [String: Any] { return error["message"] as? String }
         if let text = json["message"] as? String { return text }
         if let list = json["message"] as? [Any] { return list.map { "\($0)" }.joined(separator: " ") }
-        return (json["message"] as? [String: Any])?.map { "\($0): \($1)" }.joined(separator: " ") ?? json["error"] as? String
+        // GitLab gives a list of problems for each field.
+        return (json["message"] as? [String: Any])?.sorted { $0.key < $1.key }
+            .map { "\($0): \(($1 as? [Any])?.map { "\($0)" }.joined(separator: ", ") ?? "\($1)")" }
+            .joined(separator: " ") ?? json["error"] as? String
     }
 
     func decode<T: Decodable>(_ data: Data) throws -> T {

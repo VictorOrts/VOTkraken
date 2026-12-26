@@ -176,6 +176,11 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         case "/user/repos" where request.httpMethod == "GET": (200, """
             [{"id":1,"full_name":"ana/uno","clone_url":"https://github.com/ana/uno.git","description":null,"private":true,"pushed_at":"2026-12-02T10:00:00Z"}]
             """)
+        case "/api/v4/projects" where request.httpMethod == "POST" && String(decoding: body, as: UTF8.self).contains("repetido"):
+            (400, #"{"message":{"path":["has already been taken"],"name":["has already been taken"]}}"#)
+        case "/api/v4/projects" where request.httpMethod == "POST": (201, """
+            {"id":2,"path_with_namespace":"ana/dos","http_url_to_repo":"https://gitlab.com/ana/dos.git","visibility":"private"}
+            """)
         case "/api/v4/projects": (200, """
             [{"id":1,"path_with_namespace":"grupo/sub/dos","http_url_to_repo":"https://gitlab.com/grupo/sub/dos.git","description":"x",
               "visibility":"internal","last_activity_at":"2026-12-03T10:00:00.123Z"}]
@@ -272,13 +277,32 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
     @Test func createsRepositories() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
-        let repositories = GitHubRepositories(session: URLSession(configuration: configuration)) { "secreto" }
-        #expect(try await repositories.create("dos", description: "x", isPrivate: true).cloneUrl == "https://github.com/ana/dos.git")
+        let repositories = ForgeRepositories(.gitHub, session: URLSession(configuration: configuration)) { "secreto" }
+        #expect(try await repositories.create("dos", description: "x", isPrivate: true) == "https://github.com/ana/dos.git")
         #expect(StubProtocol.requests.last?.0.value(forHTTPHeaderField: "Authorization") == "Bearer secreto")
         let body = try #require(StubProtocol.requests.last?.1)
         let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: AnyHashable])
         #expect(json == ["name": "dos", "description": "x", "private": true])
-        #expect(GitHubRepositories.validName(" Mi app ñ.js ") == "Mi-app--.js")
+        #expect(ForgeRepositories.validName(" Mi app ñ.js ", for: .gitHub) == "Mi-app--.js")
+    }
+
+    @Test func createsRepositoriesOnGitLab() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let repositories = ForgeRepositories(.gitLab, session: URLSession(configuration: configuration)) { "secreto" }
+        for (isPrivate, visibility) in [(true, "private"), (false, "public")] {
+            #expect(try await repositories.create("dos", description: "x", isPrivate: isPrivate) == "https://gitlab.com/ana/dos.git")
+            let (request, body) = try #require(StubProtocol.requests.last)
+            #expect(request.url?.absoluteString == "https://gitlab.com/api/v4/projects")
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer secreto")
+            #expect(try JSONSerialization.jsonObject(with: body) as? [String: String]
+                == ["name": "dos", "path": "dos", "description": "x", "visibility": visibility])
+        }
+        let error = await #expect(throws: ForgeError.self) { try await repositories.create("repetido", description: "", isPrivate: true) }
+        #expect(error?.message == "name: has already been taken path: has already been taken")
+        #expect(ForgeRepositories.validName(" Mi app ñ.js ", for: .gitLab) == "Mi-app-js")
+        #expect(ForgeRepositories.validName("_.config-", for: .gitLab) == "config")
+        #expect(ForgeRepositories.validName("ñ", for: .gitLab).isEmpty)
     }
 
     @Test func listsTheRepositoriesOfEachAccount() async throws {

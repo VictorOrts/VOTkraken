@@ -77,10 +77,10 @@ extension RepositoryStore {
     }
 
     /// Adds the new remote and pushes the current branch, if it has commits.
-    func connect(to address: String) async {
-        let name = remotes.contains { $0.name == "origin" } ? "github" : "origin"
+    func connect(to address: String, on kind: ForgeKind) async {
+        let name = remotes.contains { $0.name == "origin" } ? kind.rawValue.lowercased() : "origin"
         let branch = status.headHash == nil ? nil : currentBranch?.name
-        await perform(tr("Publicando en GitHub"), recordsUndo: false) {
+        await perform(tr("Publicando en \(kind.rawValue)"), recordsUndo: false) {
             try await $0.addRemote(Remote(name: name, address: address))
             if let branch { try await $0.push(branch: branch, settingUpstreamOn: name) }
         }

@@ -77,7 +77,7 @@ struct VOTkrakenApp: App {
                     Divider()
                     Button("Guardar stash…") { app.selected?.sheet = .stash }
                     Button("Nuevo worktree…") { app.selected?.sheet = .worktree }.disabled(app.selected?.status.headHash == nil)
-                    Button("Publicar en GitHub…") { app.selected?.sheet = .publish }.disabled(app.selected?.remotes.isEmpty == false)
+                    Button("Publicar en GitHub o GitLab…") { app.selected?.sheet = .publish }.disabled(app.selected?.remotes.isEmpty == false)
                     Button("Git Flow…") { app.selected?.sheet = .gitFlow }
                     Button("Ramas apiladas…") { app.selected?.sheet = .stack }
                     Button("Comparar dos archivos…") { app.selected?.sheet = .compare(with: nil) }

@@ -203,7 +203,7 @@ struct SidebarView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
             if store.remotes.isEmpty {
-                Button("Publicar en GitHub…", systemImage: "icloud.and.arrow.up") { store.sheet = .publish }
+                Button("Publicar en GitHub o GitLab…", systemImage: "icloud.and.arrow.up") { store.sheet = .publish }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
             }
