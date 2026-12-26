@@ -40,6 +40,54 @@ import Testing
     }
 }
 
+@Suite struct CodemapDiagramTests {
+    private let map = Codemap(
+        sizes: Dictionary(uniqueKeysWithValues: ["App/Main.swift", "App/Store.swift", "Git/Client.swift", "Git/Runner.swift",
+                                                 "Git/Deep/Parser.swift", "Img/a.png", "README.md"].map { ($0, 100) }),
+        activity: [:],
+        dependencies: ["App/Main.swift": ["App/Store.swift"], "App/Store.swift": ["Git/Client.swift", "Git/Deep/Parser.swift"],
+                       "Git/Client.swift": ["Git/Runner.swift", "Git/Deep/Parser.swift"],
+                       "Git/Runner.swift": ["Git/Client.swift"]]) // A cycle.
+
+    @Test func nestsNodesWithoutOverlapsInReadingOrder() {
+        let root = map.tree(at: "")
+        let expanded = CodemapDiagram.initialExpansion(root)
+        #expect(expanded == ["App", "Git", "Git/Deep"]) // Img holds no code.
+        let diagram = CodemapDiagram(map, root: root, expanded: expanded, notes: ["README.md": "Empieza por aquí"])
+        let rects = Dictionary(uniqueKeysWithValues: diagram.nodes.map { ($0.path, $0.rect) })
+        #expect(rects.count == 10 && rects["Img/a.png"] == nil)
+        let bounds = CGRect(origin: .zero, size: diagram.size)
+        for (path, rect) in rects {
+            #expect(bounds.contains(rect), "\(path)")
+            let parent = (path as NSString).deletingLastPathComponent
+            if !parent.isEmpty { #expect(rects[parent]!.contains(rect), "\(path)") }
+            for (other, frame) in rects where other != path && !other.hasPrefix(path + "/") && !path.hasPrefix(other + "/") {
+                #expect(!rect.intersects(frame), "\(path) / \(other)")
+            }
+        }
+        // Users come before what they use: to the left, or above when the row is full.
+        for (user, used) in [("App", "Git"), ("App/Main.swift", "App/Store.swift")] {
+            let a = rects[user]!, b = rects[used]!
+            #expect(a.maxX < b.minX || a.maxY < b.minY, "\(user) / \(used)")
+        }
+    }
+
+    @Test func collapsedFoldersInheritTheArrowsOfTheirFiles() {
+        let diagram = CodemapDiagram(map, root: map.tree(at: ""), expanded: ["App"], notes: [:])
+        #expect(diagram.edges == [.init(source: "App/Main.swift", target: "App/Store.swift"),
+                                  .init(source: "App/Store.swift", target: "Git")])
+    }
+
+    @Test func classifiesFiles() {
+        let expected: [String: FileCategory] = [
+            "App/Views/Main.swift": .interface, "App/Store.swift": .logic, "AppTests/StoreTests.swift": .tests,
+            "web/util.test.ts": .tests, "A.xcassets/Contents.json": .assets, "package.json": .configuration,
+            ".gitignore": .configuration, "README.md": .documents, "src/latest/x.py": .logic,
+        ]
+        for (path, category) in expected { #expect(FileCategory(path: path) == category, "\(path)") }
+    }
+}
+
 /// Answers requests locally so the tests never reach GitHub.
 private final class StubProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var requests: [(URLRequest, Data)] = []

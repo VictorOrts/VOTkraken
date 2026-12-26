@@ -73,11 +73,17 @@ struct Codemap: Sendable {
     }
 }
 
-struct CodemapNode: Sendable {
+struct CodemapNode: Identifiable, Sendable {
     let path: String
     let weight: Double
     let children: [CodemapNode]
+    var id: String { path }
+    var name: String { (path as NSString).lastPathComponent }
     var isFolder: Bool { !children.isEmpty }
+    /// Folders first, as file browsers do; `nil` for files so outlines show no arrow.
+    var outline: [CodemapNode]? {
+        isFolder ? children.sorted { ($0.isFolder ? 0 : 1, $0.path) < ($1.isFolder ? 0 : 1, $1.path) } : nil
+    }
 }
 
 struct CodemapTile: Hashable, Sendable {

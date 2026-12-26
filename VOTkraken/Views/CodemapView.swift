@@ -3,27 +3,31 @@ import SwiftUI
 struct CodemapView: View {
     let store: RepositoryStore
 
-    private enum Coloring: String, CaseIterable {
-        case activity = "Actividad", folder = "Carpeta", changes = "Sin commit"
+    private enum Mode: String, CaseIterable {
+        case dependencies = "Dependencias", size = "Tamaño"
     }
 
-    @State private var directory = ""
-    @State private var coloring = Coloring.activity
+    @State private var mode = Mode.dependencies
+    @State private var coloring = CodemapColoring.category
+    @State private var tree: CodemapNode?
+    @State private var expanded: Set<String> = []
     @State private var selected: String?
-    @State private var hovered: String?
+    @State private var revealed: String?
+    @State private var directory = ""
     @State private var search = ""
 
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            if let map = store.codemap {
+            if let map = store.codemap, let tree {
                 if map.files.isEmpty {
                     ContentUnavailableView("Sin archivos con seguimiento", systemImage: "square.grid.3x3")
                 } else {
                     HSplitView {
-                        treemap(map).frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
-                        CodemapDetail(store: store, map: map, path: selected) { selected = $0 }
-                            .frame(minWidth: 260, idealWidth: 300, maxWidth: 440, maxHeight: .infinity)
+                        fileTree(map, tree).frame(minWidth: 150, idealWidth: 180, maxWidth: 220, maxHeight: .infinity)
+                        canvas(map, tree).frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                        CodemapDetail(store: store, map: map, path: selected, coloring: coloring) { reveal($0) }
+                            .frame(minWidth: 210, idealWidth: 240, maxWidth: 280, maxHeight: .infinity)
                             .background(Theme.panel)
                     }
                 }
@@ -31,22 +35,43 @@ struct CodemapView: View {
                 ProgressView("Analizando el repositorio…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .onAppear(perform: rebuildTree)
+        .onChange(of: store.isBuildingCodemap) { rebuildTree() }
+    }
+
+    private func rebuildTree() {
+        guard !store.isBuildingCodemap, let map = store.codemap else { return }
+        let isFirst = tree == nil
+        let root = map.tree(at: "")
+        tree = root
+        if isFirst { expanded = CodemapDiagram.initialExpansion(root) }
+    }
+
+    /// Selects a file and opens the folders that hide it.
+    private func reveal(_ path: String) {
+        var parent = (path as NSString).deletingLastPathComponent
+        while !parent.isEmpty {
+            expanded.insert(parent)
+            parent = (parent as NSString).deletingLastPathComponent
+        }
+        selected = path
+        revealed = path
     }
 
     private var toolbar: some View {
-        HStack(spacing: 6) {
-            Button(store.name) { directory = "" }.buttonStyle(.link)
-            let parts = directory.split(separator: "/")
-            ForEach(parts.indices, id: \.self) { index in
-                Text("›").foregroundStyle(.secondary)
-                Button(String(parts[index])) { directory = parts[...index].joined(separator: "/") }.buttonStyle(.link)
+        HStack(spacing: 10) {
+            Picker("Vista", selection: $mode) {
+                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            if mode == .size { breadcrumbs }
             Spacer()
-            TextField("Buscar archivo", text: $search).textFieldStyle(.roundedBorder).frame(width: 160)
-            Picker("Color", selection: $coloring) {
-                ForEach(Coloring.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            if mode == .dependencies {
+                Button("Plegar todo") { expanded = [] }.disabled(expanded.isEmpty)
             }
-            .pickerStyle(.segmented)
+            Picker("Color", selection: $coloring) {
+                ForEach(CodemapColoring.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
             .fixedSize()
             Button("Reanalizar", systemImage: "arrow.clockwise") { Task { await store.buildCodemap() } }
                 .labelStyle(.iconOnly)
@@ -58,14 +83,75 @@ struct CodemapView: View {
         .background(Theme.panel)
     }
 
-    private func treemap(_ map: Codemap) -> some View {
+    private var breadcrumbs: some View {
+        HStack(spacing: 6) {
+            Button(store.name) { directory = "" }.buttonStyle(.link)
+            let parts = directory.split(separator: "/")
+            ForEach(parts.indices, id: \.self) { index in
+                Text("›").foregroundStyle(.secondary)
+                Button(String(parts[index])) { directory = parts[...index].joined(separator: "/") }.buttonStyle(.link)
+            }
+        }
+    }
+
+    private func fileTree(_ map: Codemap, _ tree: CodemapNode) -> some View {
+        VStack(spacing: 0) {
+            TextField("Buscar archivo", text: $search).textFieldStyle(.roundedBorder).padding(8)
+            if search.isEmpty {
+                List(tree.outline ?? [], children: \.outline) { row($0.path, name: $0.isFolder ? $0.name + "/" : $0.name) }
+                    .scrollContentBackground(.hidden)
+            } else {
+                let matches = map.files.keys.filter { $0.localizedStandardContains(search) }.sorted()
+                List(matches.prefix(200), id: \.self) { row($0, name: $0) }
+                    .scrollContentBackground(.hidden)
+                    .overlay { if matches.isEmpty { Text("Sin resultados").foregroundStyle(.secondary) } }
+            }
+        }
+        .background(Theme.panel)
+    }
+
+    private func row(_ path: String, name: String) -> some View {
+        Button { reveal(path) } label: {
+            Text(name).font(.callout).lineLimit(1).truncationMode(.head)
+                .foregroundStyle(path == selected ? Theme.accent : .primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(path)
+    }
+
+    @ViewBuilder
+    private func canvas(_ map: Codemap, _ tree: CodemapNode) -> some View {
+        let palette = CodemapPalette(map: map, coloring: coloring,
+                                     changed: Set((store.status.staged + store.status.unstaged).map(\.path)))
+        switch mode {
+        case .dependencies:
+            CodemapDiagramView(
+                diagram: CodemapDiagram(map, root: tree, expanded: expanded, notes: store.codemapNotes),
+                palette: palette, selected: $selected, revealed: $revealed
+            ) { expanded.formSymmetricDifference([$0]) }
+        case .size:
+            TreemapView(map: map, palette: palette, directory: $directory, selected: $selected)
+        }
+    }
+}
+
+/// Files as blocks whose area is their size.
+private struct TreemapView: View {
+    let map: Codemap
+    let palette: CodemapPalette
+    @Binding var directory: String
+    @Binding var selected: String?
+    @State private var hovered: String?
+
+    var body: some View {
         GeometryReader { geometry in
             let tiles = Treemap.layout(map.tree(at: directory), in: CGRect(origin: .zero, size: geometry.size).insetBy(dx: 6, dy: 6))
-            let changed = Set((store.status.staged + store.status.unstaged).map(\.path))
             let related = selected.flatMap { map.files[$0] }.map { Set($0.dependencies + $0.dependents + [$0.path]) }
             Canvas { context, _ in
-                for tile in tiles { draw(tile, map: map, changed: changed, related: related, in: context) }
-                if let selected { drawLinks(from: selected, map: map, tiles: tiles, in: context) }
+                for tile in tiles { draw(tile, related: related, in: context) }
+                if let selected { drawLinks(from: selected, tiles: tiles, in: context) }
             }
             .contentShape(.rect)
             .onContinuousHover { phase in
@@ -90,7 +176,7 @@ struct CodemapView: View {
         tiles.last { $0.rect.contains(point) }
     }
 
-    private func draw(_ tile: CodemapTile, map: Codemap, changed: Set<String>, related: Set<String>?, in context: GraphicsContext) {
+    private func draw(_ tile: CodemapTile, related: Set<String>?, in context: GraphicsContext) {
         let rect = tile.rect.insetBy(dx: 0.75, dy: 0.75)
         guard rect.width > 0.5, rect.height > 0.5 else { return }
         let shape = Path(roundedRect: rect, cornerRadius: min(4, rect.width / 4))
@@ -103,10 +189,9 @@ struct CodemapView: View {
             return
         }
         let isDimmed = related.map { !$0.contains(tile.path) } ?? false
-            || !search.isEmpty && !tile.path.localizedStandardContains(search)
         var layer = context
         layer.opacity = isDimmed ? 0.18 : 1
-        layer.fill(shape, with: .color(color(tile.path, map: map, changed: changed)))
+        layer.fill(shape, with: .color(palette.color(tile.path, isFolder: false).opacity(0.55)))
         if tile.path == selected || tile.path == hovered {
             layer.stroke(shape, with: .color(.white), lineWidth: tile.path == selected ? 2 : 1)
         }
@@ -121,7 +206,7 @@ struct CodemapView: View {
                      at: CGPoint(x: rect.minX + 5, y: rect.minY + 3), anchor: .topLeading)
     }
 
-    private func drawLinks(from path: String, map: Codemap, tiles: [CodemapTile], in context: GraphicsContext) {
+    private func drawLinks(from path: String, tiles: [CodemapTile], in context: GraphicsContext) {
         guard let file = map.files[path] else { return }
         let frames = Dictionary(uniqueKeysWithValues: tiles.map { ($0.path, $0.rect) })
         guard let origin = frames[path] else { return }
@@ -139,33 +224,20 @@ struct CodemapView: View {
             }
         }
     }
-
-    private func color(_ path: String, map: Codemap, changed: Set<String>) -> Color {
-        switch coloring {
-        case .activity:
-            guard let file = map.files[path], file.activity > 0 else { return Color(hex: 0x3A4050) }
-            // Logarithmic: one very busy file should not flatten all the others.
-            let heat = log(Double(file.activity) + 1) / log(Double(map.maxActivity) + 1)
-            return Color(hue: 0.55 - 0.53 * heat, saturation: 0.65, brightness: 0.45 + 0.35 * heat)
-        case .folder:
-            let depth = directory.isEmpty ? 0 : directory.count + 1
-            let folder = path.dropFirst(depth).split(separator: "/").dropLast().first ?? ""
-            // A stable sum; Swift's hashValue changes on every launch.
-            return Theme.lane(folder.utf8.reduce(0) { ($0 * 31 + Int($1)) % 9973 }).opacity(0.55)
-        case .changes: return changed.contains(path) ? Theme.warning.opacity(0.8) : Color(hex: 0x3A4050)
-        }
-    }
 }
 
 private struct CodemapDetail: View {
     let store: RepositoryStore
     let map: Codemap
     let path: String?
+    let coloring: CodemapColoring
     let select: (String) -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                legend
+                Divider()
                 if let path, let file = map.files[path] {
                     Text((path as NSString).lastPathComponent).font(.title3.bold()).textSelection(.enabled)
                     Text(path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
@@ -174,14 +246,19 @@ private struct CodemapDetail: View {
                     Button("Mostrar en Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([store.client.root.appendingPathComponent(path)])
                     }
+                    NoteEditor(store: store, path: path).id(path)
                     list("Depende de", file.dependencies, Theme.accent)
                     list("Lo usan", file.dependents, Theme.warning)
                     Text("Relaciones aproximadas, a partir de imports y nombres de tipos.")
                         .font(.caption).foregroundStyle(.secondary)
+                } else if let path {
+                    Text((path as NSString).lastPathComponent + "/").font(.title3.bold())
+                    LabeledContent("Archivos", value: "\(map.files.keys.count { $0.hasPrefix(path + "/") })")
+                    NoteEditor(store: store, path: path).id(path)
                 } else {
                     Text("Resumen").font(.title3.bold())
                     LabeledContent("Archivos", value: "\(map.files.count)")
-                    Text("El tamaño de cada bloque es el del archivo. Pulsa una carpeta para entrar o un archivo para ver sus relaciones.")
+                    Text("Las flechas van de cada archivo a lo que usa. Pulsa una carpeta para abrirla o cerrarla. Arrastra para moverte y pellizca para acercar.")
                         .foregroundStyle(.secondary)
                     list("Más activos", top { $0.activity }, Theme.warning)
                     list("Más usados por otros", top { $0.dependents.count }, Theme.accent)
@@ -189,6 +266,44 @@ private struct CodemapDetail: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var legend: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Leyenda").font(.headline)
+            switch coloring {
+            case .category:
+                ForEach(FileCategory.allCases, id: \.self) { key($0.rawValue, $0.color) }
+            case .activity:
+                HStack {
+                    Text("Menos")
+                    LinearGradient(colors: stride(from: 0.0, through: 1, by: 0.25).map {
+                        Color(hue: 0.55 - 0.53 * $0, saturation: 0.7, brightness: 0.6 + 0.35 * $0)
+                    }, startPoint: .leading, endPoint: .trailing).frame(height: 8).clipShape(.capsule)
+                    Text("Más")
+                }
+                .font(.caption)
+            case .changes:
+                key("Con cambios sin commit", Theme.warning)
+                key("Sin cambios", Color(hex: 0x6B7382))
+            }
+            if path != nil {
+                key("Lo que usa", Theme.accent, isLine: true)
+                key("Quién lo usa", Theme.warning, isLine: true)
+            }
+        }
+    }
+
+    private func key(_ text: String, _ color: Color, isLine: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            if isLine {
+                color.frame(width: 13, height: 2)
+            } else {
+                RoundedRectangle(cornerRadius: 3).fill(color.opacity(0.2)).stroke(color).frame(width: 13, height: 13)
+            }
+            Text(text).font(.callout)
         }
     }
 
@@ -211,6 +326,28 @@ private struct CodemapDetail: View {
                     .buttonStyle(.plain)
                     .help(path)
                 }
+            }
+        }
+    }
+}
+
+private struct NoteEditor: View {
+    let store: RepositoryStore
+    let path: String
+    @State private var text: String
+
+    init(store: RepositoryStore, path: String) {
+        self.store = store
+        self.path = path
+        _text = State(initialValue: store.codemapNotes[path] ?? "")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Nota").font(.headline)
+            TextField("Qué hace y por qué existe", text: $text, axis: .vertical).lineLimit(2...6).textFieldStyle(.roundedBorder)
+            if text != store.codemapNotes[path] ?? "" {
+                Button("Guardar nota") { Task { await store.setCodemapNote(text, for: path) } }.controlSize(.small)
             }
         }
     }

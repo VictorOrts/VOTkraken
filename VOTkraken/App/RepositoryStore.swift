@@ -103,6 +103,7 @@ final class RepositoryStore: Identifiable {
 
     private(set) var codemap: Codemap?
     private(set) var isBuildingCodemap = false
+    private(set) var codemapNotes: [String: String] = [:]
 
     private(set) var review: ReviewTarget?
     private(set) var reviewFiles: [FileChange] = []
@@ -423,7 +424,22 @@ final class RepositoryStore: Identifiable {
         guard !isBuildingCodemap else { return }
         isBuildingCodemap = true
         defer { isBuildingCodemap = false }
-        do { codemap = try await Codemap.build(client) } catch { errorMessage = error.localizedDescription }
+        do {
+            codemapNotes = CodemapNotes.load(try await client.gitDirectory())
+            codemap = try await Codemap.build(client)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func setCodemapNote(_ note: String, for path: String) async {
+        let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        codemapNotes[path] = text.isEmpty ? nil : text
+        do {
+            try CodemapNotes.save(codemapNotes, in: try await client.gitDirectory())
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     // MARK: Review

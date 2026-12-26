@@ -53,7 +53,8 @@
 - [ ] Stash parcial
 
 ## 7. Ideas de GitKraken y GitHub
-- [x] Codemap: mapa de archivos por tamaño, actividad y cambios, con dependencias aproximadas
+- [x] Codemap: diagrama de carpetas y archivos con flechas de dependencia, leyenda y notas; vista alternativa por tamaño
+- [ ] Codemap: recorridos guiados y vistas guardadas
 - [x] Ocultar y aislar ramas en el grafo
 - [x] Aviso de conflictos antes de fusionar con la rama principal
 - [x] Revisión de una rama con comentarios por línea, archivos vistos y exportación a Markdown
