@@ -92,6 +92,77 @@ import XCTest
         add(capture)
     }
 
+    /// Leaves `main` with a tag and `rama` with two more commits.
+    private func makeBranch() throws {
+        try git("tag", "v1.0")
+        try git("switch", "-c", "rama")
+        for name in ["b", "c"] {
+            try write(name, name + ".txt")
+            try git("add", "-A")
+            try git("commit", "-m", "Añade \(name)")
+        }
+        try git("switch", "main")
+    }
+
+    private func merge(_ way: String, in app: XCUIApplication) {
+        let branch = app.buttons["rama"].firstMatch
+        wait(for: branch)
+        branch.rightClick()
+        let menu = app.menuItems["Fusionar de otra forma"].firstMatch
+        wait(for: menu)
+        menu.hover()
+        let item = app.menuItems[way].firstMatch
+        wait(for: item)
+        item.click()
+    }
+
+    func testMergesWithAMergeCommit() throws {
+        try makeBranch()
+        let app = launch()
+        // The tag shares its commit with the branch and has to be seen as well.
+        wait(for: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'main' AND label CONTAINS 'v1.0' AND label CONTAINS 'Primer commit'")).firstMatch)
+        merge("Siempre con commit de merge", in: app)
+        wait(for: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Merge branch 'rama'")).firstMatch)
+        XCTAssertEqual(try git("rev-list", "--count", "--merges", "main"), "1")
+    }
+
+    func testSquashesABranch() throws {
+        try makeBranch()
+        let app = launch()
+        merge("En un solo commit (squash)", in: app)
+        let commit = app.buttons["Commit de 2 archivos"].firstMatch
+        wait(for: commit)
+        XCTAssertEqual(app.textFields["Mensaje del commit"].firstMatch.value as? String, "Fusiona rama")
+        commit.click()
+        wait(for: app.staticTexts["No hay cambios sin commit."].firstMatch)
+        XCTAssertEqual(try git("log", "-1", "--format=%B"), "Fusiona rama\n\n- Añade b\n- Añade c")
+        XCTAssertEqual(try git("rev-list", "--count", "main"), "2")
+    }
+
+    func testWarnsBeforeQuittingWhileGitWorks() throws {
+        // Git runs this as a shell command every time it reads a file to stage, so nothing has to be executable.
+        try git("config", "filter.lento.clean", "sleep 8; cat")
+        try write("*.txt filter=lento\n", ".gitattributes")
+        try git("add", ".gitattributes")
+        try git("commit", "-m", "Filtro lento")
+        let app = launch()
+        let changes = app.buttons["Cambios"].firstMatch
+        wait(for: changes)
+        changes.click()
+        try write("dos\n", "b.txt")
+        let stage = app.buttons["Preparar todo"].firstMatch
+        wait(for: stage)
+        stage.click()
+        app.typeKey("q", modifierFlags: .command)
+        let keepWaiting = app.buttons["Esperar"].firstMatch
+        wait(for: keepWaiting)
+        keepWaiting.click()
+        // The app goes on and so does git.
+        let commit = app.buttons["Commit de 1 archivo"].firstMatch
+        XCTAssertTrue(commit.waitForExistence(timeout: 20))
+        XCTAssertEqual(try git("diff", "--cached", "--name-only"), "b.txt")
+    }
+
     func testAccessibility() throws {
         try write("dos\n", "b.txt")
         let app = launch()
