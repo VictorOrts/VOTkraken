@@ -21,14 +21,43 @@ struct DetailPanel: View {
 private struct CommitPanel: View {
     let store: RepositoryStore
     let detail: CommitDetail
+    @State private var showsTree = false
+
+    private var stash: Stash? { store.stashes.first { $0.hash == detail.commit.hash } }
 
     var body: some View {
+        VStack(spacing: 0) {
+            Picker("Contenido", selection: $showsTree) {
+                Text("Cambios").tag(false)
+                Text("Todos los archivos").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+            .padding(.horizontal, 14).padding(.top, 10)
+            if showsTree { FileTreePanel(store: store, hash: detail.commit.hash) } else { changes }
+        }
+    }
+
+    @ViewBuilder
+    private var signature: some View {
+        switch store.signature {
+        case .none: EmptyView()
+        case .good(let signer): Label("Firma válida\(signer.isEmpty ? "" : tr(" de \(signer)"))", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.added)
+        case .bad: Label("Firma no válida", systemImage: "xmark.seal.fill").foregroundStyle(Theme.removed)
+        case .unverified: Label("Firmado, sin poder comprobarlo", systemImage: "seal").foregroundStyle(.secondary)
+        }
+    }
+
+    private var changes: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if !store.status.isClean {
-                    Button("Ver \(fileCount(store.status.changedFileCount)) sin commit") {
-                        Task { await store.select(.wip) }
+                if let stash {
+                    HStack {
+                        Button("Aplicar") { Task { await store.apply(stash) } }
+                        Button("Recuperar (pop)") { Task { await store.pop(stash) } }
+                        Spacer()
+                        Button("Eliminar…", role: .destructive) { store.confirmDrop(stash) }
                     }
+                    .disabled(store.isBusy)
                 }
                 Text(detail.message).textSelection(.enabled)
                 Divider()
@@ -39,6 +68,7 @@ private struct CommitPanel: View {
                         .foregroundStyle(.secondary)
                     Text(detail.commit.hash).font(.caption.monospaced()).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle)
+                    signature.font(.caption)
                     HStack {
                         ForEach(detail.commit.parents, id: \.self) { parent in
                             Button("Padre \(parent.prefix(7))") { Task { await store.select(.commit(parent)) } }
@@ -48,10 +78,15 @@ private struct CommitPanel: View {
                 }
                 .textSelection(.enabled)
                 Divider()
-                Text("Cambios: \(fileCount(detail.files.count))").font(.headline)
+                Text("Cambios: \(fileCount(detail.files.count + store.stashUntracked.count))").font(.headline)
                 LazyVStack(spacing: 0) {
                     ForEach(detail.files) { file in
                         FileRow(store: store, selection: FileSelection(file: file, source: .commit(detail.commit.hash)))
+                    }
+                    if detail.commit.parents.count == 3 {
+                        ForEach(store.stashUntracked) { file in
+                            FileRow(store: store, selection: FileSelection(file: file, source: .commit(detail.commit.parents[2])))
+                        }
                     }
                 }
             }
@@ -64,20 +99,40 @@ private struct StagingPanel: View {
     @Bindable var store: RepositoryStore
     @AppStorage("pushAfterCommit") private var pushAfterCommit = false
 
+    @State private var recentMessages: [String] = []
+    @State private var template: String?
+
+    /// Other people in the loaded history, most recent first.
+    private var coauthors: [String] {
+        var seen: Set<String> = []
+        return store.graph.rows.lazy.map(\.commit).filter { !$0.isWIP && seen.insert($0.email).inserted }
+            .prefix(15).map { "\($0.author) <\($0.email)>" }
+    }
+
+    private func addCoauthor(_ person: String) {
+        let line = "Co-authored-by: \(person)"
+        guard !store.commitMessage.contains(line) else { return }
+        // Trailers go together after a blank line.
+        let hasTrailers = store.commitMessage.split(separator: "\n").last?.hasPrefix("Co-authored-by: ") == true
+        store.commitMessage += (hasTrailers ? "\n" : "\n\n") + line
+    }
+
     private var willPush: Bool { pushAfterCommit && store.canPushAfterCommit }
 
     private var commitTitle: String {
-        if store.isAmending { return "Corregir commit" }
-        return (willPush ? "Commit y push de " : "Commit de ") + fileCount(store.status.staged.count)
+        if store.isAmending { return tr("Corregir commit") }
+        return (willPush ? tr("Commit y push de ") : tr("Commit de ")) + fileCount(store.status.staged.count)
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            section("Sin preparar", files: store.status.unstaged, source: .unstaged, button: "Preparar todo") {
+            section(tr("Sin preparar"), files: store.status.unstaged, source: .unstaged, button: tr("Preparar todo"),
+                    empty: tr("Todo está preparado")) {
                 await store.stage(store.status.unstaged)
             }
             Divider()
-            section("Preparados", files: store.status.staged, source: .staged, button: "Quitar todo") {
+            section(tr("Preparados"), files: store.status.staged, source: .staged, button: tr("Quitar todo"),
+                    empty: tr("Prepara archivos para incluirlos en el commit")) {
                 await store.unstage(store.status.staged)
             }
             Divider()
@@ -85,7 +140,7 @@ private struct StagingPanel: View {
         }
     }
 
-    private func section(_ title: String, files: [FileChange], source: DiffSource, button: String,
+    private func section(_ title: String, files: [FileChange], source: DiffSource, button: String, empty: String,
                          action: @escaping () async -> Void) -> some View {
         VStack(spacing: 0) {
             HStack {
@@ -96,14 +151,48 @@ private struct StagingPanel: View {
                     .disabled(files.isEmpty || store.isBusy)
             }
             .padding(10)
-            ScrollView {
+            // An empty list gives its space to the other one.
+            if files.isEmpty {
+                Text(empty).font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .bottom], 10)
+            } else { ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(files) { FileRow(store: store, selection: FileSelection(file: $0, source: source)) }
                 }
                 .padding(.horizontal, 6)
+            } }
+        }
+        .frame(maxHeight: files.isEmpty ? nil : .infinity)
+    }
+
+    private var messageTools: some View {
+        let length = store.commitMessage.prefix { $0 != "\n" }.count
+        return HStack {
+            Menu("Mensajes recientes", systemImage: "clock") {
+                ForEach(recentMessages, id: \.self) { message in
+                    Button(String(message.prefix { $0 != "\n" }.prefix(70))) { store.commitMessage = message }
+                }
+            }
+            .disabled(recentMessages.isEmpty).help("Mensajes recientes")
+            Menu("Coautores", systemImage: "person.2") {
+                ForEach(coauthors, id: \.self) { person in Button(person) { addCoauthor(person) } }
+            }
+            .help("Añadir un coautor")
+            if let template {
+                Button("Plantilla", systemImage: "doc.text") { store.commitMessage = template }.help("Usar la plantilla de git")
+            }
+            Spacer()
+            if length > 0 {
+                Text("\(length)").monospacedDigit().foregroundStyle(length > 72 ? Theme.warning : .secondary)
+                    .help("Letras del título. Con más de 72, GitHub lo corta.")
             }
         }
-        .frame(maxHeight: .infinity)
+        .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.borderless).fixedSize(horizontal: false, vertical: true)
+        .font(.caption)
+        .task(id: store.status.headHash) {
+            recentMessages = (try? await store.client.recentMessages()) ?? []
+            template = await store.client.commitTemplate()
+        }
     }
 
     private var commitBox: some View {
@@ -114,6 +203,7 @@ private struct StagingPanel: View {
                 .padding(8)
                 .background(Theme.background, in: .rect(cornerRadius: 6))
                 .overlay { RoundedRectangle(cornerRadius: 6).stroke(Theme.border) }
+            messageTools
             Toggle("Corregir el último commit (amend)", isOn: Binding(
                 get: { store.isAmending }, set: { value in Task { await store.setAmending(value) } }
             ))
@@ -179,8 +269,26 @@ struct FileRow: View {
                     Button("Descartar cambios…", role: .destructive) { store.confirmDiscard(file) }
                 }
             case .staged: Button("Quitar de preparados") { Task { await store.unstage([file]) } }
-            case .commit, .range: EmptyView()
+            case .commit(let hash): Button("Restaurar esta versión…") { store.confirmRestore(file.path, from: hash) }.disabled(file.kind == .deleted)
+            case .range: EmptyView()
             }
+            if file.kind == .untracked {
+                Menu("Ignorar") {
+                    Button("Este archivo") { Task { await store.ignore(GitClient.ignorePattern(for: file.path)) } }
+                    if case let type = (file.path as NSString).pathExtension, !type.isEmpty {
+                        Button("Todos los .\(type)") { Task { await store.ignore("*.\(type)") } }
+                    }
+                    if !file.directory.isEmpty {
+                        Button("La carpeta \(file.directory)/") { Task { await store.ignore(GitClient.ignorePattern(for: file.directory) + "/") } }
+                    }
+                }
+            }
+            Divider()
+            Button("Abrir en el editor") { ExternalApp.openInEditor(store.client.root.appendingPathComponent(file.path)) }
+            if ![.untracked, .conflicted].contains(file.kind) {
+                Button("Comparar con herramienta externa") { Task { await store.openDiffTool(selection) } }
+            }
+            Button("Copiar ruta") { ExternalApp.copy(file.path) }
             Button("Mostrar en Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([store.client.root.appendingPathComponent(file.path)])
             }

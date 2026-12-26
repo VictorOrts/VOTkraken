@@ -5,6 +5,7 @@ struct ReviewOverview: View {
     let store: RepositoryStore
     @State private var base = ""
     @State private var head = ""
+    @State private var isDirect = false
 
     private var names: [String] {
         store.references.branches.map(\.name) + store.references.remoteBranches.map(\.fullName)
@@ -12,6 +13,9 @@ struct ReviewOverview: View {
 
     var body: some View {
         if let review = store.review {
+            if review.pullRequest != nil {
+                PullRequestOverview(store: store, review: review)
+            } else {
             VStack(spacing: 14) {
                 Image(systemName: "text.magnifyingglass").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.accent)
                 Text(review.title).font(.title2.bold()).multilineTextAlignment(.center)
@@ -20,16 +24,13 @@ struct ReviewOverview: View {
                     Text("Vistos \(store.draft.viewed.count) de \(store.reviewFiles.count)")
                 }
                 .frame(width: 280)
-                if let body = review.pullRequest?.body, !body.isEmpty {
-                    ScrollView { Text(body).textSelection(.enabled).frame(maxWidth: 620, alignment: .leading) }
-                        .frame(maxHeight: 260)
-                }
                 Text(store.reviewFiles.isEmpty ? "No hay cambios entre estas ramas."
                      : "Elige un archivo. En el diff, pulsa el número de una línea para comentarla.")
                     .foregroundStyle(.secondary)
             }
             .padding(30)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         } else {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Revisar una rama").font(.title2.bold())
@@ -38,8 +39,10 @@ struct ReviewOverview: View {
                 Form {
                     Picker("Base", selection: $base) { ForEach(names, id: \.self) { Text($0).tag($0) } }
                     Picker("Rama", selection: $head) { ForEach(names, id: \.self) { Text($0).tag($0) } }
+                    Toggle("Comparar directamente", isOn: $isDirect)
+                        .help("Todas las diferencias entre las dos, no solo lo que aporta la rama")
                 }
-                Button("Empezar revisión") { Task { await store.startReview(base: base, head: head) } }
+                Button("Empezar revisión") { Task { await store.startReview(base: base, head: head, isDirect: isDirect) } }
                     .buttonStyle(.borderedProminent)
                     .disabled(base.isEmpty || head.isEmpty || base == head)
             }
@@ -112,9 +115,9 @@ struct ReviewPanel: View {
                     .lineLimit(3...6)
                     .textFieldStyle(.roundedBorder)
                 Picker("Veredicto", selection: $verdict) {
-                    ForEach(ReviewVerdict.allCases, id: \.self) { Text($0.title).tag($0) }
+                    ForEach(store.forge?.features.verdicts ?? [.comment], id: \.self) { Text($0.title).tag($0) }
                 }
-                Button { isConfirming = true } label: { Text("Enviar a GitHub…").frame(maxWidth: .infinity) }
+                Button { isConfirming = true } label: { Text("Enviar a \(store.forgeName)…").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
                     .disabled(isSending || (verdict != .approve && summary.isEmpty))
                     .help("Comentar y pedir cambios necesitan un resumen")
@@ -131,7 +134,7 @@ struct ReviewPanel: View {
             }
             Button("Cancelar", role: .cancel) {}
         } message: {
-            Text("\(verdict.title), con \(store.draft.comments.count) comentarios en líneas. Será visible en GitHub.")
+            Text("\(verdict.title), con \(store.draft.comments.count) comentarios en líneas. Será visible en \(store.forgeName).")
         }
     }
 }
@@ -155,9 +158,12 @@ struct CommentBubble: View {
 }
 
 struct CommentEditor: View {
-    let save: (String) -> Void
+    var indent: CGFloat = 112
+    /// Returns whether it was saved; otherwise the text stays to try again.
+    let save: (String) async -> Bool
     let cancel: () -> Void
     @State private var text = ""
+    @State private var isSaving = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -166,16 +172,205 @@ struct CommentEditor: View {
                 .focused($isFocused)
             HStack {
                 Button("Cancelar", action: cancel)
-                Button("Añadir") { save(text) }
+                Button("Añadir") {
+                    isSaving = true
+                    Task {
+                        _ = await save(text)
+                        isSaving = false
+                    }
+                }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
-                    .disabled(text.allSatisfy(\.isWhitespace))
+                    .disabled(isSaving || text.allSatisfy(\.isWhitespace))
             }
             .controlSize(.small)
         }
         .padding(10)
         .background(Theme.raised, in: .rect(cornerRadius: 6))
-        .padding(.leading, 112).padding(.trailing, 12).padding(.vertical, 4)
+        .padding(.leading, indent).padding(.trailing, indent > 0 ? 12 : 0).padding(.vertical, 4)
         .onAppear { isFocused = true }
+    }
+}
+
+/// Description, state, conversation and merge of a pull request.
+private struct PullRequestOverview: View {
+    let store: RepositoryStore
+    let review: ReviewTarget
+    @State private var isWriting = false
+
+    /// GitHub adds an empty "commented" review for every loose line comment.
+    private var reviews: [PublishedReview] {
+        (store.conversation?.reviews ?? []).filter { $0.state != "COMMENTED" || $0.body?.isEmpty == false }
+    }
+
+    /// Threads whose line no longer exists, so the diff cannot show them.
+    private var outdated: [PublishedComment] {
+        (store.conversation?.lineComments ?? []).filter { $0.inReplyToId == nil && $0.line == nil }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(review.title).font(.title2.bold()).textSelection(.enabled)
+                Text("\(review.pullRequest?.user?.login ?? "?") · \(review.headName) → \(review.pullRequest?.base.ref ?? "") · vistos \(store.draft.viewed.count) de \(store.reviewFiles.count)")
+                    .foregroundStyle(.secondary)
+                MergeBar(store: store)
+                if let body = review.pullRequest?.body, !body.isEmpty { card { MarkdownText(text: body) } }
+                if store.conversation == nil { ProgressView() }
+                ForEach(reviews) { item in
+                    card {
+                        header(item.user, item.submittedAt, label(item.state))
+                        if let body = item.body, !body.isEmpty { MarkdownText(text: body) }
+                    }
+                }
+                ForEach(store.conversation?.comments ?? []) { comment in
+                    card {
+                        header(comment.user, comment.createdAt, "")
+                        MarkdownText(text: comment.body ?? "")
+                    }
+                }
+                if !outdated.isEmpty {
+                    Text("Comentarios en código que ya cambió").font(.headline)
+                    ForEach(outdated) { comment in
+                        Text(comment.path ?? "").font(.caption.monospaced()).foregroundStyle(.secondary)
+                        PublishedThread(store: store, first: comment, indent: 0)
+                    }
+                }
+                if isWriting {
+                    CommentEditor(indent: 0) { text in
+                        let sent = await store.publishComment(text)
+                        if sent { isWriting = false }
+                        return sent
+                    } cancel: { isWriting = false }
+                } else {
+                    Button("Comentar en \(store.forgeName)") { isWriting = true }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func card(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8, content: content)
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.panel, in: .rect(cornerRadius: 8))
+    }
+
+    private func header(_ user: PullRequest.User?, _ date: Date?, _ note: String) -> some View {
+        HStack {
+            Text(user?.login ?? tr("usuario eliminado")).bold()
+            Text(note).foregroundStyle(note == tr("aprobó") ? Theme.added : Theme.warning)
+            Spacer()
+            if let date { Text(date, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+
+    private func label(_ state: String) -> String {
+        switch state {
+        case "APPROVED": tr("aprobó")
+        case "CHANGES_REQUESTED": tr("pidió cambios")
+        case "DISMISSED": tr("revisión descartada")
+        default: ""
+        }
+    }
+}
+
+private struct MergeBar: View {
+    let store: RepositoryStore
+
+    private var message: (text: String, color: Color) {
+        guard let state = store.mergeState else { return (tr("Comprobando…"), .secondary) }
+        if state.merged == true { return (tr("Ya está fusionada"), Theme.added) }
+        return switch (state.mergeable, state.mergeableState) {
+        case (nil, _): (tr("\(store.forgeName) todavía lo está calculando"), .secondary)
+        case (false, _): (tr("Hay conflictos con la rama base"), Theme.removed)
+        case (_, "blocked"): (tr("Faltan aprobaciones o checks obligatorios"), Theme.warning)
+        case (_, "behind"): (tr("La rama va por detrás de la base"), Theme.warning)
+        case (_, "draft"): (tr("Es un borrador"), Theme.warning)
+        case (_, "unstable"): (tr("Se puede fusionar, pero fallan checks"), Theme.warning)
+        default: (tr("Lista para fusionar"), Theme.added)
+        }
+    }
+
+    private var canMerge: Bool {
+        guard let state = store.mergeState else { return false }
+        return state.mergeable == true && state.merged != true && !["blocked", "draft"].contains(state.mergeableState)
+    }
+
+    var body: some View {
+        HStack {
+            Circle().fill(message.color).frame(width: 9, height: 9)
+            Text(message.text)
+            Spacer()
+            Button("Actualizar") { Task { await store.loadConversation() } }
+            Menu("Fusionar…") {
+                ForEach(store.forge?.features.mergeMethods ?? [], id: \.self) { method in
+                    Button(method.title) { store.confirmMerge(method) }
+                }
+            }
+            .fixedSize()
+            .disabled(!canMerge || store.isBusy)
+        }
+        .padding(12)
+        .background(Theme.raised, in: .rect(cornerRadius: 8))
+    }
+}
+
+/// A line comment from GitHub with its replies.
+struct PublishedThread: View {
+    let store: RepositoryStore
+    let first: PublishedComment
+    var indent: CGFloat = 112
+    @State private var isReplying = false
+    @State private var showsResolved = false
+
+    var body: some View {
+        let replies = (store.conversation?.lineComments ?? []).filter { $0.inReplyToId == first.id }
+        VStack(alignment: .leading, spacing: 10) {
+            if first.isResolved == true, !showsResolved {
+                Button("Conversación resuelta · \(replies.count + 1)", systemImage: "checkmark.circle") { showsResolved = true }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Mostrar la conversación")
+            } else { content(replies) }
+        }
+        .font(.callout)
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.panel, in: .rect(cornerRadius: 6))
+        .overlay { RoundedRectangle(cornerRadius: 6).stroke(Theme.accent.opacity(0.4)) }
+        .padding(.leading, indent).padding(.trailing, indent > 0 ? 12 : 0).padding(.vertical, 4)
+    }
+
+    private func content(_ replies: [PublishedComment]) -> some View {
+        Group {
+            ForEach([first] + replies) { comment in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text(comment.user?.login ?? tr("usuario eliminado")).bold()
+                        Text(comment.createdAt, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    MarkdownText(text: comment.body ?? "")
+                }
+            }
+            if isReplying {
+                CommentEditor(indent: 0) { text in
+                    let sent = await store.publishComment(text, replyingTo: first)
+                    if sent { isReplying = false }
+                    return sent
+                } cancel: { isReplying = false }
+            } else {
+                HStack {
+                    Button("Responder en \(store.forgeName)") { isReplying = true }
+                    if let suggestion = Suggestion(first), let path = first.path {
+                        Button("Aplicar sugerencia") { Task { await store.apply(suggestion, to: path) } }.disabled(store.isBusy)
+                            .help("Cambia el archivo en tu copia; el commit lo haces tú")
+                    }
+                    if let isResolved = first.isResolved {
+                        Button(isResolved ? "Reabrir" : "Marcar como resuelto") { Task { await store.setResolved(!isResolved, first) } }
+                    }
+                }
+                .controlSize(.small)
+            }
+        }
     }
 }

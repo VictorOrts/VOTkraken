@@ -2,44 +2,129 @@ import SwiftUI
 
 struct SidebarView: View {
     let store: RepositoryStore
+    @Environment(AppModel.self) private var app
     @State private var editedRemote: RemoteEdit?
+    @State private var isAddingWorktree = false
+    @AppStorage("sidebar.worktrees") private var showWorktrees = true
+    @AppStorage("sidebar.submodules") private var showSubmodules = true
     @AppStorage("sidebar.remotes") private var showRemotes = false
     @AppStorage("sidebar.local") private var showLocal = true
     @AppStorage("sidebar.remote") private var showRemote = true
     @AppStorage("sidebar.tags") private var showTags = false
     @AppStorage("sidebar.stashes") private var showStashes = true
 
+    @AppStorage("sidebar.pins") private var showPins = true
+    @State private var filter = ""
+    @State private var collapsed: Set<String> = []
+
     var body: some View {
         List {
-            Section("Local · \(store.references.branches.count)", isExpanded: $showLocal) {
-                ForEach(store.references.branches) { branch in
-                    row(ref: branch.fullRef, hash: branch.hash) { Task { await store.checkout(branch) } } label: { localLabel(branch) }
-                        .contextMenu { menu(for: branch) }
-                        .draggable(branch.name)
-                        .dropDestination(for: String.self) { names, _ in
-                            guard let source = names.first, source != branch.name,
-                                  store.references.branches.contains(where: { $0.name == source }) else { return false }
-                            store.branchDrop = BranchDrop(source: source, target: branch.name)
-                            return true
-                        }
+            Section { navigation }
+            Section {
+                TextField("Filtrar ramas y etiquetas", text: $filter).textFieldStyle(.roundedBorder)
+            }
+            Group { references }.disabled(store.isBusy)
+        }
+        .listStyle(.sidebar)
+        .sheet(isPresented: $isAddingWorktree) {
+            WorktreeSheet(store: store) { folder in Task { await app.open(folder) } }
+        }
+        .sheet(item: $editedRemote) { RemoteSheet(store: store, edit: $0) }
+    }
+
+    @ViewBuilder
+    private var navigation: some View {
+        ForEach(Workspace.allCases, id: \.self) { section in
+            navigationRow(tr(title: section.rawValue), section.symbol, isActive: store.workspace == section, badge: badge(section)) {
+                await store.setWorkspace(section)
+            }
+        }
+    }
+
+    private func badge(_ section: Workspace) -> Int {
+        switch section {
+        case .changes: store.status.changedFileCount
+        case .pullRequests: store.pullRequests?.count ?? 0
+        case .issues: store.issues?.count ?? 0
+        case .graph, .codemap, .review: 0
+        }
+    }
+
+    private func navigationRow(_ title: String, _ symbol: String, isActive: Bool, badge: Int,
+                               action: @escaping () async -> Void) -> some View {
+        Button { Task { await action() } } label: {
+            Label(title, systemImage: symbol)
+                .fontWeight(isActive ? .semibold : .regular)
+                .foregroundStyle(isActive ? Theme.accent : .primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .badge(badge)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
+    private func matches(_ name: String) -> Bool { filter.isEmpty || name.localizedStandardContains(filter) }
+
+    /// Folders by slashes, or a flat list while filtering.
+    private func nodes(_ names: [String]) -> [PathNode] {
+        filter.isEmpty ? PathNode.tree(names) : names.filter(matches).map { PathNode(id: $0, name: $0) }
+    }
+
+    private func branchRow(_ branch: Branch, title: String) -> some View {
+        row(ref: branch.fullRef, hash: branch.hash) { Task { await store.checkout(branch) } } label: { localLabel(branch, title: title) }
+            .contextMenu { menu(for: branch) }
+            .draggable(branch.name)
+            .dropDestination(for: String.self) { names, _ in
+                guard let source = names.first, source != branch.name,
+                      store.references.branches.contains(where: { $0.name == source }) else { return false }
+                store.branchDrop = BranchDrop(source: source, target: branch.name)
+                return true
+            }
+    }
+
+    private func remoteRow(_ branch: RemoteBranch, title: String) -> some View {
+        row(ref: branch.fullRef, hash: branch.hash) { Task { await store.checkout(branch) } } label: {
+            Label(title, systemImage: "cloud").lineLimit(1).truncationMode(.middle).help(branch.fullName)
+        }
+        .contextMenu {
+            Button("Checkout") { Task { await store.checkout(branch) } }
+            mergeButtons(branch.fullName)
+            visibilityButtons(branch.fullRef)
+            pinButton(branch.fullRef)
+            Divider()
+            Button("Eliminar del remoto…", role: .destructive) { store.confirmDelete(branch) }
+        }
+    }
+
+    private func pinButton(_ ref: String) -> some View {
+        Button(store.pins.contains(ref) ? "Dejar de fijar" : "Fijar arriba") { store.togglePin(ref) }
+    }
+
+    @ViewBuilder
+    private var references: some View {
+            let local = Dictionary(store.references.branches.map { ($0.name, $0) }) { first, _ in first }
+            let remote = Dictionary(store.references.remoteBranches.map { ($0.fullName, $0) }) { first, _ in first }
+            let pinned = store.references.branches.filter { store.pins.contains($0.fullRef) }
+            let pinnedRemote = store.references.remoteBranches.filter { store.pins.contains($0.fullRef) }
+            if filter.isEmpty, !pinned.isEmpty || !pinnedRemote.isEmpty {
+                Section("Fijadas · \(pinned.count + pinnedRemote.count)", isExpanded: $showPins) {
+                    ForEach(pinned) { branchRow($0, title: $0.name) }
+                    ForEach(pinnedRemote) { remoteRow($0, title: $0.fullName) }
                 }
             }
-            Section("Remoto · \(store.references.remoteBranches.count)", isExpanded: $showRemote) {
-                ForEach(store.references.remoteBranches) { branch in
-                    row(ref: branch.fullRef, hash: branch.hash) { Task { await store.checkout(branch) } } label: {
-                        Label(branch.fullName, systemImage: "cloud").lineLimit(1).truncationMode(.middle)
-                    }
-                    .contextMenu {
-                        Button("Checkout") { Task { await store.checkout(branch) } }
-                        mergeButtons(branch.fullName)
-                        visibilityButtons(branch.fullRef)
-                        Divider()
-                        Button("Eliminar del remoto…", role: .destructive) { store.confirmDelete(branch) }
-                    }
+            Section("Local · \(local.count)", isExpanded: $showLocal) {
+                RefTree(nodes: nodes(store.references.branches.map(\.name)), prefix: "local:", collapsed: $collapsed) { node in
+                    if let branch = local[node.id] { branchRow(branch, title: node.name) }
+                }
+            }
+            Section("Remoto · \(remote.count)", isExpanded: $showRemote) {
+                RefTree(nodes: nodes(store.references.remoteBranches.map(\.fullName)), prefix: "remote:", collapsed: $collapsed) { node in
+                    if let branch = remote[node.id] { remoteRow(branch, title: node.name) }
                 }
             }
             Section("Etiquetas · \(store.references.tags.count)", isExpanded: $showTags) {
-                ForEach(store.references.tags) { tag in
+                ForEach(store.references.tags.filter { matches($0.name) }) { tag in
                     row(ref: tag.fullRef, hash: tag.hash) { Task { await store.checkout(commit: tag.hash) } } label: {
                         Label(tag.name, systemImage: "tag").lineLimit(1)
                     }
@@ -57,11 +142,25 @@ struct SidebarView: View {
                         Label(stash.message, systemImage: "tray").lineLimit(1).help(stash.message)
                     }
                     .contextMenu {
+                        Button("Ver contenido") { Task { await store.showInGraph(stash.hash) } }
                         Button("Aplicar") { Task { await store.apply(stash) } }
                         Button("Recuperar (pop)") { Task { await store.pop(stash) } }
                         Divider()
                         Button("Eliminar…", role: .destructive) { store.confirmDrop(stash) }
                     }
+                }
+            }
+            Section("Worktrees · \(store.worktrees.count)", isExpanded: $showWorktrees) {
+                ForEach(store.worktrees) { worktree in worktreeRow(worktree) }
+                Button("Nuevo worktree…", systemImage: "plus") { isAddingWorktree = true }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .disabled(store.status.headHash == nil)
+            }
+            if !store.submodules.isEmpty {
+                Section("Submódulos · \(store.submodules.count)", isExpanded: $showSubmodules) {
+                    ForEach(store.submodules) { submodule in submoduleRow(submodule) }
+                    Button("Actualizar todos", systemImage: "arrow.down.circle") { Task { await store.updateSubmodules() } }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
                 }
             }
             Section("Remotos · \(store.remotes.count)", isExpanded: $showRemotes) {
@@ -77,10 +176,6 @@ struct SidebarView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
             }
-        }
-        .listStyle(.sidebar)
-        .disabled(store.isBusy)
-        .sheet(item: $editedRemote) { RemoteSheet(store: store, edit: $0) }
     }
 
     private func row(ref: String?, hash: String, onDoubleClick: @escaping () -> Void,
@@ -89,9 +184,9 @@ struct SidebarView: View {
             label()
             Spacer(minLength: 0)
             if let ref, store.visibility.solo.contains(ref) {
-                Image(systemName: "scope").foregroundStyle(Theme.warning).help("Aislada en el grafo")
+                Image(systemName: "scope").foregroundStyle(Theme.warning).help("Aislada en el grafo").accessibilityLabel("Aislada en el grafo")
             } else if let ref, !store.isShown(ref) {
-                Image(systemName: "eye.slash").foregroundStyle(.secondary).help("Oculta en el grafo")
+                Image(systemName: "eye.slash").foregroundStyle(.secondary).help("Oculta en el grafo").accessibilityLabel("Oculta en el grafo")
             }
         }
             .opacity(ref.map(store.isShown) ?? true ? 1 : 0.5)
@@ -102,10 +197,53 @@ struct SidebarView: View {
             .accessibilityAction { Task { await store.showInGraph(hash) } }
     }
 
-    private func localLabel(_ branch: Branch) -> some View {
+    private func worktreeRow(_ worktree: Worktree) -> some View {
+        let isCurrent = worktree.path == store.id.path
+        return HStack {
+            Label(worktree.branch ?? worktree.name, systemImage: worktree.isMissing ? "folder.badge.questionmark" : "folder")
+                .lineLimit(1).truncationMode(.middle)
+                .fontWeight(isCurrent ? .bold : .regular)
+            Spacer(minLength: 0)
+            if worktree.isLocked { Image(systemName: "lock").foregroundStyle(.secondary).help("Bloqueado").accessibilityLabel("Bloqueado") }
+        }
+        .contentShape(.rect)
+        .help(worktree.path)
+        .onTapGesture(count: 2) { open(worktree.path) }
+        .contextMenu {
+            Button("Abrir en una pestaña") { open(worktree.path) }.disabled(isCurrent || worktree.isMissing)
+            Button("Mostrar en Finder") { reveal(worktree.path) }.disabled(worktree.isMissing)
+            Divider()
+            Button("Quitar…", role: .destructive) { store.confirmRemove(worktree) }
+                .disabled(isCurrent || worktree.isMain || worktree.isLocked)
+        }
+    }
+
+    private func submoduleRow(_ submodule: Submodule) -> some View {
+        let (symbol, hint): (String, String) = switch submodule.state {
+        case .current: ("shippingbox", tr("Al día"))
+        case .notInitialized: ("shippingbox.and.arrow.backward", tr("Sin descargar"))
+        case .differentCommit: ("exclamationmark.arrow.circlepath", tr("En un commit distinto del registrado"))
+        case .conflicted: ("exclamationmark.triangle", tr("En conflicto"))
+        }
+        let path = store.id.appendingPathComponent(submodule.path).path
+        return Label(submodule.path, systemImage: symbol)
+            .lineLimit(1).truncationMode(.head)
+            .foregroundStyle(submodule.state == .current ? .primary : Theme.warning)
+            .help("\(hint) · \(submodule.hash.prefix(7))")
+            .contextMenu {
+                Button("Actualizar") { Task { await store.updateSubmodules(submodule.path) } }
+                Button("Abrir en una pestaña") { open(path) }.disabled(submodule.state == .notInitialized)
+                Button("Mostrar en Finder") { reveal(path) }
+            }
+    }
+
+    private func open(_ path: String) { Task { await app.open(URL(fileURLWithPath: path)) } }
+    private func reveal(_ path: String) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+
+    private func localLabel(_ branch: Branch, title: String) -> some View {
         HStack(spacing: 6) {
             Label {
-                Text(branch.name).fontWeight(branch.isCurrent ? .bold : .regular)
+                Text(title).fontWeight(branch.isCurrent ? .bold : .regular)
                     .lineLimit(1).truncationMode(.middle)
             } icon: {
                 Image(systemName: branch.isCurrent ? "checkmark.circle.fill" : "arrow.triangle.branch")
@@ -132,8 +270,13 @@ struct SidebarView: View {
             }
         }
         visibilityButtons(branch.fullRef)
+        pinButton(branch.fullRef)
+        if let web = store.webRemote, branch.upstream != nil {
+            Link("Abrir en el navegador", destination: web.branch(branch.name))
+        }
         Button("Renombrar…") { store.prompt = .rename(branch) }
         Divider()
+        Button("Limpiar ramas…") { store.sheet = .cleanup }
         Button("Eliminar…", role: .destructive) { store.confirmDelete(branch) }.disabled(branch.isCurrent)
     }
 
@@ -196,5 +339,31 @@ private struct RemoteSheet: View {
         }
         .padding(20)
         .frame(width: 440)
+    }
+}
+
+/// Branches grouped in folders that open and close.
+private struct RefTree<Leaf: View>: View {
+    let nodes: [PathNode]
+    let prefix: String
+    @Binding var collapsed: Set<String>
+    @ViewBuilder let leaf: (PathNode) -> Leaf
+
+    var body: some View {
+        ForEach(nodes) { node in
+            if let children = node.children {
+                let key = prefix + node.id
+                DisclosureGroup(isExpanded: Binding(
+                    get: { !collapsed.contains(key) },
+                    set: { if $0 { collapsed.remove(key) } else { collapsed.insert(key) } }
+                )) {
+                    RefTree(nodes: children, prefix: prefix, collapsed: $collapsed, leaf: leaf)
+                } label: {
+                    Label(node.name, systemImage: "folder").foregroundStyle(.secondary)
+                }
+            } else {
+                leaf(node)
+            }
+        }
     }
 }

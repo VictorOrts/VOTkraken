@@ -1,0 +1,360 @@
+import Foundation
+import Testing
+@testable import VOTkraken
+
+@Suite struct WordDiffTests {
+    private func pieces(_ text: String, _ ranges: [Range<Int>]) -> [String] {
+        ranges.map { String(Array(text)[$0]) }
+    }
+
+    @Test func marksOnlyTheWordsThatChanged() throws {
+        let old = "let días = calcular(uno, 30)", new = "let días = calcular(dos, 30, true)"
+        let changes = try #require(WordDiff.changes(old, new))
+        #expect(pieces(old, changes.old) == ["uno"])
+        #expect(pieces(new, changes.new) == ["dos", ", true"])
+        #expect(WordDiff.changes("return x + 1", "import Foundation") == nil)
+        #expect(WordDiff.changes("igual", "igual") == nil)
+    }
+
+    @Test func diffLinesCarryTheirChanges() {
+        let diff = FileDiff(Data("@@ -1,3 +1,3 @@\n a\n-let a = 1\n+let a = 2\n b\n".utf8))
+        #expect(diff.hunks[0].lines.map(\.changes) == [[], [8..<9], [8..<9], []])
+    }
+}
+
+@Suite struct PathTests {
+    @Test func groupsBySlashes() {
+        let tree = PathNode.tree(["main", "feat/b", "feat/a/x", "feat"])
+        #expect(tree.map(\.name) == ["feat", "feat", "main"])
+        #expect(tree[0].children?.map(\.id) == ["feat/a/", "feat/b"])
+        #expect(Set(tree.map(\.id)).count == 3)
+    }
+
+    @Test func readsWebAddresses() {
+        for address in ["https://user@github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com:22/o/r", "https://github.com/o/r/"] {
+            #expect(WebRemote(address: address)?.base.absoluteString == "https://github.com/o/r", "\(address)")
+        }
+        #expect(WebRemote(address: "/tmp/repo.git") == nil)
+        #expect(WebRemote(address: "git@bitbucket.org:o/r.git")?.commit("abc").absoluteString == "https://bitbucket.org/o/r/commits/abc")
+    }
+}
+
+@MainActor @Suite final class ExtrasTests {
+    let folder: URL
+    let client: GitClient
+
+    init() async throws {
+        folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("vot extras \(UUID().uuidString)")
+        client = try await Self.makeRepository(folder.appendingPathComponent("repo"))
+    }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    private static func makeRepository(_ url: URL) async throws -> GitClient {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try await GitRunner.run(["init", "-b", "main"], in: url)
+        for (key, value) in [("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")] {
+            try await GitRunner.run(["config", key, value], in: url)
+        }
+        return try await GitClient.open(url)
+    }
+
+    private func write(_ text: String, _ path: String, in repo: GitClient? = nil) throws {
+        let url = (repo ?? client).root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+
+    @discardableResult
+    private func commit(_ message: String, in repo: GitClient? = nil) async throws -> String {
+        let repo = repo ?? client
+        try await repo.stage(try await repo.status().unstaged)
+        try await repo.commit(message: message, amend: false)
+        return try #require(try await repo.status().headHash)
+    }
+
+    @Test func addsListsAndRemovesWorktrees() async throws {
+        try write("1\n", "f.txt")
+        try await commit("uno")
+        let place = folder.appendingPathComponent("otra copia")
+        try await client.addWorktree(at: place, branch: "rama", isNew: true)
+        let list = try await client.worktrees()
+        #expect(list.map(\.branch) == ["main", "rama"])
+        #expect(list.map(\.isMain) == [true, false])
+        #expect(list[1].name == "otra copia" && !list[1].isMissing)
+
+        let other = try await GitClient.open(place)
+        try write("sin guardar\n", "f.txt", in: other)
+        await #expect(throws: GitError.self) { try await self.client.removeWorktree(list[1]) }
+        try await other.reset(to: "HEAD", mode: .hard)
+        try await client.removeWorktree(list[1])
+        #expect(try await client.worktrees().count == 1)
+    }
+
+    @Test func suggestsTheMergeMessageAndFindsTheSharedDirectory() async throws {
+        try write("1\n", "f.txt")
+        try await commit("base")
+        try await client.createBranch("rama", at: nil)
+        try write("2\n", "f.txt")
+        try await commit("en rama")
+        try await client.switchTo(branch: "main")
+        try write("3\n", "f.txt")
+        try await commit("en main")
+        await #expect(throws: GitError.self) { try await self.client.merge("rama") }
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        #expect(store.commitMessage == "Merge branch 'rama'")
+        store.commitMessage = "" // Drafts are saved; leave nothing behind.
+        try await client.abortOperation(.merge)
+
+        let place = folder.appendingPathComponent("wt")
+        try await client.addWorktree(at: place, branch: "otra", isNew: true)
+        let shared = try await GitClient.open(place).commonDirectory()
+        #expect(shared.resolvingSymlinksInPath().path == client.root.appendingPathComponent(".git").resolvingSymlinksInPath().path)
+    }
+
+    @Test func readsAndUpdatesSubmodules() async throws {
+        let library = try await Self.makeRepository(folder.appendingPathComponent("libreria"))
+        try write("x\n", "x.txt", in: library)
+        try await commit("lib", in: library)
+        #expect(try await client.submodules().isEmpty)
+        // Local clones over file:// are blocked by default; only this setup needs them.
+        let allow = ["GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "always"]
+        try await GitRunner.run(["submodule", "add", library.root.path, "vendor/mi lib"], in: client.root, extraEnvironment: allow)
+        #expect(try await client.submodules().map(\.path) == ["vendor/mi lib"])
+        #expect(try await client.submodules().map(\.state) == [.current])
+        try await commit("submódulo")
+        try await GitRunner.run(["submodule", "deinit", "-f", "--all"], in: client.root)
+        #expect(try await client.submodules().map(\.state) == [.notInitialized])
+        try await client.updateSubmodules("vendor/mi lib") // Already cloned under .git/modules.
+        #expect(try await client.submodules().map(\.state) == [.current])
+    }
+
+    @Test func stashesOnlyTheChosenFiles() async throws {
+        for path in ["a [1].txt", "b.txt"] { try write("1\n", path) }
+        try await commit("base")
+        for path in ["a [1].txt", "b.txt", "nuevo*.txt", "nuevo2.txt"] { try write("2\n", path) }
+        let chosen = try await client.status().unstaged.filter { ["a [1].txt", "nuevo*.txt"].contains($0.path) }
+        #expect(chosen.count == 2)
+        try await client.stash(chosen, message: "parcial")
+        #expect(Set(try await client.status().unstaged.map(\.path)) == ["b.txt", "nuevo2.txt"])
+        let stash = try #require(try await client.stashes().first)
+        #expect(stash.message == "On main: parcial")
+        try await client.popStash(stash)
+        #expect(try await client.status().changedFileCount == 4)
+    }
+
+    @Test func searchesByMessageAuthorFileAndContent() async throws {
+        try write("hola\n", "src/Vista[1].swift")
+        let first = try await commit("Añade vista (beta)")
+        try write("hola\nsecreto()\n", "src/Vista[1].swift")
+        let second = try await commit("cambia")
+        try write("x\n", "otro.txt")
+        let third = try await commit("otro")
+        #expect(try await client.search("VISTA (b", scope: .message) == [first])
+        #expect(Set(try await client.search("test@", scope: .author)) == [first, second, third])
+        #expect(try await client.search("nadie", scope: .author).isEmpty)
+        #expect(try await client.search("secreto(", scope: .content) == [second])
+        #expect(Set(try await client.search("vista[1]", scope: .file)) == [first, second])
+        #expect(Set(try await client.search("SRC", scope: .file)) == [first, second])
+    }
+
+    @Test func bisectFindsTheGuiltyCommit() async throws {
+        var hashes: [String] = []
+        for index in 0..<8 {
+            try write("\(index)\n", "f.txt")
+            hashes.append(try await commit("c\(index)"))
+        }
+        _ = try await client.startBisect(bad: "HEAD", good: hashes[0])
+        #expect(try await client.pendingOperation() == .bisect)
+        var message = ""
+        for _ in 0..<5 where !message.contains("is the first bad commit") {
+            let value = Int(String(decoding: try client.readFile("f.txt"), as: UTF8.self).trimmingCharacters(in: .newlines))!
+            message = try await client.bisect(value >= 5 ? .bad : .good)
+        }
+        #expect(message.hasPrefix(hashes[5]))
+        try await client.resetBisect()
+        #expect(try await client.pendingOperation() == nil)
+        #expect(try await client.status().branch == "main")
+    }
+
+    @Test func findsLostCommitsAndPushedOnes() async throws {
+        try write("1\n", "f.txt")
+        let first = try await commit("uno")
+        try write("2\n", "f.txt")
+        let second = try await commit("dos: con \"comillas\"")
+        try await client.reset(to: first, mode: .hard)
+        let entries = try await client.reflog()
+        #expect(entries.map(\.hash) == [first, second, first])
+        #expect(entries.map(\.isLost) == [false, true, false])
+        #expect(entries[1].subject == "dos: con \"comillas\"")
+        #expect(abs(entries[1].date.timeIntervalSinceNow) < 60)
+
+        #expect(try await !client.isOnRemote(first))
+        try await GitRunner.run(["update-ref", "refs/remotes/origin/main", first], in: client.root)
+        #expect(try await client.isOnRemote(first))
+        #expect(try await !client.isOnRemote(second))
+    }
+
+    @Test func stashShowsUntrackedFiles() async throws {
+        try write("1\n", "f.txt")
+        try await commit("uno")
+        try write("2\n", "f.txt")
+        try write("n\n", "nuevo é.txt")
+        try await client.stash(message: "wip")
+        let stash = try #require(try await client.stashes().first)
+        let detail = try await client.detail(stash.hash)
+        #expect(detail.files.map(\.path) == ["f.txt"])
+        let untracked = try await client.untrackedFiles(inStash: detail.commit)
+        #expect(untracked.map(\.path) == ["nuevo é.txt"])
+        let diff = try await client.diff(FileSelection(file: untracked[0], source: .commit(detail.commit.parents[2])))
+        #expect(diff.additions == 1)
+    }
+
+    @Test func warnsAboutSecretsOnlyInNewContent() async throws {
+        // Built in pieces so that scanners do not flag this file.
+        let key = "AK" + "IA" + String(repeating: "A", count: 16)
+        try write("a = \(key)\n", "viejo.txt")
+        try await commit("base")
+        try write("a = \(key)\nb = 1\n", "viejo.txt")
+        try write("t = gh" + "p_" + String(repeating: "x", count: 36), "nuevo.txt")
+        try write("A=1", ".env")
+        try write("A=", ".env.example")
+        let risks = await client.stagingRisks(try await client.status().unstaged)
+        #expect(Set(risks.map(\.path)) == ["nuevo.txt", ".env"])
+        try write("b = \(key)\na = \(key)\n", "viejo.txt")
+        #expect(await client.stagingRisks(try await client.status().unstaged).contains { $0.path == "viejo.txt" })
+
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.stage(store.status.unstaged)
+        #expect(store.status.staged.isEmpty)
+        await store.confirmation?.action()
+        #expect(store.status.staged.count == 4)
+    }
+
+    @Test func undoingAPushedCommitAsksFirst() async throws {
+        try write("1\n", "f.txt")
+        try await commit("uno")
+        let store = RepositoryStore(client: client)
+        try write("2\n", "f.txt")
+        await store.refresh()
+        await store.stage(store.status.unstaged)
+        store.commitMessage = "dos"
+        await store.commit()
+        let second = try #require(store.status.headHash)
+        try await GitRunner.run(["update-ref", "refs/remotes/origin/main", second], in: client.root)
+        await store.undo()
+        #expect(store.status.headHash == second)
+        await store.confirmation?.action()
+        #expect(store.status.headHash != second)
+    }
+
+    @Test func picksAndRevertsSeveralCommits() async throws {
+        try write("0\n", "base.txt")
+        try await commit("base")
+        try await client.createBranch("rama", at: nil)
+        var hashes: [String] = []
+        for name in ["a", "b"] {
+            try write("\(name)\n", "\(name).txt")
+            hashes.append(try await commit(name))
+        }
+        try await client.switchTo(branch: "main")
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        // Selected newest first; must be applied oldest first.
+        store.toggleInSelection(hashes[1])
+        store.toggleInSelection(hashes[0])
+        await store.cherryPickSelected()
+        #expect(store.errorMessage == nil)
+        #expect(try await client.log(includeHead: true, limit: 2, visibility: RefVisibility(solo: ["refs/heads/main"])).map(\.subject) == ["b", "a"])
+        #expect(store.selectedCommits.isEmpty)
+        let picked = try await client.log(includeHead: true, limit: 2, visibility: RefVisibility(solo: ["refs/heads/main"])).map(\.hash)
+        try await client.revert(picked)
+        #expect(!FileManager.default.fileExists(atPath: client.root.appendingPathComponent("a.txt").path))
+    }
+
+    @Test func ignoresExactPaths() async throws {
+        for path in ["raro [1]*.log", "raro 1.log", "build/x.o", "src/a.txt"] { try write("x", path) }
+        try write("previo", ".gitignore") // No final newline.
+        try client.ignore(GitClient.ignorePattern(for: "raro [1]*.log"))
+        try client.ignore("build/")
+        #expect(Set(try await client.status().unstaged.map(\.path)) == [".gitignore", "raro 1.log", "src/a.txt"])
+        #expect(try await client.ignored(["build/x.o", "src/a.txt", "raro [1]*.log"]) == ["build/x.o", "raro [1]*.log"])
+        #expect(try await client.ignored(["src/a.txt"]).isEmpty)
+    }
+
+    @Test func ignoredChangesDoNotRefresh() async throws {
+        for path in ["build/x.o", "src/a.txt"] { try write("x", path) }
+        try client.ignore("build/")
+        let store = RepositoryStore(client: client), root = client.root.path
+        #expect(await !store.matters(["\(root)/build/x.o", "\(root)/build"]))
+        #expect(await store.matters(["\(root)/build/x.o", "\(root)/src/a.txt"]))
+        #expect(await store.matters(["\(root)/.git/HEAD"]))
+        #expect(await store.matters(["/otro/repo/.git/refs/heads/main"]))
+        #expect(await store.matters(nil))
+    }
+
+    @Test func diffOptionsPatchesAndTree() async throws {
+        try write((1...30).map { "l\($0)\n" }.joined(), "d/f.txt")
+        let first = try await commit("uno")
+        try write((1...30).map { $0 == 15 ? "l15  \n" : $0 == 20 ? "x\n" : "l\($0)\n" }.joined(), "d/f.txt")
+        let file = FileSelection(file: try #require(try await client.status().unstaged.first), source: .unstaged)
+        #expect(try await client.diff(file).additions == 2)
+        #expect(try await client.diff(file, options: DiffOptions(ignoresWhitespace: true)).additions == 1)
+        #expect(try await client.diff(file, options: DiffOptions(contextLines: DiffOptions.wholeFile)).hunks[0].lines.count == 32)
+        let second = try await commit("dos")
+        #expect(try await client.tree(at: second) == ["d/f.txt"])
+        let patch = try await client.patch(of: [second])
+        try await client.reset(to: first, mode: .hard)
+        try await client.apply(patch)
+        #expect(try await client.status().unstaged.map(\.path) == ["d/f.txt"])
+        try await client.restore("d/f.txt", from: first)
+        #expect(try await client.status().isClean)
+    }
+
+    @Test func findsBranchesToCleanUp() async throws {
+        try write("1\n", "f.txt")
+        try await commit("uno")
+        for name in ["hecha", "en/worktree"] { try await GitRunner.run(["branch", name], in: client.root) }
+        try await client.addWorktree(at: folder.appendingPathComponent("wt"), branch: "en/worktree", isNew: false)
+        try await client.createBranch("pendiente", at: nil)
+        try write("2\n", "f.txt")
+        try await commit("dos")
+        try await client.switchTo(branch: "main")
+        let stale = try await client.staleBranches(mergedInto: "main", references: try await client.references(remotes: []))
+        #expect(stale == [StaleBranch(name: "hecha", reason: .merged)])
+        try await client.deleteBranches(["hecha"])
+        #expect(try await client.references(remotes: []).branches.count == 3)
+    }
+
+    @Test func identityTemplateMessagesAndScripts() async throws {
+        try await client.setIdentity(GitIdentity(name: "Otra Persona", email: "", signsCommits: false))
+        #expect(await client.identity(isLocal: true) == GitIdentity(name: "Otra Persona"))
+        try await client.setIdentity(GitIdentity(name: "Test", email: "test@example.com"))
+        #expect(try await client.recentMessages().isEmpty)
+        try write("Título\n# comentario\n", "plantilla.txt")
+        try await GitRunner.run(["config", "commit.template", "plantilla.txt"], in: client.root)
+        #expect(await client.commitTemplate() == "Título")
+        let hash = try await commit("uno\n\ncuerpo")
+        #expect(try await client.recentMessages() == ["uno\n\ncuerpo"])
+        #expect(try await client.signature(of: hash) == .none)
+        let output = try await client.runScript("echo \"$BRANCH:$(git rev-parse --is-inside-work-tree)\"", variables: ["BRANCH": "a; echo mal"])
+        #expect(output == "a; echo mal:true\n")
+        await #expect(throws: GitError.self) { try await self.client.runScript("echo fallo >&2; exit 3", variables: [:]) }
+    }
+
+    @Test func readsBothVersionsOfAFile() async throws {
+        try write("viejo", "i.png")
+        let first = try await commit("uno")
+        try write("nuevo", "i.png")
+        let file = try #require(try await client.status().unstaged.first)
+        func read(_ source: DiffSource) async -> FileVersions {
+            await client.versions(of: FileSelection(file: file, source: source))
+        }
+        #expect(await read(.unstaged) == FileVersions(old: Data("viejo".utf8), new: Data("nuevo".utf8)))
+        try await client.stage([file])
+        #expect(await read(.staged) == FileVersions(old: Data("viejo".utf8), new: Data("nuevo".utf8)))
+        #expect(await read(.commit(first)) == FileVersions(old: nil, new: Data("viejo".utf8)))
+    }
+}

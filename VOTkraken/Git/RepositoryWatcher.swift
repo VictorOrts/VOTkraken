@@ -5,14 +5,14 @@ import Foundation
 final class RepositoryWatcher: @unchecked Sendable {
     /// Owned by the stream, so a callback in flight never outlives it.
     private final class Handler {
-        let onChange: @Sendable () -> Void
-        init(_ onChange: @escaping @Sendable () -> Void) { self.onChange = onChange }
+        let onChange: @Sendable (Set<String>) -> Void
+        init(_ onChange: @escaping @Sendable (Set<String>) -> Void) { self.onChange = onChange }
     }
 
     private let queue = DispatchQueue(label: "VOTkraken.watcher")
     private var stream: FSEventStreamRef?
 
-    init(paths: [String], onChange: @escaping @Sendable () -> Void) {
+    init(paths: [String], onChange: @escaping @Sendable (Set<String>) -> Void) {
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passRetained(Handler(onChange)).toOpaque(), retain: nil,
             release: { info in info.map { Unmanaged<Handler>.fromOpaque($0).release() } }, copyDescription: nil
@@ -21,7 +21,8 @@ final class RepositoryWatcher: @unchecked Sendable {
             guard let info else { return }
             let handler = Unmanaged<Handler>.fromOpaque(info).takeUnretainedValue()
             let changed = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? []
-            if changed.contains(where: RepositoryWatcher.isRelevant) { handler.onChange() }
+            let relevant = Set(changed.filter(RepositoryWatcher.isRelevant))
+            if !relevant.isEmpty { handler.onChange(relevant) }
         }
         let flags = kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes
         stream = FSEventStreamCreate(nil, callback, &context, paths as CFArray,

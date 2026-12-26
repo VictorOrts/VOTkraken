@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Synchronization
 
 enum GraphSelection: Hashable {
     case wip
@@ -10,7 +11,6 @@ enum NamePrompt: Identifiable, Hashable {
     case branch(at: String?)
     case tag(at: String)
     case rename(Branch)
-    case stash
     var id: Self { self }
 }
 
@@ -23,7 +23,18 @@ struct Confirmation {
 
 /// The main sections of a repository.
 enum Workspace: String, CaseIterable {
-    case graph = "Grafo", codemap = "Codemap", review = "Revisión", pullRequests = "Pull requests"
+    case changes = "Cambios", graph = "Grafo", codemap = "Codemap", review = "Revisión", pullRequests = "Pull requests", issues = "Issues"
+
+    var symbol: String {
+        switch self {
+        case .changes: "square.and.pencil"
+        case .graph: "point.3.connected.trianglepath.dotted"
+        case .codemap: "map"
+        case .review: "text.magnifyingglass"
+        case .pullRequests: "arrow.triangle.pull"
+        case .issues: "smallcircle.filled.circle"
+        }
+    }
 }
 
 /// How the centre area presents the selected file.
@@ -44,6 +55,8 @@ private struct HeadChange {
     let after: WorkingTreeStatus
     /// Commits are undone softly, so their content returns to the index.
     let isCommit: Bool
+    /// The result already came from a remote, as after a pull, so undoing it hides nothing published here.
+    let cameFromRemote: Bool
 
     var switchedBranch: Bool { before.branch != after.branch }
 }
@@ -65,6 +78,11 @@ final class RepositoryStore: Identifiable {
     nonisolated var name: String { client.root.lastPathComponent }
 
     private(set) var graph = GraphLayout()
+    /// Every loaded commit, including those hidden inside folded merges.
+    private(set) var commits: [Commit] = []
+    private(set) var folding = MergeFolding()
+    private(set) var foldedCounts: [String: Int] = [:]
+    private var foldOwners: [String: String] = [:]
     private(set) var references = References()
     private(set) var remotes: [Remote] = []
     private(set) var stashes: [Stash] = []
@@ -76,9 +94,13 @@ final class RepositoryStore: Identifiable {
 
     private(set) var selection: GraphSelection?
     private(set) var detail: CommitDetail?
+    private(set) var stashUntracked: [FileChange] = []
+    private(set) var signature = SignatureState.none
     private(set) var selectedFile: FileSelection?
     private(set) var diff: FileDiff?
     private(set) var fileMode = FileMode.diff
+    /// The options that produced `diff`.
+    private(set) var diffOptions = DiffOptions()
     private(set) var history: [FileHistoryEntry]?
     private(set) var blame: [BlameLine]?
 
@@ -89,11 +111,49 @@ final class RepositoryStore: Identifiable {
     var errorMessage: String?
     var rebaseSteps: [RebaseStep]?
     var branchDrop: BranchDrop?
+    var commitDrop: CommitDrop?
+    var fragment: FragmentRequest?
     var prompt: NamePrompt?
     var confirmation: Confirmation?
-    var commitMessage = ""
+    /// Kept on disk so an unfinished message survives closing the app.
+    var commitMessage: String {
+        didSet {
+            guard commitMessage != oldValue else { return }
+            UserDefaults.standard.set(commitMessage.isEmpty ? nil : commitMessage, forKey: "draft:" + client.root.path)
+        }
+    }
+    private var suggestedMessage: String?
+    private var acceptedRisks: Set<StagingRisk> = []
     var isAmending = false
     var showsPalette = false
+    var sheet: RepositorySheet?
+    var commandOutput: CommandOutput?
+    var multiSelection: Set<String> = []
+    var pins: Set<String>
+
+    private(set) var worktrees: [Worktree] = []
+    private(set) var submodules: [Submodule] = []
+
+    /// Commits that match the current search, or `nil` when not searching.
+    private(set) var searchMatches: Set<String>?
+    /// The matches on screen, from top to bottom.
+    private(set) var searchResults: [String] = []
+    private(set) var searchPosition = 0
+
+    private(set) var bisectMessage: String?
+    private(set) var bisectCulprit: String?
+
+    var conversation: Conversation?
+    var mergeState: MergeState?
+    var issues: [Issue]?
+    var issuesError: String?
+    var issueQuery = ItemQuery()
+    var hasMoreIssues = false
+    var pullQuery = ItemQuery()
+    var hasMorePulls = false
+    /// What can be chosen when editing; `nil` until needed.
+    var knownLabels: [String]?
+    var knownPeople: [PullRequest.User]?
 
     private(set) var workspace = Workspace.graph
     private(set) var visibility: RefVisibility
@@ -104,15 +164,16 @@ final class RepositoryStore: Identifiable {
     private(set) var codemap: Codemap?
     private(set) var isBuildingCodemap = false
     private(set) var codemapNotes: [String: String] = [:]
+    private(set) var codemapGuides = CodemapGuides()
 
-    private(set) var review: ReviewTarget?
+    var review: ReviewTarget?
     private(set) var reviewFiles: [FileChange] = []
-    private(set) var draft = ReviewDraft()
+    var draft = ReviewDraft()
     private var gitDirectory: URL?
 
-    private(set) var pullRequests: [PullRequest]?
-    private(set) var checks: [Int: [CheckRun]] = [:]
-    private(set) var pullRequestError: String?
+    var pullRequests: [PullRequest]?
+    var checks: [Int: [CheckRun]] = [:]
+    var pullRequestError: String?
 
     private var undoStack: [HeadChange] = []
     private var redoStack: [HeadChange] = []
@@ -121,11 +182,18 @@ final class RepositoryStore: Identifiable {
     private var watcher: RepositoryWatcher?
     private var autoRefresh: Task<Void, Never>?
     private var needsAutoRefresh = false
+    /// Changed files not looked at yet; `nil` when there are too many to check.
+    private var changedPaths: Set<String>? = []
+    private(set) var isLoadingMore = false
     private var limit = 1500
     private var refreshGeneration = 0
+    /// Where the open file is in its list.
+    private var filePosition = 0
 
     init(client: GitClient) {
         self.client = client
+        commitMessage = UserDefaults.standard.string(forKey: "draft:" + client.root.path) ?? ""
+        pins = Set(UserDefaults.standard.stringArray(forKey: "pins:" + client.root.path) ?? [])
         visibility = UserDefaults.standard.data(forKey: "visibility:" + client.root.path)
             .flatMap { try? JSONDecoder().decode(RefVisibility.self, from: $0) } ?? RefVisibility()
     }
@@ -145,9 +213,10 @@ final class RepositoryStore: Identifiable {
         guard watcher == nil else { return }
         // Linked worktrees keep their git directory elsewhere.
         let gitDirectory = try? await client.gitDirectory()
-        let paths = Set([client.root.path, gitDirectory?.path].compactMap { $0 })
-        watcher = RepositoryWatcher(paths: Array(paths)) { [weak self] in
-            Task { @MainActor in self?.filesChanged() }
+        let commonDirectory = try? await client.commonDirectory()
+        let paths = Set([client.root.path, gitDirectory?.path, commonDirectory?.path].compactMap { $0 })
+        watcher = RepositoryWatcher(paths: Array(paths)) { [weak self] changed in
+            Task { @MainActor in self?.filesChanged(changed) }
         }
     }
 
@@ -157,17 +226,34 @@ final class RepositoryStore: Identifiable {
     }
 
     /// Coalesces bursts, such as a build writing thousands of files, into one refresh per second.
-    private func filesChanged() {
+    private func filesChanged(_ paths: Set<String>) {
         needsAutoRefresh = true
+        changedPaths?.formUnion(paths)
+        if changedPaths.map({ $0.count > 2000 }) == true { changedPaths = nil }
         guard autoRefresh == nil else { return }
         autoRefresh = Task {
             while needsAutoRefresh {
                 needsAutoRefresh = false
-                if !isBusy { await refresh(reportingErrors: false) }
+                let paths = changedPaths
+                changedPaths = []
+                if !isBusy, await matters(paths) { await refresh(reportingErrors: false) }
                 try? await Task.sleep(for: .seconds(1))
             }
             autoRefresh = nil
         }
+    }
+
+    /// A build that only writes to ignored folders changes nothing we show.
+    func matters(_ paths: Set<String>?) async -> Bool {
+        guard let paths else { return true }
+        let prefix = client.root.path + "/"
+        var relative: [String] = []
+        for path in paths {
+            guard let inside = path.dropping(prefix: prefix), inside != ".git", !inside.hasPrefix(".git/") else { return true }
+            relative.append(inside)
+        }
+        guard let ignored = try? await client.ignored(relative) else { return true }
+        return ignored.count < relative.count
     }
 
     func refresh(reportingErrors: Bool = true) async {
@@ -178,6 +264,8 @@ final class RepositoryStore: Identifiable {
             async let remotesTask = client.remotes()
             async let stashesTask = client.stashes()
             async let operationTask = client.pendingOperation()
+            async let worktreesTask = client.worktrees()
+            async let submodulesTask = client.submodules()
             let status = try await statusTask
             let remotes = try await remotesTask
             let references = try await client.references(remotes: remotes.map(\.name))
@@ -186,8 +274,12 @@ final class RepositoryStore: Identifiable {
             let visibility = RefVisibility(hidden: visibility.hidden.intersection(names),
                                            solo: visibility.solo.intersection(names))
             let commits = try await client.log(includeHead: status.headHash != nil, limit: limit, visibility: visibility)
-            let graph = await Self.layout(commits, status: status)
+            let folded = (searchMatches == nil ? folding : MergeFolding()).apply(to: commits, head: status.headHash)
+            let graph = await Self.layout(folded.commits, status: status)
             let (stashes, operation) = try await (stashesTask, operationTask)
+            // Secondary information: a broken submodule must not keep the graph from loading.
+            let worktrees = (try? await worktreesTask) ?? []
+            let submodules = (try? await submodulesTask) ?? []
 
             // A newer refresh started meanwhile; its result wins.
             guard generation == refreshGeneration else { return }
@@ -199,8 +291,22 @@ final class RepositoryStore: Identifiable {
                 labels = Self.labels(references)
             }
             if self.stashes != stashes { self.stashes = stashes }
-            if self.operation != operation { self.operation = operation }
-            if self.graph != graph { self.graph = graph }
+            if self.operation != operation {
+                self.operation = operation
+                if operation == .merge, commitMessage.isEmpty, let message = await client.mergeMessage() {
+                    commitMessage = message
+                    suggestedMessage = message
+                } else if operation != .merge, let suggestedMessage {
+                    // The merge was aborted; its message no longer applies.
+                    if commitMessage == suggestedMessage { commitMessage = "" }
+                    self.suggestedMessage = nil
+                }
+            }
+            if self.worktrees != worktrees { self.worktrees = worktrees }
+            if self.submodules != submodules { self.submodules = submodules }
+            if operation != .bisect { bisectMessage = nil }
+            if self.commits != commits { self.commits = commits }
+            show(graph, folded)
             canLoadMore = commits.count == limit
             hasLoaded = true
             await reconcileSelection()
@@ -226,6 +332,41 @@ final class RepositoryStore: Identifiable {
         conflictCheck = [head, other]
         let files = (try? await client.conflictingFiles(head, other)) ?? []
         if conflictCheck == [head, other] { predictedConflicts = files }
+    }
+
+    // MARK: Folding merges
+
+    private func show(_ graph: GraphLayout, _ folded: MergeFolding.Result) {
+        if foldedCounts != folded.counts { foldedCounts = folded.counts }
+        foldOwners = folded.owners
+        guard self.graph != graph else { return }
+        self.graph = graph
+        updateSearchResults()
+    }
+
+    /// Search looks inside folded merges, so it shows everything.
+    private func layoutAgain() async {
+        let loaded = commits, folded = (searchMatches == nil ? folding : MergeFolding()).apply(to: loaded, head: status.headHash)
+        let graph = await Self.layout(folded.commits, status: status)
+        if commits == loaded { show(graph, folded) }
+    }
+
+    func toggleFold(_ hash: String) async {
+        folding.toggle(hash)
+        await layoutAgain()
+    }
+
+    func setFoldsAllMerges(_ folds: Bool) async {
+        folding = MergeFolding(foldsAll: folds)
+        await layoutAgain()
+    }
+
+    /// Opens the merges that hide a commit.
+    private func unfold(toShow hash: String) async {
+        for _ in 0..<50 {
+            guard let owner = foldOwners[hash] else { return }
+            await toggleFold(owner)
+        }
     }
 
     // MARK: Graph filters
@@ -256,7 +397,54 @@ final class RepositoryStore: Identifiable {
         visibility.solo.isEmpty ? !visibility.hidden.contains(ref) : visibility.solo.contains(ref)
     }
 
+    // MARK: Search
+
+    func search(_ text: String, scope: CommitSearchScope) async {
+        guard !text.isEmpty else {
+            guard searchMatches != nil else { return }
+            searchMatches = nil
+            searchResults = []
+            if folding.isActive { await layoutAgain() }
+            return
+        }
+        // Wait for a pause in typing.
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        do {
+            var matches = Set(try await client.search(text, scope: scope))
+            if scope == .message {
+                let prefix = text.lowercased()
+                matches.formUnion(graph.rows.lazy.map(\.commit).filter {
+                    $0.hash.hasPrefix(prefix) || $0.subject.localizedStandardContains(text)
+                }.map(\.hash))
+            }
+            guard !Task.isCancelled else { return }
+            searchMatches = matches
+            if folding.isActive { await layoutAgain() }
+            updateSearchResults()
+            if let first = searchResults.first { await select(.commit(first)) }
+        } catch is CancellationError {
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func updateSearchResults() {
+        guard let searchMatches else { return }
+        searchResults = graph.rows.map(\.id).filter(searchMatches.contains)
+        searchPosition = 0
+    }
+
+    func moveSearch(by offset: Int) async {
+        guard !searchResults.isEmpty else { return }
+        searchPosition = (searchPosition + offset + searchResults.count) % searchResults.count
+        await select(.commit(searchResults[searchPosition]))
+    }
+
     func loadMore() async {
+        guard !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
         limit += 1500
         await refresh()
     }
@@ -293,7 +481,9 @@ final class RepositoryStore: Identifiable {
 
     /// Keeps the selection valid after the repository changes underneath it.
     private func reconcileSelection() async {
-        if selection == nil || (selection == .wip && status.isClean) {
+        if workspace == .changes {
+            if selection != .wip { await select(.wip) }
+        } else if selection == nil || (selection == .wip && status.isClean) {
             if status.isClean, let head = status.headHash {
                 await select(.commit(head))
             } else {
@@ -309,6 +499,10 @@ final class RepositoryStore: Identifiable {
             if updated == current { await reloadDiff(reportingErrors: false) } else { await show(updated) }
         } else {
             closeDiff()
+            // Reviewing changes one after another: staging a file opens the next one.
+            if workspace == .changes, !files.isEmpty {
+                await show(FileSelection(file: files[min(filePosition, files.count - 1)], source: current.source))
+            }
         }
     }
 
@@ -316,13 +510,25 @@ final class RepositoryStore: Identifiable {
 
     func select(_ newSelection: GraphSelection) async {
         closeDiff()
+        multiSelection = []
+        if workspace == .changes, newSelection != .wip { workspace = .graph }
         guard newSelection != selection || detail == nil else { return }
+        if case .commit(let hash) = newSelection { await unfold(toShow: hash) }
         selection = newSelection
         detail = nil
+        stashUntracked = []
+        signature = .none
         guard case .commit(let hash) = newSelection else { return }
         do {
             let loaded = try await client.detail(hash)
-            if selection == newSelection { detail = loaded }
+            guard selection == newSelection else { return }
+            detail = loaded
+            if stashes.contains(where: { $0.hash == hash }) {
+                let files = try await client.untrackedFiles(inStash: loaded.commit)
+                if selection == newSelection { stashUntracked = files }
+            }
+            let checked = (try? await client.signature(of: hash)) ?? .none
+            if selection == newSelection { signature = checked }
         } catch {
             if selection == newSelection { errorMessage = error.localizedDescription }
         }
@@ -341,6 +547,9 @@ final class RepositoryStore: Identifiable {
 
     func show(_ file: FileSelection) async {
         selectedFile = file
+        if file.source == .staged || file.source == .unstaged {
+            filePosition = (file.source == .staged ? status.staged : status.unstaged).firstIndex { $0.path == file.file.path } ?? 0
+        }
         fileMode = .diff
         diff = nil
         history = nil
@@ -351,7 +560,9 @@ final class RepositoryStore: Identifiable {
     private func reloadDiff(reportingErrors: Bool) async {
         guard let file = selectedFile else { return }
         do {
-            let loaded = try await client.diff(file)
+            let options = diffOptions
+            let loaded = try await client.diff(file, options: options)
+            guard options == diffOptions else { return }
             // Replacing an identical diff would clear the user's line selection.
             if selectedFile == file, diff != loaded { diff = loaded }
         } catch {
@@ -360,6 +571,13 @@ final class RepositoryStore: Identifiable {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    func setDiffOptions(_ options: DiffOptions) async {
+        guard options != diffOptions else { return }
+        diffOptions = options
+        diff = nil // Its fragments no longer match what git would accept.
+        await reloadDiff(reportingErrors: true)
     }
 
     func setFileMode(_ mode: FileMode) async {
@@ -408,15 +626,23 @@ final class RepositoryStore: Identifiable {
         closeDiff()
         self.workspace = workspace
         switch workspace {
-        case .graph: break
+        case .changes:
+            await select(.wip)
+            if let file = status.unstaged.first { await show(FileSelection(file: file, source: .unstaged)) }
+            else if let file = status.staged.first { await show(FileSelection(file: file, source: .staged)) }
+        case .graph:
+            if selection == .wip, let head = status.headHash { await select(.commit(head)) }
         case .codemap: if codemap == nil { await buildCodemap() }
         case .review: break
         case .pullRequests: if pullRequests == nil { await loadPullRequests() }
+        case .issues: if issues == nil { await loadIssues() }
         }
     }
 
+    func setWorkspaceOnly(_ workspace: Workspace) { self.workspace = workspace }
+
     func showInGraph(_ hash: String) async {
-        workspace = .graph
+        setWorkspaceOnly(.graph)
         await select(.commit(hash))
     }
 
@@ -425,8 +651,19 @@ final class RepositoryStore: Identifiable {
         isBuildingCodemap = true
         defer { isBuildingCodemap = false }
         do {
-            codemapNotes = CodemapNotes.load(try await client.gitDirectory())
+            let directory = try await client.gitDirectory()
+            codemapNotes = CodemapNotes.load(directory)
+            codemapGuides = CodemapGuides.load(directory)
             codemap = try await Codemap.build(client)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func editCodemapGuides(_ change: (inout CodemapGuides) -> Void) async {
+        change(&codemapGuides)
+        do {
+            try codemapGuides.save(in: try await client.gitDirectory())
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -444,14 +681,17 @@ final class RepositoryStore: Identifiable {
 
     // MARK: Review
 
-    func startReview(base: String, head: String, pullRequest: PullRequest? = nil) async {
+    /// Compares with the point where the branches split, or with `base` itself when direct.
+    func startReview(base: String, head: String, pullRequest: PullRequest? = nil, isDirect: Bool = false) async {
         do {
             let headHash = try await client.resolve(head)
-            let mergeBase = try await client.mergeBase(base, headHash)
+            let mergeBase = try await isDirect ? client.resolve(base) : client.mergeBase(base, headHash)
             let files = try await client.changedFiles(from: mergeBase, to: headHash)
             let directory = try await client.gitDirectory()
-            let target = ReviewTarget(title: pullRequest.map { "#\($0.number) \($0.title)" } ?? head,
-                                      baseName: base, headName: pullRequest?.head.ref ?? head,
+            func short(_ name: String) -> String { name.count >= 40 && name.allSatisfy(\.isHexDigit) ? String(name.prefix(7)) : name }
+            let title = isDirect ? "\(short(base)) → \(short(head))" : head
+            let target = ReviewTarget(title: pullRequest.map { "#\($0.number) \($0.title)" } ?? title,
+                                      baseName: short(base), headName: pullRequest?.head.ref ?? short(head),
                                       mergeBase: mergeBase, headHash: headHash, pullRequest: pullRequest)
             var draft = ReviewStorage.load(directory)[target.key] ?? ReviewDraft()
             if draft.viewedHash != headHash {
@@ -463,7 +703,10 @@ final class RepositoryStore: Identifiable {
             review = target
             reviewFiles = files
             self.draft = draft
+            conversation = nil
+            mergeState = nil
             workspace = .review
+            if pullRequest != nil { await loadConversation() }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -474,10 +717,12 @@ final class RepositoryStore: Identifiable {
         review = nil
         reviewFiles = []
         draft = ReviewDraft()
+        conversation = nil
+        mergeState = nil
     }
 
-    func addComment(_ body: String, path: String, line: Int, side: ReviewComment.Side) {
-        draft.comments.append(ReviewComment(path: path, line: line, side: side, body: body))
+    func addComment(_ body: String, path: String, line: Int, side: ReviewComment.Side, otherLine: Int? = nil) {
+        draft.comments.append(ReviewComment(path: path, line: line, side: side, body: body, otherLine: otherLine))
         saveDraft()
     }
 
@@ -491,7 +736,7 @@ final class RepositoryStore: Identifiable {
         saveDraft()
     }
 
-    private func saveDraft() {
+    func saveDraft() {
         guard let review, let gitDirectory else { return }
         do {
             try ReviewStorage.save(draft, key: review.key, in: gitDirectory)
@@ -500,79 +745,11 @@ final class RepositoryStore: Identifiable {
         }
     }
 
-    // MARK: GitHub
-
-    var gitHubRemote: (remote: Remote, repository: GitHubRepository)? {
-        // In forks, pull requests live in the upstream repository.
-        let ordered = remotes.filter { $0.name == "upstream" } + remotes.filter { $0.name == "origin" } + remotes
-        for remote in ordered {
-            if let repository = GitHubRepository(address: remote.address) { return (remote, repository) }
-        }
-        return nil
-    }
-
-    private var gitHub: GitHubClient? {
-        gitHubRemote.map { GitHubClient(repository: $0.repository, token: TokenStore.read()) }
-    }
-
-    func loadPullRequests() async {
-        guard let gitHub else { return }
-        pullRequestError = nil
-        do {
-            let loaded = try await gitHub.pullRequests()
-            pullRequests = loaded
-            checks = [:]
-            await withTaskGroup(of: (Int, [CheckRun]?).self) { group in
-                for pull in loaded.prefix(15) {
-                    group.addTask { (pull.number, try? await gitHub.checks(for: pull.head.sha)) }
-                }
-                for await (number, runs) in group { checks[number] = runs }
-            }
-        } catch {
-            pullRequestError = error.localizedDescription
-        }
-    }
-
-    func review(_ pull: PullRequest) async {
-        guard let remote = gitHubRemote?.remote.name else { return }
-        if await perform("Descargando #\(pull.number)", recordsUndo: false, {
-            try await $0.fetchPullRequest(pull.number, base: pull.base.ref, from: remote)
-        }) {
-            await startReview(base: "\(remote)/\(pull.base.ref)", head: "refs/votkraken/pr/\(pull.number)", pullRequest: pull)
-        }
-    }
-
-    func submitReview(_ verdict: ReviewVerdict, body: String) async -> Bool {
-        guard let gitHub, let review, let pull = review.pullRequest else { return false }
-        do {
-            try await gitHub.submitReview(pull.number, commit: review.headHash, verdict: verdict, body: body,
-                                          comments: draft.comments)
-            draft.comments = []
-            saveDraft()
-            return true
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
-        }
-    }
-
-    func createPullRequest(title: String, body: String, base: String, draft: Bool) async -> URL? {
-        guard let gitHub, let branch = currentBranch else { return nil }
-        do {
-            let pull = try await gitHub.createPullRequest(title: title, body: body, head: branch.name, base: base, draft: draft)
-            await loadPullRequests()
-            return pull.htmlUrl
-        } catch {
-            errorMessage = error.localizedDescription
-            return nil
-        }
-    }
-
     // MARK: Actions
 
     /// Runs one mutating command at a time, then reloads even on failure (a failed merge leaves conflicts).
     @discardableResult
-    private func perform(_ title: String, isCommit: Bool = false, recordsUndo: Bool = true,
+    func perform(_ title: String, isCommit: Bool = false, recordsUndo: Bool = true,
                          _ work: @escaping @Sendable (GitClient) async throws -> Void) async -> Bool {
         guard activity == nil else { return false }
         activity = title
@@ -596,12 +773,19 @@ final class RepositoryStore: Identifiable {
         await refresh()
         if recordsUndo, operationBefore == nil, operation == nil, before.headHash != nil,
            before.headHash != status.headHash || before.branch != status.branch {
-            undoStack.append(HeadChange(title: title, before: before, after: status, isCommit: isCommit))
+            undoStack.append(HeadChange(title: title, before: before, after: status, isCommit: isCommit,
+                                         cameFromRemote: references.remoteBranches.contains { $0.hash == status.headHash }))
             redoStack = []
         }
         activity = nil
         progress = nil
         return succeeded
+    }
+
+    /// Lets a sheet show the error itself, because an alert cannot open on top of it.
+    func takeError() -> String? {
+        defer { errorMessage = nil }
+        return errorMessage
     }
 
     func cancelActivity() { runningTask?.cancel() }
@@ -625,7 +809,21 @@ final class RepositoryStore: Identifiable {
 
     func undo() async {
         guard !isBusy, undoTitle != nil, let change = undoStack.last else { return }
-        if await move(to: change.before, change, title: "Deshaciendo") {
+        if !change.switchedBranch, !change.cameFromRemote, let hash = change.after.headHash,
+           (try? await client.isOnRemote(hash)) == true {
+            confirmation = Confirmation(
+                title: tr("¿Deshacer «\(change.title)»?"),
+                message: tr("Ese commit ya está en el remoto. Aquí se deshace, pero para quitarlo de allí hará falta un force push."),
+                button: tr("Deshacer")
+            ) { await self.undo(change) }
+            return
+        }
+        await undo(change)
+    }
+
+    private func undo(_ change: HeadChange) async {
+        guard undoTitle != nil else { return }
+        if await move(to: change.before, change, title: tr("Deshaciendo")) {
             undoStack.removeLast()
             redoStack.append(change)
         }
@@ -633,7 +831,7 @@ final class RepositoryStore: Identifiable {
 
     func redo() async {
         guard !isBusy, redoTitle != nil, let change = redoStack.last else { return }
-        if await move(to: change.after, change, title: "Rehaciendo") {
+        if await move(to: change.after, change, title: tr("Rehaciendo")) {
             redoStack.removeLast()
             undoStack.append(change)
         }
@@ -655,13 +853,25 @@ final class RepositoryStore: Identifiable {
 
     // MARK: Working tree
 
+    /// Asks first when something looks like a secret or is too big for GitHub.
     func stage(_ files: [FileChange]) async {
-        await perform("Preparando archivos") { try await $0.stage(files) }
+        guard !isBusy else { return }
+        let risks = await client.stagingRisks(files).filter { !acceptedRisks.contains($0) }
+        guard !risks.isEmpty else { await stageUnchecked(files); return }
+        let list = risks.prefix(8).map { "• \($0.path): \($0.reason)" } + (risks.count > 8 ? [tr("y \(risks.count - 8) más")] : [])
+        confirmation = Confirmation(title: tr("¿Preparar igualmente?"), message: list.joined(separator: "\n"), button: tr("Preparar")) {
+            self.acceptedRisks.formUnion(risks)
+            await self.stageUnchecked(files)
+        }
+    }
+
+    private func stageUnchecked(_ files: [FileChange]) async {
+        await perform(tr("Preparando archivos")) { try await $0.stage(files) }
     }
 
     func unstage(_ files: [FileChange]) async {
         let hasHead = status.headHash != nil
-        await perform("Quitando archivos") { try await $0.unstage(files, hasHead: hasHead) }
+        await perform(tr("Quitando archivos")) { try await $0.unstage(files, hasHead: hasHead) }
     }
 
     /// Stages or unstages a hunk, or only some of its lines.
@@ -669,26 +879,26 @@ final class RepositoryStore: Identifiable {
         guard let diff, let source = selectedFile?.source else { return }
         let reverse = source == .staged
         let patch = lines.isEmpty ? diff.patch(for: hunk) : diff.patch(for: hunk, lines: lines, reverse: reverse)
-        await perform("Aplicando fragmento") { try await $0.applyToIndex(patch, reverse: reverse) }
+        await perform(tr("Aplicando fragmento")) { try await $0.applyToIndex(patch, reverse: reverse) }
     }
 
     func confirmDiscard(_ hunk: DiffHunk) {
         guard let patch = diff?.patch(for: hunk) else { return }
-        confirmation = Confirmation(title: "¿Descartar este fragmento?",
-                                    message: "Los cambios se perderán. No se puede deshacer.", button: "Descartar") {
-            await self.perform("Descartando fragmento") { try await $0.discardFromWorkingTree(patch) }
+        confirmation = Confirmation(title: tr("¿Descartar este fragmento?"),
+                                    message: tr("Los cambios se perderán. No se puede deshacer."), button: tr("Descartar")) {
+            await self.perform(tr("Descartando fragmento")) { try await $0.discardFromWorkingTree(patch) }
         }
     }
 
     func resolve(_ file: FileChange, using side: ConflictSide) async {
-        await perform("Resolviendo conflicto") { try await $0.resolve(file, using: side) }
+        await perform(tr("Resolviendo conflicto")) { try await $0.resolve(file, using: side) }
     }
 
     func save(_ conflict: ConflictFile, to path: String) async {
         guard let data = conflict.resolved else { return }
-        await perform("Guardando resolución") { client in
+        await perform(tr("Guardando resolución")) { client in
             guard try client.readFile(path) == conflict.original else {
-                throw GitError(command: "", message: "El archivo ha cambiado en disco. Vuelve a abrirlo antes de guardar.")
+                throw GitError(command: "", message: tr("El archivo ha cambiado en disco. Vuelve a abrirlo antes de guardar."))
             }
             try await client.writeResolved(data, to: path)
         }
@@ -697,11 +907,11 @@ final class RepositoryStore: Identifiable {
     func confirmDiscard(_ file: FileChange) {
         let isUntracked = file.kind == .untracked
         confirmation = Confirmation(
-            title: "¿Descartar «\(file.fileName)»?",
-            message: isUntracked ? "El archivo irá a la Papelera."
-                : "Los cambios sin preparar se perderán. No se puede deshacer.",
-            button: isUntracked ? "Mover a la Papelera" : "Descartar"
-        ) { await self.perform("Descartando cambios") { try await $0.discard(file) } }
+            title: tr("¿Descartar «\(file.fileName)»?"),
+            message: isUntracked ? tr("El archivo irá a la Papelera.")
+                : tr("Los cambios sin preparar se perderán. No se puede deshacer."),
+            button: isUntracked ? tr("Mover a la Papelera") : tr("Descartar")
+        ) { await self.perform(tr("Descartando cambios")) { try await $0.discard(file) } }
     }
 
     /// Amending rewrites a commit that may already be on the remote, where a plain push would be rejected.
@@ -711,7 +921,7 @@ final class RepositoryStore: Identifiable {
         guard canCommit else { return }
         let shouldPush = pushing && canPushAfterCommit
         let message = commitMessage, amend = isAmending
-        if await perform("Creando commit", isCommit: true, { try await $0.commit(message: message, amend: amend) }) {
+        if await perform(tr("Creando commit"), isCommit: true, { try await $0.commit(message: message, amend: amend) }) {
             commitMessage = ""
             isAmending = false
             if shouldPush { await push() }
@@ -725,7 +935,7 @@ final class RepositoryStore: Identifiable {
         commitMessage = detail.message
     }
 
-    func fetch() async { await perform("Fetch") { try await $0.fetch() } }
+    func fetch() async { await perform(tr("Fetch")) { try await $0.fetch() } }
     /// Background fetch: stays silent when offline.
     func autoFetch() async {
         guard !isBusy, !remotes.isEmpty else { return }
@@ -733,19 +943,22 @@ final class RepositoryStore: Identifiable {
         if !isBusy { await refresh(reportingErrors: false) }
     }
 
-    func pull(_ mode: PullMode = .preferred) async { await perform("Pull") { try await $0.pull(mode) } }
+    func pull(_ mode: PullMode = .preferred) async { 
+        let autostash = UserDefaults.standard.bool(forKey: "pullAutostash")
+        await perform(tr("Pull")) { try await $0.pull(mode, autostash: autostash) }
+    }
 
     func push() async {
         guard let branch = currentBranch else {
-            errorMessage = "No hay ninguna rama activa para enviar."
+            errorMessage = tr("No hay ninguna rama activa para enviar.")
             return
         }
         if branch.upstream != nil && !branch.upstreamGone {
-            await perform("Push") { try await $0.push() }
+            await perform(tr("Push")) { try await $0.push() }
         } else if let remote = preferredRemote {
-            await perform("Push") { try await $0.push(branch: branch.name, settingUpstreamOn: remote) }
+            await perform(tr("Push")) { try await $0.push(branch: branch.name, settingUpstreamOn: remote) }
         } else {
-            errorMessage = "Este repositorio no tiene ningún remoto."
+            errorMessage = tr("Este repositorio no tiene ningún remoto.")
         }
     }
 
@@ -753,43 +966,43 @@ final class RepositoryStore: Identifiable {
 
     func confirmForcePush() {
         guard let branch = currentBranch, let upstream = branch.upstream else {
-            errorMessage = "La rama actual todavía no existe en ningún remoto. Usa Push."
+            errorMessage = tr("La rama actual todavía no existe en ningún remoto. Usa Push.")
             return
         }
         confirmation = Confirmation(
-            title: "¿Forzar el push a «\(upstream)»?",
-            message: "Reescribe la historia remota. Git lo rechazará si alguien envió commits que aún no has visto.",
-            button: "Forzar push"
-        ) { await self.perform("Force push") { try await $0.forcePush() } }
+            title: tr("¿Forzar el push a «\(upstream)»?"),
+            message: tr("Reescribe la historia remota. Git lo rechazará si alguien envió commits que aún no has visto."),
+            button: tr("Forzar push")
+        ) { await self.perform(tr("Force push")) { try await $0.forcePush() } }
     }
 
     func push(_ tag: Tag) async {
         guard let remote = preferredRemote else {
-            errorMessage = "Este repositorio no tiene ningún remoto."
+            errorMessage = tr("Este repositorio no tiene ningún remoto.")
             return
         }
-        await perform("Enviando \(tag.name)") { try await $0.push(tag, to: remote) }
+        await perform(tr("Enviando \(tag.name)")) { try await $0.push(tag, to: remote) }
     }
 
     func confirmDelete(_ branch: RemoteBranch) {
-        confirmation = Confirmation(title: "¿Eliminar «\(branch.name)» de \(branch.remote)?",
-                                    message: "La rama desaparecerá del servidor para todo el equipo.",
-                                    button: "Eliminar del remoto") {
-            await self.perform("Eliminando rama remota") { try await $0.delete(branch) }
+        confirmation = Confirmation(title: tr("¿Eliminar «\(branch.name)» de \(branch.remote)?"),
+                                    message: tr("La rama desaparecerá del servidor para todo el equipo."),
+                                    button: tr("Eliminar del remoto")) {
+            await self.perform(tr("Eliminando rama remota")) { try await $0.delete(branch) }
         }
     }
 
     func saveRemote(_ remote: Remote, isNew: Bool) async {
-        await perform(isNew ? "Añadiendo remoto" : "Actualizando remoto") {
+        await perform(isNew ? tr("Añadiendo remoto") : tr("Actualizando remoto")) {
             if isNew { try await $0.addRemote(remote) } else { try await $0.updateRemote(remote) }
         }
     }
 
     func confirmDelete(_ remote: Remote) {
-        confirmation = Confirmation(title: "¿Quitar el remoto «\(remote.name)»?",
-                                    message: "Se quitan sus ramas de este repositorio. El servidor no cambia.",
-                                    button: "Quitar") {
-            await self.perform("Quitando remoto") { try await $0.removeRemote(remote.name) }
+        confirmation = Confirmation(title: tr("¿Quitar el remoto «\(remote.name)»?"),
+                                    message: tr("Se quitan sus ramas de este repositorio. El servidor no cambia."),
+                                    button: tr("Quitar")) {
+            await self.perform(tr("Quitando remoto")) { try await $0.removeRemote(remote.name) }
         }
     }
 
@@ -797,8 +1010,16 @@ final class RepositoryStore: Identifiable {
 
     /// Merges or rebases after dropping one branch onto another.
     func complete(_ drop: BranchDrop, rebasing: Bool) async {
+        if rebasing {
+            guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase(drop.source, onto: drop.target), onto: drop.target) },
+                                          then: { await self.completeUnchecked(drop, rebasing: true) }) else { return }
+        }
+        await completeUnchecked(drop, rebasing: rebasing)
+    }
+
+    private func completeUnchecked(_ drop: BranchDrop, rebasing: Bool) async {
         let current = status.branch
-        await perform(rebasing ? "Rebase" : "Fusionando \(drop.source)") { client in
+        await perform(rebasing ? "Rebase" : tr("Fusionando \(drop.source)")) { client in
             let destination = rebasing ? drop.source : drop.target
             if current != destination { try await client.switchTo(branch: destination) }
             if rebasing { try await client.rebase(onto: drop.target) } else { try await client.merge(drop.source) }
@@ -814,21 +1035,21 @@ final class RepositoryStore: Identifiable {
     }
 
     func rebaseInteractively(_ steps: [RebaseStep], originalFirst: Commit) async {
-        await perform("Rebase interactivo") {
+        await perform(tr("Rebase interactivo")) {
             try await $0.rebaseInteractively(steps, originalFirst: originalFirst)
         }
     }
 
     func checkout(_ branch: Branch) async {
         guard !branch.isCurrent else { return }
-        await perform("Cambiando a \(branch.name)") { try await $0.switchTo(branch: branch.name) }
+        await perform(tr("Cambiando a \(branch.name)")) { try await $0.switchTo(branch: branch.name) }
     }
 
     func checkout(_ remote: RemoteBranch) async {
         if let local = references.branches.first(where: { $0.name == remote.name }) {
             await checkout(local)
         } else {
-            await perform("Cambiando a \(remote.name)") { try await $0.switchTracking(remote) }
+            await perform(tr("Cambiando a \(remote.name)")) { try await $0.switchTracking(remote) }
         }
     }
 
@@ -837,75 +1058,179 @@ final class RepositoryStore: Identifiable {
         if let branch = references.branches.first(where: { $0.hash == hash }) {
             await checkout(branch)
         } else {
-            await perform("Checkout") { try await $0.switchDetached(hash) }
+            await perform(tr("Checkout")) { try await $0.switchDetached(hash) }
         }
     }
 
     func create(_ prompt: NamePrompt, named name: String) async {
         switch prompt {
-        case .branch(let start): await perform("Creando rama") { try await $0.createBranch(name, at: start) }
-        case .tag(let hash): await perform("Creando etiqueta") { try await $0.createTag(name, at: hash) }
-        case .stash: await stash(named: name)
+        case .branch(let start): await perform(tr("Creando rama")) { try await $0.createBranch(name, at: start) }
+        case .tag(let hash): await perform(tr("Creando etiqueta")) { try await $0.createTag(name, at: hash) }
         case .rename(let branch):
-            await perform("Renombrando rama", recordsUndo: false) { try await $0.renameBranch(branch.name, to: name) }
+            await perform(tr("Renombrando rama"), recordsUndo: false) { try await $0.renameBranch(branch.name, to: name) }
         }
     }
 
     func confirmDelete(_ branch: Branch) {
         confirmation = Confirmation(
-            title: "¿Eliminar la rama «\(branch.name)»?",
-            message: "Solo se elimina la rama local. Los commits sin fusionar dejarán de verse en el grafo.",
-            button: "Eliminar"
-        ) { await self.perform("Eliminando rama") { try await $0.deleteBranch(branch.name) } }
+            title: tr("¿Eliminar la rama «\(branch.name)»?"),
+            message: tr("Solo se elimina la rama local. Los commits sin fusionar dejarán de verse en el grafo."),
+            button: tr("Eliminar")
+        ) { await self.perform(tr("Eliminando rama")) { try await $0.deleteBranch(branch.name) } }
     }
 
     func confirmDelete(_ tag: Tag) {
-        confirmation = Confirmation(title: "¿Eliminar la etiqueta «\(tag.name)»?",
-                                    message: "Solo se elimina la etiqueta local.", button: "Eliminar") {
-            await self.perform("Eliminando etiqueta") { try await $0.deleteTag(tag.name) }
+        confirmation = Confirmation(title: tr("¿Eliminar la etiqueta «\(tag.name)»?"),
+                                    message: tr("Solo se elimina la etiqueta local."), button: tr("Eliminar")) {
+            await self.perform(tr("Eliminando etiqueta")) { try await $0.deleteTag(tag.name) }
         }
     }
 
-    func merge(_ ref: String) async { await perform("Fusionando \(ref)") { try await $0.merge(ref) } }
-    func rebase(onto ref: String) async { await perform("Rebase sobre \(ref)") { try await $0.rebase(onto: ref) } }
-    func cherryPick(_ hash: String) async { await perform("Cherry-pick") { try await $0.cherryPick(hash) } }
-    func revert(_ hash: String) async { await perform("Revirtiendo commit") { try await $0.revert(hash) } }
+    func merge(_ ref: String) async { await perform(tr("Fusionando \(ref)")) { try await $0.merge(ref) } }
+    func rebase(onto ref: String) async {
+        let run: @MainActor @Sendable () async -> Void = { _ = await self.perform(tr("Rebase sobre \(ref)")) { try await $0.rebase(onto: ref) } }
+        guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase("HEAD", onto: ref), onto: ref) },
+                                      then: run) else { return }
+        await run()
+    }
+
+    func cherryPick(_ hash: String) async {
+        guard let commit = commits.first(where: { $0.hash == hash }) else { return }
+        await cherryPick([commit])
+    }
+
+    /// Oldest first.
+    func cherryPick(_ commits: [Commit]) async {
+        let hashes = commits.map(\.hash)
+        let run: @MainActor @Sendable () async -> Void = { _ = await self.perform("Cherry-pick") { try await $0.cherryPick(hashes) } }
+        guard await confirmsConflicts(in: { try await $0.firstConflict(picking: commits, onto: "HEAD") }, then: run) else { return }
+        await run()
+    }
+
+    /// Returns true to go on. When there would be conflicts, asks and lets the answer run `then`.
+    private func confirmsConflicts(in check: (GitClient) async throws -> PickConflict?,
+                                   then run: @escaping @MainActor () async -> Void) async -> Bool {
+        // The check is a courtesy: if it fails, git itself will say what is wrong.
+        guard !isBusy, let conflict = try? await check(client) else { return true }
+        confirmation = Confirmation(
+            title: tr("Habrá conflictos. ¿Continuar?"),
+            message: tr("En «\(conflict.commit.subject)» (\(conflict.commit.shortHash)):\n")
+                + conflict.files.prefix(8).map { "• " + $0 }.joined(separator: "\n"),
+            button: tr("Continuar"), action: run)
+        return false
+    }
+
+    // MARK: Moving commits
+
+    /// Rewrites the current branch with one commit in another place, or joined to another.
+    func complete(_ drop: CommitDrop, _ place: CommitDropPlace) async {
+        do {
+            let positions = [drop.source, drop.target].compactMap { hash in commits.firstIndex { $0.hash == hash } }
+            guard positions.count == 2, let oldest = positions.max() else { return }
+            let steps = try await client.rebaseSteps(from: commits[oldest].hash)
+            guard let moved = RebaseStep.moving(drop.source, place, drop.target, in: steps) else { return }
+            await rebaseInteractively(moved, originalFirst: steps[0].commit)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+    func revert(_ hash: String) async { await perform(tr("Revirtiendo commit")) { try await $0.revert(hash) } }
 
     func reset(to commit: Commit, mode: ResetMode) async {
         guard mode == .hard else {
-            await perform("Reset") { try await $0.reset(to: commit.hash, mode: mode) }
+            await perform(tr("Reset")) { try await $0.reset(to: commit.hash, mode: mode) }
             return
         }
         confirmation = Confirmation(
-            title: "¿Reset hard a \(commit.shortHash)?",
-            message: "Se perderán todos los cambios sin commit de archivos con seguimiento. No se puede deshacer.",
-            button: "Reset hard"
-        ) { await self.perform("Reset") { try await $0.reset(to: commit.hash, mode: .hard) } }
+            title: tr("¿Reset hard a \(commit.shortHash)?"),
+            message: tr("Se perderán todos los cambios sin commit de archivos con seguimiento. No se puede deshacer."),
+            button: tr("Reset hard")
+        ) { await self.perform(tr("Reset")) { try await $0.reset(to: commit.hash, mode: .hard) } }
     }
 
     func continueOperation() async {
         guard let operation else { return }
-        await perform("Continuando \(operation.rawValue)") { try await $0.continueOperation(operation) }
+        await perform(tr("Continuando \(operation.rawValue)")) { try await $0.continueOperation(operation) }
     }
 
     func confirmAbortOperation() {
         guard let operation else { return }
-        confirmation = Confirmation(title: "¿Abortar \(operation.rawValue)?",
-                                    message: "Se perderán las resoluciones de conflictos hechas hasta ahora.",
-                                    button: "Abortar") {
-            await self.perform("Abortando") { try await $0.abortOperation(operation) }
+        confirmation = Confirmation(title: tr("¿Abortar \(operation.rawValue)?"),
+                                    message: tr("Se perderán las resoluciones de conflictos hechas hasta ahora."),
+                                    button: tr("Abortar")) {
+            await self.perform(tr("Abortando")) { try await $0.abortOperation(operation) }
         }
     }
 
-    func stash(named name: String = "") async {
-        await perform("Guardando stash") { try await $0.stash(message: name) }
+    /// Stashes everything unless given a selection.
+    func stash(named name: String = "", files: [FileChange]? = nil) async {
+        await perform(tr("Guardando stash")) {
+            if let files { try await $0.stash(files, message: name) } else { try await $0.stash(message: name) }
+        }
     }
-    func apply(_ stash: Stash) async { await perform("Aplicando stash") { try await $0.applyStash(stash) } }
-    func pop(_ stash: Stash) async { await perform("Recuperando stash") { try await $0.popStash(stash) } }
+
+    // MARK: Worktrees, submodules and LFS
+
+    func addWorktree(at folder: URL, branch: String, isNew: Bool) async -> Bool {
+        await perform(tr("Creando worktree")) { try await $0.addWorktree(at: folder, branch: branch, isNew: isNew) }
+    }
+
+    func confirmRemove(_ worktree: Worktree) {
+        confirmation = Confirmation(
+            title: tr("¿Quitar el worktree «\(worktree.name)»?"),
+            message: worktree.isMissing ? tr("La carpeta ya no existe; solo se limpia el registro.")
+                : tr("Se borra la carpeta \(worktree.path). La rama se conserva. Git se niega si hay cambios sin commit."),
+            button: tr("Quitar")
+        ) { await self.perform(tr("Quitando worktree")) { try await $0.removeWorktree(worktree) } }
+    }
+
+    func updateSubmodules(_ path: String? = nil) async {
+        await perform(tr("Actualizando submódulos")) { try await $0.updateSubmodules(path) }
+    }
+
+    func trackWithLFS(_ pattern: String) async {
+        await perform(tr("Configurando LFS")) { try await $0.trackWithLFS(pattern) }
+    }
+
+    func pullLFS() async { await perform(tr("Descargando LFS")) { try await $0.pullLFS() } }
+
+    // MARK: Bisect
+
+    func startBisect(good: String) async {
+        bisectCulprit = nil
+        await runBisect(tr("Iniciando bisect")) { try await $0.startBisect(bad: "HEAD", good: good) }
+    }
+
+    func markBisect(_ mark: BisectMark) async { await runBisect(tr("Bisect")) { try await $0.bisect(mark) } }
+
+    private func runBisect(_ title: String, _ step: @escaping @Sendable (GitClient) async throws -> String) async {
+        let output = Mutex("")
+        guard await perform(title, recordsUndo: false, { client in
+            let text = try await step(client)
+            output.withLock { $0 = text }
+        }) else { return }
+        let text = output.withLock { $0 }
+        if let match = text.firstMatch(of: /([0-9a-f]{40,64}) is the first bad commit/) {
+            bisectCulprit = String(match.output.1)
+            bisectMessage = tr("Encontrado: \(match.output.1.prefix(7)) es el primer commit que falla.")
+            await showInGraph(String(match.output.1))
+        } else if let match = text.firstMatch(of: /(\d+) revisions? left to test after this \(roughly (\d+) steps?\)/) {
+            bisectMessage = tr("Prueba esta versión. Quedan unos \(match.output.2) pasos.")
+        } else {
+            bisectMessage = text.split(separator: "\n").first.map(String.init)
+        }
+    }
+
+    func finishBisect() async {
+        await perform(tr("Terminando bisect"), recordsUndo: false) { try await $0.resetBisect() }
+        bisectCulprit = nil
+    }
+    func apply(_ stash: Stash) async { await perform(tr("Aplicando stash")) { try await $0.applyStash(stash) } }
+    func pop(_ stash: Stash) async { await perform(tr("Recuperando stash")) { try await $0.popStash(stash) } }
 
     func confirmDrop(_ stash: Stash) {
-        confirmation = Confirmation(title: "¿Eliminar este stash?", message: stash.message, button: "Eliminar") {
-            await self.perform("Eliminando stash") { try await $0.dropStash(stash) }
+        confirmation = Confirmation(title: tr("¿Eliminar este stash?"), message: stash.message, button: tr("Eliminar")) {
+            await self.perform(tr("Eliminando stash")) { try await $0.dropStash(stash) }
         }
     }
 }

@@ -1,6 +1,13 @@
 import AppKit
 import Observation
 
+/// Repositories the user keeps together.
+struct RepositoryGroup: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var paths: [String] = []
+}
+
 /// Open repositories (tabs) and the list of recent ones.
 @MainActor @Observable
 final class AppModel {
@@ -13,11 +20,35 @@ final class AppModel {
     private var cloneTask: Task<URL, Error>?
     var errorMessage: String?
 
+    var groups: [RepositoryGroup] {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(groups), forKey: Self.groupsKey) }
+    }
+
+    private static let groupsKey = "repositoryGroups"
+    private var closed: [URL] = []
+    var canReopen: Bool { !closed.isEmpty }
+
     private static let recentsKey = "recentRepositories"
     private static let openKey = "openRepositories"
 
     init() {
         recents = UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? []
+        groups = UserDefaults.standard.data(forKey: Self.groupsKey).flatMap { try? JSONDecoder().decode([RepositoryGroup].self, from: $0) } ?? []
+    }
+
+    /// Creates the group if there is none with that name.
+    func add(_ path: String, toGroup name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        if let index = groups.firstIndex(where: { $0.name == name }) {
+            if !groups[index].paths.contains(path) { groups[index].paths.append(path) }
+        } else {
+            groups.append(RepositoryGroup(name: name, paths: [path]))
+        }
+    }
+
+    func openAll(_ group: RepositoryGroup) async {
+        for path in group.paths where FileManager.default.fileExists(atPath: path) { await open(URL(fileURLWithPath: path)) }
     }
 
     var selected: RepositoryStore? { repositories.first { $0.id == selectedID } }
@@ -54,12 +85,12 @@ final class AppModel {
     }
 
     func chooseRepository() {
-        guard let folder = Self.chooseFolder(prompt: "Abrir") else { return }
+        guard let folder = Self.chooseFolder(prompt: tr("Abrir")) else { return }
         Task { await open(folder) }
     }
 
     func initializeRepository() {
-        guard let folder = Self.chooseFolder(prompt: "Inicializar") else { return }
+        guard let folder = Self.chooseFolder(prompt: tr("Inicializar")) else { return }
         Task {
             do {
                 try await GitClient.initialize(folder)
@@ -103,10 +134,33 @@ final class AppModel {
     func close(_ store: RepositoryStore) {
         guard let index = repositories.firstIndex(where: { $0.id == store.id }) else { return }
         repositories.remove(at: index)
+        closed.append(store.id)
         store.stopWatching()
         saveOpenRepositories()
         if selectedID == store.id {
             selectedID = repositories.isEmpty ? nil : repositories[min(index, repositories.count - 1)].id
+        }
+    }
+
+    func reopenClosed() {
+        guard let last = closed.popLast() else { return }
+        Task { await open(last) }
+    }
+
+    /// Looks for news in every open repository. The first look only learns the current state.
+    func watchForges(every minutes: Int) async {
+        guard minutes > 0 else { return }
+        var known: [URL: ForgeWatch] = [:]
+        while !Task.isCancelled {
+            for store in repositories {
+                guard let forge = store.forge, let name = store.forgeRemote?.repository.path,
+                      let user = try? await forge.currentUser(), let now = try? await ForgeWatch(forge, user: user) else { continue }
+                if let old = known[store.id] {
+                    for event in now.events(since: old, repository: name) { await Notifier.send(event) }
+                }
+                known[store.id] = now
+            }
+            try? await Task.sleep(for: .seconds(minutes * 60))
         }
     }
 

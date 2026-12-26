@@ -397,7 +397,7 @@ import Testing
 
     @Test func watcherReportsChangesInTheWorkingTree() async throws {
         let (stream, continuation) = AsyncStream<Void>.makeStream()
-        let watcher = RepositoryWatcher(paths: [client.root.path]) { continuation.yield() }
+        let watcher = RepositoryWatcher(paths: [client.root.path]) { _ in continuation.yield() }
         try await Task.sleep(for: .milliseconds(300))
         try Data("x".utf8).write(to: client.root.appendingPathComponent("nuevo.txt"))
         let timeout = Task { try await Task.sleep(for: .seconds(8)); continuation.finish() }

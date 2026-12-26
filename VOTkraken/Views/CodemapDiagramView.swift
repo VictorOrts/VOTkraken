@@ -33,12 +33,12 @@ struct CodemapPalette {
             return FileCategory.allCases.max { (counts[$0] ?? 0) < (counts[$1] ?? 0) }?.color ?? .gray
         case .activity:
             let activity = files.map(\.activity).max() ?? 0
-            guard activity > 0 else { return Color(hex: 0x6B7382) }
+            guard activity > 0 else { return Theme.neutral }
             // Logarithmic: one very busy file should not flatten all the others.
             let heat = log(Double(activity) + 1) / log(Double(map.maxActivity) + 1)
             return Color(hue: 0.55 - 0.53 * heat, saturation: 0.7, brightness: 0.6 + 0.35 * heat)
         case .changes:
-            return files.contains { changed.contains($0.path) } ? Theme.warning : Color(hex: 0x6B7382)
+            return files.contains { changed.contains($0.path) } ? Theme.warning : Theme.neutral
         }
     }
 }
@@ -76,8 +76,8 @@ struct CodemapDiagramView: View {
             for node in diagram.nodes where node.isExpanded && node.rect.intersects(shown) { drawFolder(node, in: context) }
             for edge in diagram.edges {
                 guard let source = byPath[edge.source]?.rect, let target = byPath[edge.target]?.rect else { continue }
-                let color: Color = !isFocused ? .white.opacity(0.22)
-                    : !edges.contains(edge) ? .white.opacity(0.05)
+                let color: Color = !isFocused ? Theme.ink.opacity(0.22)
+                    : !edges.contains(edge) ? Theme.ink.opacity(0.05)
                     : belongs(edge.source, to: focus) ? Theme.accent : Theme.warning
                 draw(from: source, to: target, color: color, width: edges.contains(edge) ? 1.8 : 1, in: context)
             }
@@ -183,7 +183,7 @@ struct CodemapDiagramView: View {
     private func drawFolder(_ node: CodemapDiagram.Node, in context: GraphicsContext) {
         let shape = Path(roundedRect: node.rect, cornerRadius: 6)
         context.fill(shape, with: .color(Color(hex: 0x8FB8D8).opacity(0.05)))
-        context.stroke(shape, with: .color(.white.opacity(node.path == selected ? 0.5 : 0.12)))
+        context.stroke(shape, with: .color(Theme.ink.opacity(node.path == selected ? 0.5 : 0.12)))
         context.draw(Text("⌄ \((node.path as NSString).lastPathComponent)/").font(.system(size: 11, weight: .medium))
             .foregroundStyle(.secondary), at: CGPoint(x: node.rect.minX + 12, y: node.rect.minY + 15), anchor: .leading)
     }
@@ -192,14 +192,14 @@ struct CodemapDiagramView: View {
         let shape = Path(roundedRect: node.rect, cornerRadius: 4)
         context.fill(shape, with: .color(Theme.background))
         context.fill(shape, with: .color(color.opacity(node.path == selected ? 0.4 : node.path == hovered ? 0.3 : 0.15)))
-        context.stroke(shape, with: .color(node.path == selected ? .white : color), lineWidth: node.path == selected ? 2 : 1.2)
+        context.stroke(shape, with: .color(node.path == selected ? Theme.ink : color), lineWidth: node.path == selected ? 2 : 1.2)
         let name = (node.path as NSString).lastPathComponent
         var clipped = context
         clipped.clip(to: Path(node.rect.insetBy(dx: 6, dy: 2)))
-        clipped.draw(Text(node.isFolder ? "› \(name)/" : name).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white),
+        clipped.draw(Text(node.isFolder ? "› \(name)/" : name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink),
                      at: CGPoint(x: node.rect.minX + 12, y: node.rect.minY + 16), anchor: .leading)
         if let note = node.note {
-            clipped.draw(Text(note).font(.system(size: 10)).foregroundStyle(.white.opacity(0.65)),
+            clipped.draw(Text(note).font(.system(size: 10)).foregroundStyle(Theme.ink.opacity(0.65)),
                          in: CGRect(x: node.rect.minX + 12, y: node.rect.minY + 30,
                                     width: node.rect.width - 24, height: node.rect.height - 34))
         }

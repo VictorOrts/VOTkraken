@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @AppStorage(Notifier.minutesKey) private var watchMinutes = 0
 
     var body: some View {
         @Bindable var app = app
@@ -17,6 +18,7 @@ struct RootView: View {
         }
         .background(Theme.background)
         .sheet(isPresented: $app.isCloning) { CloneSheet() }
+        .task(id: watchMinutes) { await app.watchForges(every: watchMinutes) }
         .errorAlert($app.errorMessage)
     }
 }
@@ -32,8 +34,12 @@ struct TabStrip: View {
                         let isSelected = store.id == app.selectedID
                         HStack(spacing: 8) {
                             Button { app.selectedID = store.id } label: {
-                                Label(store.name, systemImage: "folder")
-                                    .lineLimit(1)
+                                HStack(spacing: 6) {
+                                    Label(store.name, systemImage: "folder").lineLimit(1)
+                                    if !store.status.isClean {
+                                        Circle().fill(Theme.warning).frame(width: 6, height: 6).accessibilityLabel("Con cambios sin commit")
+                                    }
+                                }
                                     .contentShape(.rect)
                             }
                             Button { app.close(store) } label: {
@@ -48,6 +54,13 @@ struct TabStrip: View {
                         .background(isSelected ? Theme.raised : .clear, in: .rect(cornerRadius: 6))
                         .foregroundStyle(isSelected ? .primary : .secondary)
                         .help(store.id.path)
+                        .contextMenu {
+                            Button("Abrir en la terminal") { ExternalApp.openInTerminal(store.id) }
+                            Button("Mostrar en Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.id]) }
+                            Button("Copiar ruta") { ExternalApp.copy(store.id.path) }
+                            Divider()
+                            Button("Cerrar pestaña") { app.close(store) }
+                        }
                     }
                 }
             }
@@ -68,6 +81,8 @@ struct TabStrip: View {
 
 struct WelcomeView: View {
     @Environment(AppModel.self) private var app
+    @State private var grouping: String?
+    @State private var groupName = ""
 
     var body: some View {
         VStack(spacing: 28) {
@@ -78,33 +93,80 @@ struct WelcomeView: View {
                 Text("VOTkraken").font(.largeTitle.bold())
             }
             HStack(spacing: 12) {
-                action("Abrir", "folder") { app.chooseRepository() }
-                action("Clonar", "square.and.arrow.down") { app.isCloning = true }
-                action("Inicializar", "plus.square") { app.initializeRepository() }
+                action(tr("Abrir"), "folder") { app.chooseRepository() }
+                action(tr("Clonar"), "square.and.arrow.down") { app.isCloning = true }
+                action(tr("Inicializar"), "plus.square") { app.initializeRepository() }
             }
-            if !app.recents.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Recientes").font(.headline).padding(.bottom, 6)
-                    ForEach(app.recents, id: \.self) { path in
-                        Button { Task { await app.open(URL(fileURLWithPath: path)) } } label: {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text((path as NSString).lastPathComponent)
-                                Text((path as NSString).abbreviatingWithTildeInPath)
-                                    .font(.caption).foregroundStyle(.secondary)
-                                    .lineLimit(1).truncationMode(.middle)
+            if !app.recents.isEmpty || !app.groups.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        ForEach(app.groups) { group in groupSection(group) }
+                        if !app.recents.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Recientes").font(.headline).padding(.bottom, 6)
+                                ForEach(app.recents, id: \.self) { path in
+                                    row(path) { Button("Quitar de recientes") { app.removeRecent(path) } }
+                                }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 5)
-                            .contentShape(.rect)
                         }
-                        .buttonStyle(.plain)
-                        .contextMenu { Button("Quitar de recientes") { app.removeRecent(path) } }
                     }
+                    .frame(width: 420).frame(maxWidth: .infinity)
                 }
-                .frame(width: 420)
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
+        .padding(.vertical, 40)
+        .alert("Nuevo grupo", isPresented: Binding(get: { grouping != nil }, set: { if !$0 { grouping = nil } }), presenting: grouping) { path in
+            TextField("Nombre", text: $groupName)
+            Button("Crear") { app.add(path, toGroup: groupName); groupName = "" }
+            Button("Cancelar", role: .cancel) { groupName = "" }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func groupSection(_ group: RepositoryGroup) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(verbatim: group.name).font(.headline)
+                Spacer()
+                Button("Abrir todo") { Task { await app.openAll(group) } }.controlSize(.small)
+                Button("Eliminar grupo", systemImage: "trash") { app.groups.removeAll { $0.id == group.id } }
+                    .labelStyle(.iconOnly).controlSize(.small).help("Eliminar el grupo; los repositorios no se tocan")
+            }
+            .padding(.bottom, 6)
+            ForEach(group.paths, id: \.self) { path in
+                row(path) {
+                    Button("Quitar del grupo") {
+                        guard let index = app.groups.firstIndex(where: { $0.id == group.id }) else { return }
+                        app.groups[index].paths.removeAll { $0 == path }
+                        if app.groups[index].paths.isEmpty { app.groups.remove(at: index) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ path: String, @ViewBuilder menu: () -> some View) -> some View {
+        Button { Task { await app.open(URL(fileURLWithPath: path)) } } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: (path as NSString).lastPathComponent)
+                Text(verbatim: (path as NSString).abbreviatingWithTildeInPath)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 5)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Menu("Añadir a un grupo") {
+                ForEach(app.groups) { group in Button(group.name) { app.add(path, toGroup: group.name) } }
+                Divider()
+                Button("Nuevo grupo…") { grouping = path }
+            }
+            menu()
+        }
     }
 
     private func action(_ title: String, _ icon: String, perform: @escaping () -> Void) -> some View {
@@ -137,13 +199,13 @@ private struct CloneSheet: View {
                 TextField("Carpeta", text: $name)
                 LabeledContent("Ubicación") {
                     Button((parent.path as NSString).abbreviatingWithTildeInPath) {
-                        if let folder = AppModel.chooseFolder(prompt: "Elegir") { parent = folder }
+                        if let folder = AppModel.chooseFolder(prompt: tr("Elegir")) { parent = folder }
                     }
                 }
             }
             .disabled(app.isWorking)
             HStack {
-                if app.isWorking { ProgressView().controlSize(.small); Text(app.cloneProgress ?? "Clonando…").foregroundStyle(.secondary).lineLimit(1) }
+                if app.isWorking { ProgressView().controlSize(.small); Text(app.cloneProgress ?? tr("Clonando…")).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer()
                 Button("Cancelar", role: .cancel) { app.isWorking ? app.cancelClone() : dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Clonar") {

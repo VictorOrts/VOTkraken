@@ -14,16 +14,25 @@
 			remoteGlobalIDString = A10000000000000000000010;
 			remoteInfo = VOTkraken;
 		};
+		A100000000000000000000C3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000010;
+			remoteInfo = VOTkraken;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		A100000000000000000000A1 /* VOTkraken.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VOTkraken.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A100000000000000000000A2 /* VOTkrakenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VOTkrakenTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A100000000000000000000A3 /* VOTkrakenUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VOTkrakenUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A100000000000000000000B1 /* VOTkraken */ = {isa = PBXFileSystemSynchronizedRootGroup; path = VOTkraken; sourceTree = "<group>"; };
 		A100000000000000000000B2 /* VOTkrakenTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = VOTkrakenTests; sourceTree = "<group>"; };
+		A100000000000000000000B4 /* VOTkrakenUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = VOTkrakenUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXGroup section */
@@ -32,6 +41,7 @@
 			children = (
 				A100000000000000000000B1 /* VOTkraken */,
 				A100000000000000000000B2 /* VOTkrakenTests */,
+				A100000000000000000000B4 /* VOTkrakenUITests */,
 				A100000000000000000000B3 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +51,7 @@
 			children = (
 				A100000000000000000000A1 /* VOTkraken.app */,
 				A100000000000000000000A2 /* VOTkrakenTests.xctest */,
+				A100000000000000000000A3 /* VOTkrakenUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -89,6 +100,27 @@
 			productReference = A100000000000000000000A2 /* VOTkrakenTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		A10000000000000000000030 /* VOTkrakenUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A100000000000000000000E3;
+			buildPhases = (
+				A10000000000000000000031 /* Sources */,
+				A10000000000000000000032 /* Frameworks */,
+				A10000000000000000000033 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A100000000000000000000C4 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A100000000000000000000B4 /* VOTkrakenUITests */,
+			);
+			name = VOTkrakenUITests;
+			productName = VOTkrakenUITests;
+			productReference = A100000000000000000000A3 /* VOTkrakenUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -101,6 +133,9 @@
 					A10000000000000000000020 = {
 						TestTargetID = A10000000000000000000010;
 					};
+					A10000000000000000000030 = {
+						TestTargetID = A10000000000000000000010;
+					};
 				};
 			};
 			buildConfigurationList = A100000000000000000000E0;
@@ -108,6 +143,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				es,
+				en,
 				Base,
 			);
 			mainGroup = A100000000000000000000B0;
@@ -119,6 +155,7 @@
 			targets = (
 				A10000000000000000000010 /* VOTkraken */,
 				A10000000000000000000020 /* VOTkrakenTests */,
+				A10000000000000000000030 /* VOTkrakenUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -130,6 +167,9 @@
 		A10000000000000000000021 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A10000000000000000000022 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A10000000000000000000023 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000031 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000032 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000033 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End build phases */
 
 /* Begin PBXTargetDependency section */
@@ -137,6 +177,11 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000010 /* VOTkraken */;
 			targetProxy = A100000000000000000000C1 /* PBXContainerItemProxy */;
+		};
+		A100000000000000000000C4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000010 /* VOTkraken */;
+			targetProxy = A100000000000000000000C3 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -180,6 +225,7 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 0.1.0;
@@ -197,6 +243,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 0.1.0;
@@ -229,6 +276,89 @@
 			};
 			name = Release;
 		};
+		A100000000000000000000F1 /* UITests */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = UITests;
+		};
+		A100000000000000000000F2 /* UITests */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vot.VOTkraken.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = UITests;
+		};
+		A100000000000000000000F3 /* UITests */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vot.VOTkrakenTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VOTkraken.app/Contents/MacOS/VOTkraken";
+			};
+			name = UITests;
+		};
+		A100000000000000000000F4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vot.VOTkrakenUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = VOTkraken;
+			};
+			name = Debug;
+		};
+		A100000000000000000000F5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vot.VOTkrakenUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = VOTkraken;
+			};
+			name = Release;
+		};
+		A100000000000000000000F6 /* UITests */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vot.VOTkrakenUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = VOTkraken;
+			};
+			name = UITests;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -237,6 +367,7 @@
 			buildConfigurations = (
 				A100000000000000000000D1 /* Debug */,
 				A100000000000000000000D2 /* Release */,
+				A100000000000000000000F1 /* UITests */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -246,6 +377,7 @@
 			buildConfigurations = (
 				A100000000000000000000D3 /* Debug */,
 				A100000000000000000000D4 /* Release */,
+				A100000000000000000000F2 /* UITests */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -255,6 +387,17 @@
 			buildConfigurations = (
 				A100000000000000000000D5 /* Debug */,
 				A100000000000000000000D6 /* Release */,
+				A100000000000000000000F3 /* UITests */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A100000000000000000000E3 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A100000000000000000000F4 /* Debug */,
+				A100000000000000000000F5 /* Release */,
+				A100000000000000000000F6 /* UITests */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

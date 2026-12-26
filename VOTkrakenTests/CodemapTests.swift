@@ -113,7 +113,19 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
             {"total_count":3,"check_runs":[{"name":"a","status":"completed","conclusion":"success"},
              {"name":"b","status":"completed","conclusion":"timed_out"},{"name":"c","status":"queued","conclusion":null}]}
             """)
+        case "/repos/o/r/pulls/7/reviews" where request.httpMethod == "GET": (200, """
+            [{"id":3,"body":"","user":null,"state":"APPROVED","submitted_at":"2026-12-02T10:00:00Z"}]
+            """)
         case "/repos/o/r/pulls/7/reviews": (200, #"{"id":1}"#)
+        case "/repos/o/r/issues/7/comments" where request.httpMethod == "GET": (200, "[]")
+        case "/repos/o/r/pulls/7/comments": (200, """
+            [{"id":10,"body":"uno","user":{"login":"ana"},"created_at":"2026-12-02T10:00:00Z","path":"f","line":4,"side":"RIGHT"},
+             {"id":11,"body":"dos","user":null,"created_at":"2026-12-02T11:00:00Z","path":"f","line":null,"side":"RIGHT","in_reply_to_id":10}]
+            """)
+        case "/repos/o/r/pulls/7/comments/10/replies", "/repos/o/r/issues/7/comments": (201, """
+            {"id":12,"body":"x","user":null,"created_at":"2026-12-02T11:00:00Z"}
+            """)
+        case "/repos/o/r/pulls/7/merge": (200, #"{"merged":true,"sha":"x","message":"ok"}"#)
         default: (404, #"{"message":"Not Found"}"#)
         }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!,
@@ -127,32 +139,57 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
     private func client(_ name: String = "r", token: String? = "secreto") -> GitHubClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
-        return GitHubClient(repository: GitHubRepository(address: "git@github.com:o/\(name).git")!, token: token,
+        return GitHubClient(repository: ForgeRepository(address: "git@github.com:o/\(name).git", custom: [])!, token: token,
                             session: URLSession(configuration: configuration))
     }
 
     @Test func parsesRemoteAddresses() {
         for address in ["https://github.com/o/r.js.git", "https://github.com/o/r.js", "git@github.com:o/r.js.git",
                         "ssh://git@github.com/o/r.js.git", "https://user@github.com/o/r.js/"] {
-            let repository = GitHubRepository(address: address)
-            #expect(repository?.owner == "o" && repository?.name == "r.js", "\(address)")
+            let repository = ForgeRepository(address: address, custom: [])
+            #expect(repository?.kind == .gitHub && repository?.path == "o/r.js", "\(address)")
         }
         // The token must never be sent on behalf of another host.
-        #expect(GitHubRepository(address: "https://gitlab.com/o/r.git") == nil)
-        #expect(GitHubRepository(address: "https://github.com.evil.com/o/r") == nil)
+        #expect(ForgeRepository(address: "https://git.example.com/o/r.git", custom: []) == nil)
+        #expect(ForgeRepository(address: "https://github.com.evil.com/o/r", custom: []) == nil)
     }
 
     @Test func readsPullRequestsAndChecks() async throws {
-        let pulls = try await client().pullRequests()
+        let pulls = try await client().pullRequests(ItemQuery()).items
         #expect(pulls.map(\.number) == [7])
         #expect(pulls[0].user?.login == "ana" && pulls[0].head.sha == "abc" && pulls[0].draft == true)
-        #expect(try await client().checks(for: "abc").map(\.state) == [.passed, .failed, .running])
-        await #expect(throws: GitHubError.self) { try await client("otro").pullRequests() }
+        #expect(try await client().checks(for: pulls[0]).map(\.state) == [.passed, .failed, .running])
+        await #expect(throws: ForgeError.self) { try await client("otro").pullRequests(ItemQuery()) }
+    }
+
+    @Test func readsRepliesAndMerges() async throws {
+        let conversation = try await client().conversation(7)
+        #expect(conversation.lineComments.map(\.inReplyToId) == [nil, 10])
+        #expect(conversation.lineComments[1].line == nil)
+        #expect(conversation.reviews.map(\.state) == ["APPROVED"])
+        try await client().reply(to: conversation.lineComments[0], in: 7, body: "vale")
+        try await client().comment(on: 7, body: "hola")
+        try await client().merge(7, sha: "abc", method: .squash)
+        let (request, body) = try #require(StubProtocol.requests.last)
+        #expect(request.httpMethod == "PUT")
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(json == ["sha": "abc", "merge_method": "squash"])
+    }
+
+    @Test func issueBranchNamesAreValid() throws {
+        let json = #"{"number":42,"title":"¿Falla el inicio de sesión? (iOS/macOS)","body":null,"html_url":"https://github.com/o/r/issues/42","updated_at":"2026-12-01T10:00:00Z","user":null,"labels":[],"assignees":[],"comments":0}"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .iso8601
+        let issue = try decoder.decode(Issue.self, from: Data(json.utf8))
+        #expect(issue.pullRequest == nil)
+        #expect(issue.branchName == "issue-42-falla-el-inicio-de-sesion-ios")
     }
 
     @Test func submitsAReviewWithInlineComments() async throws {
         let comment = ReviewComment(path: "f.swift", line: 12, side: .RIGHT, body: "¿Y si es nil?")
-        try await client().submitReview(7, commit: "abc", verdict: .requestChanges, body: "Casi", comments: [comment])
+        let pull = try await client().pullRequests(ItemQuery()).items[0]
+        try await client().submitReview(pull, commit: "abc", verdict: .requestChanges, body: "Casi", comments: [comment]) { _ in }
         let (request, body) = try #require(StubProtocol.requests.last)
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer secreto")

@@ -49,17 +49,17 @@ struct SyntaxHighlighter: Sendable {
 
         while let first = rest.first {
             if let lineComment, rest.hasPrefix(lineComment) {
-                take(rest.endIndex, Color(hex: 0x7F8A9A))
+                take(rest.endIndex, Theme.Code.comment)
             } else if first == "\"" || first == "'" || first == "`" {
-                take(endOfString(rest, quote: first), Color(hex: 0xE8A66B))
+                take(endOfString(rest, quote: first), Theme.Code.string)
             } else if first.isLetter || first == "_" {
                 let end = rest.firstIndex { !$0.isLetter && !$0.isNumber && $0 != "_" } ?? rest.endIndex
                 let word = String(rest[..<end])
-                let color = keywords.contains(word) ? Color(hex: 0xE57FC0)
-                    : first.isUppercase ? Color(hex: 0x7CC7E8) : nil
+                let color = keywords.contains(word) ? Theme.Code.keyword
+                    : first.isUppercase ? Theme.Code.type : nil
                 take(end, color)
             } else if first.isNumber {
-                take(rest.firstIndex { !$0.isHexDigit && !"._xob".contains($0) } ?? rest.endIndex, Color(hex: 0xB9A5F5))
+                take(rest.firstIndex { !$0.isHexDigit && !"._xob".contains($0) } ?? rest.endIndex, Theme.Code.number)
             } else {
                 // Group plain characters to keep the number of runs low.
                 let next = rest.dropFirst().firstIndex {

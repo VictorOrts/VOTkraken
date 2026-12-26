@@ -10,6 +10,8 @@ struct DiffLine: Identifiable, Equatable, Sendable {
     let newNumber: Int?
     /// The line exactly as git printed it, without the final LF.
     fileprivate(set) var raw = Data()
+    /// Characters that differ from the line this one replaces.
+    fileprivate(set) var changes: [Range<Int>] = []
 
     fileprivate init(kind: Kind, text: String, oldNumber: Int?, newNumber: Int?) {
         self.kind = kind
@@ -20,11 +22,23 @@ struct DiffLine: Identifiable, Equatable, Sendable {
 }
 
 struct DiffHunk: Identifiable, Equatable, Sendable {
+    /// Negative, so it never matches a line when scrolling to it.
     let id: Int
     let header: String
     var lines: [DiffLine] = []
     /// Exact bytes, so partial staging preserves CRLF and any text encoding.
     fileprivate(set) var raw = Data()
+
+    fileprivate mutating func markChangedWords() {
+        // Whole-file rewrites gain nothing from this and would be slow.
+        guard let first = lines.first?.id, lines.count < 2000 else { return }
+        for pair in DiffPair.pairs(lines) {
+            guard let left = pair.left, let right = pair.right, left.id != right.id,
+                  let changes = WordDiff.changes(left.text, right.text) else { continue }
+            lines[left.id - first].changes = changes.old
+            lines[right.id - first].changes = changes.new
+        }
+    }
 }
 
 struct FileDiff: Equatable, Sendable {
@@ -32,6 +46,7 @@ struct FileDiff: Equatable, Sendable {
     private(set) var isBinary = false
     private var header = Data()
     private var lineCount = 0
+    var lineTotal: Int { lineCount }
 
     var additions: Int { count(.added) }
     var deletions: Int { count(.removed) }
@@ -83,7 +98,7 @@ struct FileDiff: Equatable, Sendable {
             let inHunk = oldLeft > 0 || newLeft > 0
             if !inHunk, text.hasPrefix("@@ "), let range = Self.hunkRange(text) {
                 (old, oldLeft, new, newLeft) = range
-                hunks.append(DiffHunk(id: hunks.count, header: text))
+                hunks.append(DiffHunk(id: -1 - hunks.count, header: text))
                 hunks[hunks.count - 1].raw = bytes + [0x0a]
                 continue
             } else if inHunk || (!hunks.isEmpty && text.hasPrefix("\\")) {
@@ -96,7 +111,7 @@ struct FileDiff: Equatable, Sendable {
                     append(DiffLine(kind: .removed, text: content, oldNumber: old, newNumber: nil))
                     old += 1; oldLeft -= 1
                 case UInt8(ascii: "\\"):
-                    append(DiffLine(kind: .note, text: "Sin salto de línea al final", oldNumber: nil, newNumber: nil))
+                    append(DiffLine(kind: .note, text: tr("Sin salto de línea al final"), oldNumber: nil, newNumber: nil))
                 default:
                     append(DiffLine(kind: .context, text: content, oldNumber: old, newNumber: new))
                     old += 1; new += 1; oldLeft -= 1; newLeft -= 1
@@ -110,6 +125,7 @@ struct FileDiff: Equatable, Sendable {
             hunks[hunks.count - 1].raw += bytes + [0x0a]
             hunks[hunks.count - 1].lines[hunks[hunks.count - 1].lines.count - 1].raw = Data(bytes)
         }
+        for index in hunks.indices { hunks[index].markChangedWords() }
     }
 
     private mutating func append(_ line: DiffLine) {

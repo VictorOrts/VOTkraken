@@ -15,6 +15,11 @@ struct CodemapView: View {
     @State private var revealed: String?
     @State private var directory = ""
     @State private var search = ""
+    @State private var tour: CodemapTour?
+    @State private var step = 0
+    @State private var editedTour: CodemapTour?
+    @State private var isNamingBookmark = false
+    @State private var bookmarkName = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,11 +36,30 @@ struct CodemapView: View {
                             .background(Theme.panel)
                     }
                 }
+                if let tour, !tour.steps.isEmpty {
+                    TourBar(tour: tour, position: $step, exists: { map.files[$0] != nil }) { self.tour = nil }
+                }
             } else {
                 ProgressView("Analizando el repositorio…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onAppear(perform: rebuildTree)
+        .onChange(of: step) { showStep() }
+        .sheet(item: $editedTour) { edited in
+            TourEditor(tour: edited, paths: (store.codemap?.files.keys).map { $0.sorted() } ?? []) { saved in
+                Task {
+                    await store.editCodemapGuides { guides in
+                        if let index = guides.tours.firstIndex(where: { $0.id == saved.id }) { guides.tours[index] = saved }
+                        else { guides.tours.append(saved) }
+                    }
+                }
+            }
+        }
+        .alert("Guardar esta vista", isPresented: $isNamingBookmark) {
+            TextField("Nombre", text: $bookmarkName)
+            Button("Guardar") { saveBookmark() }
+            Button("Cancelar", role: .cancel) {}
+        }
         .onChange(of: store.isBuildingCodemap) { rebuildTree() }
     }
 
@@ -45,6 +69,79 @@ struct CodemapView: View {
         let root = map.tree(at: "")
         tree = root
         if isFirst { expanded = CodemapDiagram.initialExpansion(root) }
+    }
+
+    // MARK: Tours and saved views
+
+    private func play(_ tour: CodemapTour) {
+        self.tour = tour
+        step = 0
+        mode = .dependencies
+        showStep()
+    }
+
+    private func showStep() {
+        guard let tour, tour.steps.indices.contains(step), store.codemap?.files[tour.steps[step].path] != nil else { return }
+        reveal(tour.steps[step].path)
+    }
+
+    private func saveBookmark() {
+        let name = bookmarkName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        let bookmark = CodemapBookmark(name: name, mode: mode.rawValue, coloring: coloring.rawValue, expanded: expanded,
+                                       selected: selected, directory: directory)
+        bookmarkName = ""
+        Task { await store.editCodemapGuides { $0.bookmarks.append(bookmark) } }
+    }
+
+    private func open(_ bookmark: CodemapBookmark) {
+        mode = Mode(rawValue: bookmark.mode) ?? mode
+        coloring = CodemapColoring(rawValue: bookmark.coloring) ?? coloring
+        expanded = bookmark.expanded
+        directory = bookmark.directory
+        // The file may be gone since then.
+        selected = bookmark.selected.flatMap { store.codemap?.files[$0] == nil ? nil : $0 }
+        if mode == .dependencies { revealed = selected }
+    }
+
+    private var guidesMenus: some View {
+        Group {
+            Menu("Recorridos") {
+                ForEach(store.codemapGuides.tours) { tour in
+                    Menu(tour.name) {
+                        Button("Empezar") { play(tour) }
+                        Button("Editar…") { editedTour = tour }
+                        Button("Eliminar") { Task { await store.editCodemapGuides { $0.tours.removeAll { $0.id == tour.id } } } }
+                    }
+                }
+                Divider()
+                Button("Recorrido sugerido") {
+                    if let map = store.codemap, let tour = CodemapTour.suggested(for: map) { play(tour) }
+                }
+                .disabled(store.codemap.flatMap(CodemapTour.suggested) == nil)
+                Button("Nuevo recorrido…") {
+                    editedTour = CodemapTour(name: "", steps: selected.map { [.init(path: $0)] } ?? [])
+                }
+            }
+            Menu("Vistas") {
+                ForEach(store.codemapGuides.bookmarks) { bookmark in
+                    Button(bookmark.name) { open(bookmark) }
+                }
+                if !store.codemapGuides.bookmarks.isEmpty {
+                    Menu("Eliminar") {
+                        ForEach(store.codemapGuides.bookmarks) { bookmark in
+                            Button(bookmark.name) {
+                                Task { await store.editCodemapGuides { $0.bookmarks.removeAll { $0.id == bookmark.id } } }
+                            }
+                        }
+                    }
+                    Divider()
+                }
+                Button("Guardar esta vista…") { isNamingBookmark = true }
+            }
+        }
+        .fixedSize()
+        .disabled(store.codemap == nil)
     }
 
     /// Selects a file and opens the folders that hide it.
@@ -61,16 +158,17 @@ struct CodemapView: View {
     private var toolbar: some View {
         HStack(spacing: 10) {
             Picker("Vista", selection: $mode) {
-                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(Mode.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             if mode == .size { breadcrumbs }
             Spacer()
+            guidesMenus
             if mode == .dependencies {
                 Button("Plegar todo") { expanded = [] }.disabled(expanded.isEmpty)
             }
             Picker("Color", selection: $coloring) {
-                ForEach(CodemapColoring.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(CodemapColoring.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) }
             }
             .fixedSize()
             Button("Reanalizar", systemImage: "arrow.clockwise") { Task { await store.buildCodemap() } }
@@ -193,9 +291,9 @@ private struct TreemapView: View {
         layer.opacity = isDimmed ? 0.18 : 1
         layer.fill(shape, with: .color(palette.color(tile.path, isFolder: false).opacity(0.55)))
         if tile.path == selected || tile.path == hovered {
-            layer.stroke(shape, with: .color(.white), lineWidth: tile.path == selected ? 2 : 1)
+            layer.stroke(shape, with: .color(Theme.ink), lineWidth: tile.path == selected ? 2 : 1)
         }
-        label(name, in: rect, color: .white, bold: false, layer)
+        label(name, in: rect, color: Theme.ink, bold: false, layer)
     }
 
     private func label(_ text: String, in rect: CGRect, color: Color, bold: Bool, _ context: GraphicsContext) {
@@ -247,8 +345,8 @@ private struct CodemapDetail: View {
                         NSWorkspace.shared.activateFileViewerSelecting([store.client.root.appendingPathComponent(path)])
                     }
                     NoteEditor(store: store, path: path).id(path)
-                    list("Depende de", file.dependencies, Theme.accent)
-                    list("Lo usan", file.dependents, Theme.warning)
+                    list(tr("Depende de"), file.dependencies, Theme.accent)
+                    list(tr("Lo usan"), file.dependents, Theme.warning)
                     Text("Relaciones aproximadas, a partir de imports y nombres de tipos.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if let path {
@@ -260,8 +358,8 @@ private struct CodemapDetail: View {
                     LabeledContent("Archivos", value: "\(map.files.count)")
                     Text("Las flechas van de cada archivo a lo que usa. Pulsa una carpeta para abrirla o cerrarla. Arrastra para moverte y pellizca para acercar.")
                         .foregroundStyle(.secondary)
-                    list("Más activos", top { $0.activity }, Theme.warning)
-                    list("Más usados por otros", top { $0.dependents.count }, Theme.accent)
+                    list(tr("Más activos"), top { $0.activity }, Theme.warning)
+                    list(tr("Más usados por otros"), top { $0.dependents.count }, Theme.accent)
                 }
             }
             .padding(14)
@@ -275,7 +373,7 @@ private struct CodemapDetail: View {
             Text("Leyenda").font(.headline)
             switch coloring {
             case .category:
-                ForEach(FileCategory.allCases, id: \.self) { key($0.rawValue, $0.color) }
+                ForEach(FileCategory.allCases, id: \.self) { key(tr(title: $0.rawValue), $0.color) }
             case .activity:
                 HStack {
                     Text("Menos")
@@ -286,12 +384,12 @@ private struct CodemapDetail: View {
                 }
                 .font(.caption)
             case .changes:
-                key("Con cambios sin commit", Theme.warning)
-                key("Sin cambios", Color(hex: 0x6B7382))
+                key(tr("Con cambios sin commit"), Theme.warning)
+                key(tr("Sin cambios"), Theme.neutral)
             }
             if path != nil {
-                key("Lo que usa", Theme.accent, isLine: true)
-                key("Quién lo usa", Theme.warning, isLine: true)
+                key(tr("Lo que usa"), Theme.accent, isLine: true)
+                key(tr("Quién lo usa"), Theme.warning, isLine: true)
             }
         }
     }

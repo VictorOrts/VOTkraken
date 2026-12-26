@@ -1,0 +1,309 @@
+import Foundation
+
+/// GitHub, GitLab or Bitbucket.
+extension RepositoryStore {
+    var forgeRemote: (remote: Remote, repository: ForgeRepository)? {
+        // In forks, pull requests live in the upstream repository.
+        let ordered = remotes.filter { $0.name == "upstream" } + remotes.filter { $0.name == "origin" } + remotes
+        for remote in ordered {
+            if let repository = ForgeRepository(address: remote.address) { return (remote, repository) }
+        }
+        return nil
+    }
+
+    var forge: (any Forge)? {
+        forgeRemote.map { $0.repository.client(token: TokenStore.read($0.repository.host)) }
+    }
+
+    var forgeName: String { forgeRemote?.repository.kind.rawValue ?? "GitHub" }
+
+    /// Runs a request and reports its error. Returns whether it went well.
+    private func attempt(_ work: () async throws -> Void) async -> Bool {
+        do {
+            try await work()
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    // MARK: Pull requests
+
+    func loadPullRequests(_ query: ItemQuery? = nil) async {
+        guard let forge else { return }
+        var query = query ?? pullQuery
+        if query.page > 1, query == pullQuery { query.page = 1 }
+        let isNextPage = query.page > 1
+        pullRequestError = nil
+        pullQuery = query
+        do {
+            let page = try await forge.pullRequests(query)
+            guard pullQuery == query else { return }
+            let known = Set(isNextPage ? pullRequests?.map(\.number) ?? [] : [])
+            let new = page.items.filter { !known.contains($0.number) }
+            pullRequests = isNextPage ? (pullRequests ?? []) + new : new
+            hasMorePulls = page.hasMore
+            if !isNextPage { checks = [:] }
+            await withTaskGroup(of: (Int, [CheckRun]?).self) { group in
+                for pull in new.prefix(15) where pull.isOpen {
+                    group.addTask { (pull.number, try? await forge.checks(for: pull)) }
+                }
+                for await (number, runs) in group { checks[number] = runs }
+            }
+        } catch is CancellationError {
+        } catch {
+            pullRequestError = error.localizedDescription
+        }
+    }
+
+    func loadMorePullRequests() async {
+        var query = pullQuery
+        query.page += 1
+        await loadPullRequests(query)
+    }
+
+    func review(_ pull: PullRequest) async {
+        guard let (remote, repository) = forgeRemote else { return }
+        let ref = switch repository.kind {
+        case .gitHub: "refs/pull/\(pull.number)/head"
+        case .gitLab: "refs/merge-requests/\(pull.number)/head"
+        case .bitbucket: "refs/heads/\(pull.head.ref)"
+        }
+        if await perform(tr("Descargando #\(pull.number)"), recordsUndo: false, {
+            try await $0.fetchPullRequest(pull.number, ref: ref, address: pull.sourceAddress, base: pull.base.ref, from: remote.name)
+        }) {
+            await startReview(base: "\(remote.name)/\(pull.base.ref)", head: "refs/votkraken/pr/\(pull.number)", pullRequest: pull)
+        }
+    }
+
+    func showLog(of check: CheckRun) async {
+        guard let forge else { return }
+        _ = await attempt {
+            let log = try await forge.log(of: check)
+            // The end is what explains a failure, and a huge text would freeze the window.
+            commandOutput = CommandOutput(title: check.name, text: String(log.suffix(200_000)))
+        }
+    }
+
+    func createPullRequest(title: String, body: String, base: String, draft: Bool) async -> URL? {
+        guard let forge, let branch = currentBranch else { return nil }
+        var url: URL?
+        _ = await attempt {
+            url = try await forge.createPullRequest(title: title, body: body, head: branch.name, base: base, draft: draft).htmlUrl
+            await loadPullRequests()
+        }
+        return url
+    }
+
+    // MARK: Conversation
+
+    func submitReview(_ verdict: ReviewVerdict, body: String) async -> Bool {
+        guard let forge, let review, let pull = review.pullRequest else { return false }
+        return await attempt {
+            try await forge.submitReview(pull, commit: review.headHash, verdict: verdict, body: body, comments: draft.comments) { id in
+                await self.deleteComment(id)
+            }
+            await loadConversation()
+        }
+    }
+
+    func loadConversation() async {
+        guard let forge, let target = review, let number = target.pullRequest?.number else { return }
+        _ = await attempt {
+            async let talk = forge.conversation(number)
+            async let state = forge.mergeState(number)
+            let loaded = try await (talk, state)
+            guard review == target else { return }
+            (conversation, mergeState) = loaded
+        }
+    }
+
+    /// Without a comment to answer, writes on the general conversation.
+    func publishComment(_ body: String, replyingTo comment: PublishedComment? = nil) async -> Bool {
+        guard let forge, let number = review?.pullRequest?.number else { return false }
+        return await attempt {
+            if let comment {
+                try await forge.reply(to: comment, in: number, body: body)
+            } else {
+                try await forge.comment(on: number, body: body)
+            }
+            await loadConversation()
+        }
+    }
+
+    func setResolved(_ resolved: Bool, _ comment: PublishedComment) async {
+        guard let forge, let number = review?.pullRequest?.number else { return }
+        _ = await attempt {
+            try await forge.setResolved(resolved, comment, in: number)
+            await loadConversation()
+        }
+    }
+
+    /// Changes the file on disk and leaves the commit to the user.
+    func apply(_ suggestion: Suggestion, to path: String) async {
+        guard let review else { return }
+        guard status.headHash == review.headHash else {
+            errorMessage = tr("Para aplicar sugerencias, cambia a la rama «\(review.headName)» y actualízala.")
+            return
+        }
+        await perform(tr("Aplicando sugerencia"), recordsUndo: false) { client in
+            let reviewed = try await client.run("show", "\(review.headHash):\(path)")
+            let current = try client.readFile(path)
+            guard let old = String(data: reviewed, encoding: .utf8), let text = String(data: current, encoding: .utf8),
+                  let new = suggestion.apply(to: text, reviewed: old) else {
+                throw GitError(command: "", message: tr("El archivo ha cambiado y ya no se sabe dónde va la sugerencia."))
+            }
+            // In place, to keep the file's permissions.
+            let handle = try FileHandle(forWritingTo: client.root.appendingPathComponent(path))
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: Data(new.utf8))
+            try handle.close()
+        }
+    }
+
+    func confirmMerge(_ method: MergeMethod) {
+        guard let forge, let review, let pull = review.pullRequest else { return }
+        confirmation = Confirmation(
+            title: tr("¿Fusionar #\(pull.number) en \(pull.base.ref)?"),
+            message: tr("Método: \(method.title). Se fusiona en \(forgeName), para todo el equipo."),
+            button: tr("Fusionar")
+        ) {
+            if await self.attempt({ try await forge.merge(pull.number, sha: review.headHash, method: method) }) {
+                self.endReview()
+                await self.setWorkspace(.pullRequests)
+                await self.loadPullRequests()
+                await self.fetch()
+            }
+        }
+    }
+
+    // MARK: Issues
+
+    func loadIssues(_ query: ItemQuery? = nil) async {
+        guard let forge, forge.features.issues else { return }
+        var query = query ?? issueQuery
+        if query.page > 1, query == issueQuery { query.page = 1 }
+        let isNextPage = query.page > 1
+        issuesError = nil
+        issueQuery = query
+        do {
+            let page = try await forge.issues(query)
+            guard issueQuery == query else { return }
+            let known = Set(isNextPage ? issues?.map(\.number) ?? [] : [])
+            let new = page.items.filter { !known.contains($0.number) }
+            issues = isNextPage ? (issues ?? []) + new : new
+            hasMoreIssues = page.hasMore
+        } catch is CancellationError {
+        } catch { issuesError = error.localizedDescription }
+    }
+
+    func loadMoreIssues() async {
+        var query = issueQuery
+        query.page += 1
+        await loadIssues(query)
+    }
+
+    func createIssue(title: String, body: String) async -> Bool {
+        guard let forge else { return false }
+        return await attempt {
+            _ = try await forge.createIssue(title: title, body: body)
+            await loadIssues()
+        }
+    }
+
+    func createBranch(for issue: Issue) async {
+        if let branch = references.branches.first(where: { $0.name == issue.branchName }) {
+            await checkout(branch)
+        } else {
+            await create(.branch(at: nil), named: issue.branchName)
+        }
+        if status.branch == issue.branchName { await setWorkspace(.graph) }
+    }
+
+    // MARK: Editing
+
+    func loadChoices() async {
+        guard let forge, knownLabels == nil || knownPeople == nil else { return }
+        // Both need more permissions than reading; the rest of the screen works without them.
+        async let labels = try? forge.labels()
+        async let people = try? forge.people()
+        knownLabels = await labels ?? knownLabels
+        knownPeople = await people ?? knownPeople
+    }
+
+    func edit(_ item: ForgeItem, _ edit: ItemEdit) async {
+        guard let forge else { return }
+        _ = await attempt {
+            try await forge.edit(item, edit)
+            switch item {
+            case .issue: await loadIssues()
+            case .pullRequest: await loadPullRequests()
+            }
+        }
+    }
+
+    // MARK: Stacked branches
+
+    /// From the bottom to the top. Each pull request targets the branch below it.
+    struct StackEntry: Identifiable {
+        let branch: Branch
+        let base: String
+        let subject: String
+        var pull: PullRequest?
+        var id: String { branch.name }
+        var isPushed: Bool { branch.upstream != nil && !branch.upstreamGone && branch.ahead == 0 }
+    }
+
+    func stack() async -> [StackEntry] {
+        guard let target = references.defaultBranch, let head = status.headHash, let repository = forgeRemote?.repository,
+              let tips = try? await client.stack(from: head, base: target, branches: references.branches) else { return [] }
+        let remote = remotes.map(\.name).first { target.hasPrefix($0 + "/") }
+        var base = remote.map { String(target.dropFirst($0.count + 1)) } ?? target
+        return tips.map { branch, subject in
+            defer { base = branch.name }
+            let pull = pullRequests?.first { $0.isOpen && $0.head.ref == branch.name && $0.isFrom(repository) }
+            return StackEntry(branch: branch, base: base, subject: subject, pull: pull)
+        }
+    }
+
+    func pushStack(_ entries: [StackEntry]) async {
+        guard let remote = forgeRemote?.remote.name else { return }
+        let names = entries.map(\.branch.name)
+        await perform(tr("Push"), recordsUndo: false) { try await $0.pushStack(names, to: remote) }
+    }
+
+    /// Creates what is missing and points each pull request to the branch below.
+    func syncStack(_ entries: [StackEntry]) async -> Bool {
+        guard let forge else { return false }
+        return await attempt {
+            for entry in entries {
+                if let pull = entry.pull {
+                    if pull.base.ref != entry.base { try await forge.edit(.pullRequest(pull), ItemEdit(base: entry.base)) }
+                } else {
+                    _ = try await forge.createPullRequest(title: entry.subject, body: "", head: entry.branch.name, base: entry.base, draft: false)
+                }
+            }
+            await loadPullRequests(ItemQuery())
+        }
+    }
+}
+
+extension GitClient {
+    /// Local branches between `base` and `head`, oldest first, with the subject of their last commit.
+    func stack(from head: String, base: String, branches: [Branch]) async throws -> [(Branch, String)] {
+        let commits = GitParser.commits(try await run("log", "-z", "--first-parent", "--reverse", "--format=\(GitParser.logFormat)", "\(base)..\(head)", "--"))
+        return commits.compactMap { commit in
+            // With two branches on one commit, the current one is the one being worked on.
+            let here = branches.filter { $0.hash == commit.hash }
+            return (here.first(where: \.isCurrent) ?? here.first).map { ($0, commit.subject) }
+        }
+    }
+
+    /// All or none, and never over commits we have not seen.
+    func pushStack(_ branches: [String], to remote: String) async throws {
+        try await GitRunner.run(["push", "--progress", "--atomic", "--force-with-lease", "-u", remote] + branches, in: root, onProgress: onProgress)
+    }
+}

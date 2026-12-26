@@ -12,7 +12,9 @@ Cliente Git nativo para macOS, escrito en SwiftUI e inspirado en GitKraken.
 
 Abre `VOTkraken.xcodeproj` y ejecuta el esquema `VOTkraken`. Para abrir un repositorio al arrancar, pasa los argumentos `-openRepo /ruta/al/repo`.
 
-Para las pull requests de repositorios privados, o para publicar revisiones, guarda un token de GitHub en Ajustes (⌘,).
+Para las pull requests de repositorios privados, o para publicar revisiones, guarda un token de GitHub, GitLab o Bitbucket en Ajustes (⌘,). Ahí se añaden también los servidores propios.
+
+La app está en español e inglés y sigue el idioma del sistema. Los textos se escriben en español en el código y su traducción está en `VOTkraken/Localizable.xcstrings`.
 
 Las credenciales de git no se piden en la app: se usan el *credential helper* de git y el agente SSH.
 
@@ -20,10 +22,11 @@ Las credenciales de git no se piden en la app: se usan el *credential helper* de
 
 - `VOTkraken/Git`: ejecución de `git`, parsers, diffs y cálculo del grafo. Sin dependencias de UI.
 - `VOTkraken/Codemap`: análisis de archivos, dependencias aproximadas y treemap.
-- `VOTkraken/GitHub`: cliente de la API, token en el llavero y borradores de revisión.
+- `VOTkraken/GitHub`: clientes de GitHub, GitLab y Bitbucket, tokens en el llavero y borradores de revisión.
 - `VOTkraken/App`: estado de la app (`AppModel`) y de cada repositorio (`RepositoryStore`).
 - `VOTkraken/Views`: vistas SwiftUI.
 - `VOTkrakenTests`: tests unitarios y de integración con repositorios git temporales.
+- `VOTkrakenUITests`: tests de interfaz y de accesibilidad.
 
 El trabajo pendiente está en [TAREAS.md](TAREAS.md).
 
@@ -31,4 +34,10 @@ El trabajo pendiente está en [TAREAS.md](TAREAS.md).
 
 ```bash
 xcodebuild -project VOTkraken.xcodeproj -scheme VOTkraken -destination 'platform=macOS' test
+```
+
+Los tests de interfaz usan el esquema `VOTkrakenUI`. Mueven el ratón y macOS pide permiso para automatizar la interfaz. Se ejecutan con otro identificador de app, así que no tocan tus preferencias.
+
+```bash
+xcodebuild -project VOTkraken.xcodeproj -scheme VOTkrakenUI -destination 'platform=macOS' test
 ```

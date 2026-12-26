@@ -1,0 +1,159 @@
+import SwiftUI
+
+struct IssuesView: View {
+    let store: RepositoryStore
+    @State private var selected: Int?
+    @State private var isCreating = false
+
+    var body: some View {
+        if store.forgeRemote == nil || store.forge?.features.issues == false {
+            ContentUnavailableView("Sin issues", systemImage: "smallcircle.filled.circle",
+                                   description: Text("Añade un remoto de GitHub o GitLab para ver sus issues."))
+        } else {
+            VStack(spacing: 0) {
+                HStack {
+                    ItemSearch(prompt: "Buscar issues", query: store.issueQuery) { await store.loadIssues($0) }
+                    Spacer()
+                    Button("Actualizar") { Task { await store.loadIssues() } }
+                    Button("Nueva issue…") { isCreating = true }.buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal, 12).frame(height: 44).background(Theme.panel)
+                if let error = store.issuesError {
+                    ContentUnavailableView {
+                        Label("No se pudieron cargar", systemImage: "wifi.exclamationmark")
+                    } description: { Text(error) } actions: { SettingsLink { Text("Abrir Ajustes") } }
+                } else if store.issues == nil {
+                    ProgressView().frame(maxHeight: .infinity)
+                } else {
+                    HSplitView {
+                        list.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
+                        detail.frame(minWidth: 280, idealWidth: 420, maxWidth: .infinity, maxHeight: .infinity).background(Theme.panel)
+                    }
+                }
+            }
+            .sheet(isPresented: $isCreating) { CreateIssueSheet(store: store) }
+        }
+    }
+
+    private var list: some View {
+        let shown = store.issues ?? []
+        return ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(shown) { issue in
+                    Button { selected = issue.number } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(issue.title).bold().lineLimit(1)
+                                ForEach(issue.labels.prefix(3), id: \.self) { ForgeTag(text: $0.name) }
+                                if !issue.isOpen { ForgeTag(text: tr("Cerrada")) }
+                            }
+                            Text("#\(String(issue.number)) · \(issue.user?.login ?? tr("usuario eliminado")) · \(issue.updatedAt.formatted(.relative(presentation: .named))) · \(issue.comments == 1 ? tr("1 comentario") : tr("\(issue.comments) comentarios"))")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(selected == issue.number ? Theme.accent.opacity(0.2) : .clear)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    Divider()
+                }
+                if store.hasMoreIssues { LoadMoreButton { await store.loadMoreIssues() } }
+            }
+        }
+        .overlay { if shown.isEmpty { ContentUnavailableView("No hay issues que mostrar", systemImage: "checkmark.circle") } }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if let issue = store.issues?.first(where: { $0.number == selected }) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(issue.title).font(.title3.bold()).textSelection(.enabled)
+                    if let people = issue.assignees, !people.isEmpty {
+                        Text(tr("Asignada a ") + people.map(\.login).joined(separator: ", ")).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Button("Crear rama") { Task { await store.createBranch(for: issue) } }
+                            .help(issue.branchName).disabled(store.isBusy)
+                        ItemEditMenu(store: store, item: .issue(issue), labels: issue.labels.map(\.name), assignees: issue.assignees ?? [], isOpen: issue.isOpen)
+                        Link("Abrir en \(store.forgeName)", destination: issue.htmlUrl)
+                    }
+                    Divider()
+                    MarkdownText(text: issue.body ?? tr("Sin descripción."))
+                }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            Text("Elige una issue").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Inline Markdown, headings and bullets; anything else keeps its plain text.
+struct MarkdownText: View {
+    let text: String
+
+    private var styled: AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        func inline(_ text: String) -> AttributedString {
+            (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        }
+        var result = AttributedString(), isCode = false
+        for (index, line) in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").enumerated() {
+            if index > 0 { result += AttributedString("\n") }
+            if line.hasPrefix("```") {
+                isCode.toggle()
+            } else if isCode {
+                var code = AttributedString(line)
+                code.font = .body.monospaced()
+                result += code
+            } else if let heading = line.wholeMatch(of: /#{1,6} +(.+)/) {
+                var title = inline(String(heading.output.1))
+                title.font = .headline
+                result += title
+            } else if let bullet = line.wholeMatch(of: /(\s*)[-*] +(.+)/) {
+                result += AttributedString(bullet.output.1 + "• ") + inline(String(bullet.output.2))
+            } else {
+                result += inline(line)
+            }
+        }
+        return result
+    }
+
+    var body: some View { Text(styled).textSelection(.enabled) }
+}
+
+private struct CreateIssueSheet: View {
+    let store: RepositoryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var text = ""
+    @State private var isSending = false
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Nueva issue").font(.title2.bold())
+            Form {
+                TextField("Título", text: $title)
+                TextField("Descripción", text: $text, axis: .vertical).lineLimit(6...12)
+            }
+            if let failure { Text(failure).foregroundStyle(Theme.removed).textSelection(.enabled) }
+            HStack {
+                Spacer()
+                Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Publicar en \(store.forgeName)") {
+                    isSending = true
+                    Task {
+                        if await store.createIssue(title: title, body: text) { dismiss() } else { failure = store.takeError() }
+                        isSending = false
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(title.isEmpty || isSending)
+            }
+        }
+        .padding(20).frame(width: 520)
+    }
+}

@@ -1,155 +1,215 @@
 import Foundation
 
-struct GitHubRepository: Hashable, Sendable {
-    let owner: String
-    let name: String
+struct GitHubClient: Forge {
+    let repository: ForgeRepository
+    let http: ForgeHTTP
+    let features = ForgeFeatures()
+    private let root: String
+    private let graphQL: String
+    private let hasToken: Bool
 
-    /// Accepts the HTTPS, SSH and scp-like forms of a github.com address.
-    init?(address: String) {
-        guard let match = address.wholeMatch(
-            of: /(?:https?:\/\/(?:[^@\/]+@)?|ssh:\/\/git@|git@)github\.com(?::22)?[\/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?/
-        ) else { return nil }
-        owner = String(match.output.1)
-        name = String(match.output.2)
+    init(repository: ForgeRepository, token: String?, session: URLSession = .shared) {
+        self.repository = repository
+        // GitHub Enterprise serves the same API under its own address.
+        let isPublic = repository.host == "github.com"
+        root = isPublic ? "https://api.github.com/" : "https://\(repository.host)/api/v3/"
+        graphQL = isPublic ? "https://api.github.com/graphql" : "https://\(repository.host)/api/graphql"
+        hasToken = token?.isEmpty == false
+        var headers = ["Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"]
+        if let token, !token.isEmpty { headers["Authorization"] = "Bearer \(token)" }
+        http = ForgeHTTP(kind: .gitHub, base: "\(root)repos/\(repository.path)/", headers: headers, session: session)
     }
 
-    var webURL: URL { URL(string: "https://github.com/\(owner)/\(name)")! }
-}
-
-struct PullRequest: Identifiable, Hashable, Decodable, Sendable {
-    struct User: Hashable, Decodable, Sendable { let login: String }
-    struct Ref: Hashable, Decodable, Sendable { let ref: String; let sha: String }
-    struct Label: Hashable, Decodable, Sendable { let name: String }
-
-    let number: Int
-    let title: String
-    let body: String?
-    let draft: Bool?
-    let htmlUrl: URL
-    let updatedAt: Date
-    let user: User?
-    let head: Ref
-    let base: Ref
-    let labels: [Label]
-    var id: Int { number }
-}
-
-struct CheckRun: Hashable, Decodable, Sendable {
-    let name: String
-    let status: String
-    let conclusion: String?
-
-    enum State: Sendable { case passed, failed, running }
-    var state: State {
-        guard status == "completed" else { return .running }
-        return ["success", "neutral", "skipped"].contains(conclusion ?? "") ? .passed : .failed
+    func currentUser() async throws -> String {
+        let user: PullRequest.User = try await http.get(root + "user")
+        return user.login
     }
-}
 
-struct ReviewComment: Identifiable, Hashable, Codable, Sendable {
-    /// GitHub's names: LEFT is the old version of the file, RIGHT the new one.
-    enum Side: String, Codable, Sendable { case LEFT, RIGHT }
-    var id = UUID()
-    let path: String
-    let line: Int
-    let side: Side
-    var body: String
-}
+    // MARK: Lists
 
-enum ReviewVerdict: String, CaseIterable, Sendable {
-    case comment = "COMMENT", approve = "APPROVE", requestChanges = "REQUEST_CHANGES"
-    var title: String {
-        switch self {
-        case .comment: "Comentar"
-        case .approve: "Aprobar"
-        case .requestChanges: "Pedir cambios"
+    private static let pageSize = 50
+
+    func pullRequests(_ query: ItemQuery) async throws -> Page<PullRequest> {
+        guard !query.text.isEmpty else {
+            let items: [PullRequest] = try await http.get("pulls", listing(query))
+            return Page(items: items, hasMore: items.count == Self.pageSize)
+        }
+        // Search returns issues, without branches, so each result is loaded apart.
+        let found = try await search(query, kind: "pr", size: 20)
+        let http = http
+        let pulls = try await withThrowingTaskGroup(of: PullRequest.self) { group in
+            for issue in found.items { group.addTask { try await http.get("pulls/\(issue.number)") } }
+            var pulls: [Int: PullRequest] = [:]
+            for try await pull in group { pulls[pull.number] = pull }
+            return pulls
+        }
+        return Page(items: found.items.compactMap { pulls[$0.number] }, hasMore: found.hasMore)
+    }
+
+    func issues(_ query: ItemQuery) async throws -> Page<Issue> {
+        guard query.text.isEmpty else { return try await search(query, kind: "issue", size: Self.pageSize) }
+        let all: [Issue] = try await http.get("issues", listing(query))
+        return Page(items: all.filter { $0.pullRequest == nil }, hasMore: all.count == Self.pageSize)
+    }
+
+    private func listing(_ query: ItemQuery) -> [(String, String)] {
+        [("state", query.includesClosed ? "all" : "open"), ("per_page", "\(Self.pageSize)"), ("page", "\(query.page)"),
+         ("sort", "updated"), ("direction", "desc")]
+    }
+
+    private func search(_ query: ItemQuery, kind: String, size: Int) async throws -> Page<Issue> {
+        struct Response: Decodable { let totalCount: Int; let items: [Issue] }
+        let filter = "repo:\(repository.path) is:\(kind)" + (query.includesClosed ? "" : " is:open")
+        let response: Response = try await http.get(root + "search/issues", [
+            ("q", "\(filter) \(query.text)"), ("per_page", "\(size)"), ("page", "\(query.page)"), ("sort", "updated"),
+        ])
+        return Page(items: response.items, hasMore: response.totalCount > query.page * size)
+    }
+
+    // MARK: Checks
+
+    func checks(for pull: PullRequest) async throws -> [CheckRun] {
+        struct App: Decodable { let slug: String? }
+        struct Run: Decodable { let id: Int?; let name, status: String; let conclusion: String?; let htmlUrl: URL?; let app: App? }
+        struct Response: Decodable { let checkRuns: [Run] }
+        let response: Response = try await http.get("commits/\(pull.head.sha)/check-runs", [("per_page", "100")])
+        return response.checkRuns.map { run in
+            let state: CheckRun.State = run.status != "completed" ? .running
+                : ["success", "neutral", "skipped"].contains(run.conclusion ?? "") ? .passed : .failed
+            // In GitHub Actions, a check and its job share the number.
+            return CheckRun(name: run.name, state: state, url: run.htmlUrl,
+                            logID: run.app?.slug == "github-actions" && state != .running ? run.id : nil)
         }
     }
-}
 
-struct GitHubError: LocalizedError {
-    let status: Int
-    let message: String
-    var errorDescription: String? {
-        switch status {
-        case 401: "GitHub rechazó el token. Revísalo en Ajustes."
-        case 403, 429: "GitHub denegó la petición: \(message)"
-        case 404: "GitHub no encuentra el repositorio. Si es privado, añade un token en Ajustes."
-        default: "GitHub respondió \(status): \(message)"
-        }
-    }
-}
-
-struct GitHubClient: Sendable {
-    let repository: GitHubRepository
-    let token: String?
-    var session = URLSession.shared
-
-    func pullRequests() async throws -> [PullRequest] {
-        try await get("pulls", query: [URLQueryItem(name: "state", value: "open"), URLQueryItem(name: "per_page", value: "50"),
-                                       URLQueryItem(name: "sort", value: "updated"), URLQueryItem(name: "direction", value: "desc")])
+    func log(of check: CheckRun) async throws -> String {
+        guard let id = check.logID else { return "" }
+        // Every line starts with a timestamp that only adds noise.
+        return try await http.text("actions/jobs/\(id)/logs").replacing(/(?m)^\x{FEFF}?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, with: "")
     }
 
-    func checks(for sha: String) async throws -> [CheckRun] {
-        struct Response: Decodable { let checkRuns: [CheckRun] }
-        let response: Response = try await get("commits/\(sha)/check-runs", query: [URLQueryItem(name: "per_page", value: "100")])
-        return response.checkRuns
-    }
+    // MARK: Pull requests
 
     func createPullRequest(title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
         struct Payload: Encodable { let title, body, head, base: String; let draft: Bool }
-        return try await post("pulls", Payload(title: title, body: body, head: head, base: base, draft: draft))
+        return try await http.post("pulls", Payload(title: title, body: body, head: head, base: base, draft: draft))
     }
 
-    func submitReview(_ number: Int, commit: String, verdict: ReviewVerdict, body: String,
-                      comments: [ReviewComment]) async throws {
+    func submitReview(_ pull: PullRequest, commit: String, verdict: ReviewVerdict, body: String, comments: [ReviewComment],
+                      published: @Sendable (UUID) async -> Void) async throws {
         struct Comment: Encodable { let path: String; let line: Int; let side: ReviewComment.Side; let body: String }
         struct Payload: Encodable { let commitId, event, body: String; let comments: [Comment] }
-        struct Response: Decodable { let id: Int }
-        let payload = Payload(commitId: commit, event: verdict.rawValue, body: body, comments: comments.map {
-            Comment(path: $0.path, line: $0.line, side: $0.side, body: $0.body)
-        })
-        let _: Response = try await post("pulls/\(number)/reviews", payload)
+        // All or nothing: one request carries every comment.
+        try await http.send("POST", "pulls/\(pull.number)/reviews", Payload(
+            commitId: commit, event: verdict.rawValue, body: body,
+            comments: comments.map { Comment(path: $0.path, line: $0.line, side: $0.side, body: $0.body) }))
+        for comment in comments { await published(comment.id) }
     }
 
-    // MARK: Transport
-
-    private struct Failure: Decodable { let message: String }
-
-    private func get<T: Decodable>(_ path: String, query: [URLQueryItem]) async throws -> T {
-        try await send(request(path, query: query))
-    }
-
-    private func post<T: Decodable>(_ path: String, _ payload: some Encodable) async throws -> T {
-        var request = request(path)
-        request.httpMethod = "POST"
-        let encoder = JSONEncoder()
-        encoder.keyEncodingStrategy = .convertToSnakeCase
-        request.httpBody = try encoder.encode(payload)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return try await send(request)
-    }
-
-    private func request(_ path: String, query: [URLQueryItem] = []) -> URLRequest {
-        var url = URL(string: "https://api.github.com/repos/\(repository.owner)/\(repository.name)/\(path)")!
-        if !query.isEmpty { url.append(queryItems: query) }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        if let token, !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        return request
-    }
-
-    private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
-        let (data, response) = try await session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            let message = (try? JSONDecoder().decode(Failure.self, from: data))?.message ?? "sin detalles"
-            throw GitHubError(status: status, message: message)
+    func conversation(_ number: Int) async throws -> Conversation {
+        async let comments: [PublishedComment] = http.getAll("issues/\(number)/comments")
+        async let lines: [PublishedComment] = http.getAll("pulls/\(number)/comments")
+        async let reviews: [PublishedReview] = http.getAll("pulls/\(number)/reviews")
+        // Threads only exist in GraphQL, which always needs a token. Without them the rest still works.
+        async let threads = hasToken ? try? threads(number) : nil
+        var result = try await Conversation(comments: comments, lineComments: lines, reviews: reviews)
+        if let threads = await threads {
+            for index in result.lineComments.indices {
+                guard let thread = threads[result.lineComments[index].id] else { continue }
+                result.lineComments[index].threadID = thread.id
+                result.lineComments[index].isResolved = thread.isResolved
+            }
         }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(T.self, from: data)
+        return result
+    }
+
+    private struct Thread: Decodable, Sendable { let id: String; let isResolved: Bool }
+
+    /// By the number of their first comment.
+    private func threads(_ number: Int) async throws -> [Int: Thread] {
+        struct Comment: Decodable { let databaseId: Int? }
+        struct Nodes<T: Decodable>: Decodable { let nodes: [T] }
+        struct Node: Decodable { let id: String; let isResolved: Bool; let comments: Nodes<Comment> }
+        struct Pull: Decodable { let reviewThreads: Nodes<Node> }
+        struct Repository: Decodable { let pullRequest: Pull }
+        struct Response: Decodable { let repository: Repository }
+        let name = String(repository.path.dropFirst(repository.owner.count + 1))
+        let response: Response = try await query("""
+            query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+              pullRequest(number: $number) { reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { databaseId } } } } } } }
+            """, Variables(owner: repository.owner, name: name, number: number))
+        return response.repository.pullRequest.reviewThreads.nodes.reduce(into: [:]) { result, node in
+            if let id = node.comments.nodes.first?.databaseId { result[id] = Thread(id: node.id, isResolved: node.isResolved) }
+        }
+    }
+
+    private struct Variables: Encodable { var owner, name: String?; var number: Int?; var id: String? }
+
+    private struct QueryPayload: Encodable { let query: String; let variables: Variables }
+    private struct QueryFailure: Decodable { let message: String }
+    private struct QueryResponse<T: Decodable>: Decodable { let data: T?; let errors: [QueryFailure]? }
+
+    /// GraphQL answers 200 even when it fails.
+    private func query<T: Decodable>(_ text: String, _ variables: Variables) async throws -> T {
+        let response: QueryResponse<T> = try await http.post(graphQL, QueryPayload(query: text, variables: variables))
+        guard let data = response.data, response.errors?.isEmpty != false else {
+            throw ForgeError(kind: .gitHub, status: 200, message: response.errors?.first?.message ?? tr("sin detalles"))
+        }
+        return data
+    }
+
+    func setResolved(_ resolved: Bool, _ comment: PublishedComment, in number: Int) async throws {
+        struct Ignored: Decodable {}
+        guard let id = comment.threadID else { return }
+        let action = resolved ? "resolveReviewThread" : "unresolveReviewThread"
+        let _: Ignored = try await query("mutation($id: ID!) { \(action)(input: {threadId: $id}) { clientMutationId } }", Variables(id: id))
+    }
+
+    func comment(on number: Int, body: String) async throws {
+        try await http.send("POST", "issues/\(number)/comments", ["body": body])
+    }
+
+    func reply(to comment: PublishedComment, in number: Int, body: String) async throws {
+        try await http.send("POST", "pulls/\(number)/comments/\(comment.id)/replies", ["body": body])
+    }
+
+    func mergeState(_ number: Int) async throws -> MergeState { try await http.get("pulls/\(number)") }
+
+    /// GitHub rejects the merge if the branch has moved past `sha`.
+    func merge(_ number: Int, sha: String, method: MergeMethod) async throws {
+        try await http.send("PUT", "pulls/\(number)/merge", ["sha": sha, "merge_method": method.rawValue])
+    }
+
+    // MARK: Issues and editing
+
+    func createIssue(title: String, body: String) async throws -> Issue {
+        try await http.post("issues", ["title": title, "body": body])
+    }
+
+    func labels() async throws -> [String] {
+        let labels: [PullRequest.Label] = try await http.getAll("labels")
+        return labels.map(\.name)
+    }
+
+    func people() async throws -> [PullRequest.User] { try await http.getAll("assignees") }
+
+    func edit(_ item: ForgeItem, _ edit: ItemEdit) async throws {
+        // Labels, people and state of a pull request are edited through its issue.
+        struct IssueEdit: Encodable { let labels, assignees: [String]?; let state: String? }
+        let number: Int, reviewers: [String]
+        switch item {
+        case .issue(let issue): (number, reviewers) = (issue.number, [])
+        case .pullRequest(let pull): (number, reviewers) = (pull.number, pull.requestedReviewers?.map(\.login) ?? [])
+        }
+        if edit.labels != nil || edit.assignees != nil || edit.isOpen != nil {
+            try await http.send("PATCH", "issues/\(number)", IssueEdit(labels: edit.labels, assignees: edit.assignees?.map(\.login),
+                                                                       state: edit.isOpen.map { $0 ? "open" : "closed" }))
+        }
+        if let wanted = edit.reviewers?.map(\.login) {
+            let added = wanted.filter { !reviewers.contains($0) }, removed = reviewers.filter { !wanted.contains($0) }
+            if !added.isEmpty { try await http.send("POST", "pulls/\(number)/requested_reviewers", ["reviewers": added]) }
+            if !removed.isEmpty { try await http.send("DELETE", "pulls/\(number)/requested_reviewers", ["reviewers": removed]) }
+        }
+        if let base = edit.base { try await http.send("PATCH", "pulls/\(number)", ["base": base]) }
     }
 }

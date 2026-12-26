@@ -4,6 +4,7 @@ struct RebaseSheet: View {
     let store: RepositoryStore
     @Environment(\.dismiss) private var dismiss
     @State private var steps: [RebaseStep]
+    @AppStorage(GitClient.updateRefsKey) private var updateRefs = false
     private let original: [RebaseStep]
 
     init(store: RepositoryStore, steps: [RebaseStep]) {
@@ -14,10 +15,10 @@ struct RebaseSheet: View {
 
     /// git cannot squash into nothing: the first commit kept must be a pick or a reword.
     private var problem: String? {
-        guard let first = steps.first(where: { $0.action != .drop }) else { return "Conserva al menos un commit." }
-        if first.action == .squash || first.action == .fixup { return "El primer commit no tiene otro anterior con el que unirse." }
+        guard let first = steps.first(where: { $0.action != .drop }) else { return tr("Conserva al menos un commit.") }
+        if first.action == .squash || first.action == .fixup { return tr("El primer commit no tiene otro anterior con el que unirse.") }
         if steps.contains(where: { $0.action == .reword && $0.message.allSatisfy(\.isWhitespace) }) {
-            return "Escribe un mensaje para cada commit con reword."
+            return tr("Escribe un mensaje para cada commit con reword.")
         }
         return nil
     }
@@ -32,7 +33,7 @@ struct RebaseSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Picker("Acción", selection: $step.action) {
-                                ForEach(RebaseStep.Action.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                                ForEach(RebaseStep.Action.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) }
                             }
                             .labelsHidden()
                             .frame(width: 100)
@@ -52,6 +53,7 @@ struct RebaseSheet: View {
                 }
                 .onMove { steps.move(fromOffsets: $0, toOffset: $1) }
             }
+            Toggle("Mover también las ramas intermedias (--update-refs)", isOn: $updateRefs)
             HStack {
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)

@@ -1,0 +1,259 @@
+import Foundation
+
+/// A position HEAD has been at.
+struct ReflogEntry: Identifiable, Hashable, Sendable {
+    let index: Int
+    let hash: String
+    let date: Date
+    /// What moved HEAD there, e.g. "commit: Corrige el login".
+    let action: String
+    let subject: String
+    /// No branch, remote or tag leads to it, so it will eventually be deleted.
+    let isLost: Bool
+    var id: Int { index }
+}
+
+struct DiffOptions: Equatable, Sendable {
+    var ignoresWhitespace = false
+    var contextLines = 3
+    /// Effectively the whole file.
+    static let wholeFile = 1_000_000
+}
+
+struct StaleBranch: Identifiable, Hashable, Sendable {
+    enum Reason: Sendable { case merged, upstreamGone }
+    let name: String
+    let reason: Reason
+    var id: String { name }
+}
+
+struct GitIdentity: Equatable, Sendable {
+    var name = ""
+    var email = ""
+    var signsCommits = false
+}
+
+enum SignatureState: Equatable, Sendable {
+    case none, good(String), bad, unverified
+
+    /// `code` is git's `%G?`.
+    init(code: String, signer: String, isSigned: Bool) {
+        self = switch code {
+        case "G", "U": .good(signer)
+        case "B", "R": .bad
+        default: isSigned ? .unverified : .none
+        }
+    }
+}
+
+extension GitParser {
+    /// Parses `git log -g -z --date=unix --format=%H%x1f%gd%x1f%gs%x1f%s`.
+    static func reflog(_ data: Data, lost: Set<String>) -> [ReflogEntry] {
+        data.split(separator: 0).enumerated().compactMap { index, record in
+            let f = Data(record).fields(separatedBy: 0x1f)
+            guard f.count >= 4, let time = f[1].firstMatch(of: /@\{(\d+)/).flatMap({ TimeInterval($0.output.1) }) else { return nil }
+            return ReflogEntry(index: index, hash: f[0], date: Date(timeIntervalSince1970: time), action: f[2],
+                               subject: f[3...].joined(separator: " "), isLost: lost.contains(f[0]))
+        }
+    }
+}
+
+extension GitClient {
+    @discardableResult
+    func run(_ arguments: String..., input: Data? = nil, codes: Set<Int32> = [0]) async throws -> Data {
+        try await GitRunner.run(arguments, in: root, input: input, acceptedCodes: codes, onProgress: onProgress)
+    }
+
+    private func config(_ arguments: String...) async -> String? {
+        try? await GitRunner.run(["config"] + arguments, in: root).trimmedString
+    }
+
+    // MARK: Recovering work
+
+    func reflog(limit: Int = 500) async throws -> [ReflogEntry] {
+        guard try await status().headHash != nil else { return [] }
+        async let entries = run("log", "-g", "-z", "--date=unix", "--format=%H%x1f%gd%x1f%gs%x1f%s", "-n", "\(limit)", "HEAD", "--")
+        async let lost = run("rev-list", "--reflog", "--not", "--branches", "--remotes", "--tags", "HEAD")
+        return try await GitParser.reflog(entries, lost: Set(lost.fields(separatedBy: 0x0a)))
+    }
+
+    func isOnRemote(_ hash: String) async throws -> Bool {
+        try await !run("for-each-ref", "--count=1", "--contains=\(hash)", "--format=%(refname)", "refs/remotes").isEmpty
+    }
+
+    /// Untracked files travel in a third parent that `git show` leaves out.
+    func untrackedFiles(inStash commit: Commit) async throws -> [FileChange] {
+        guard commit.parents.count == 3 else { return [] }
+        return try await run("ls-tree", "-r", "-z", "--name-only", commit.parents[2]).fields(separatedBy: 0)
+            .filter { !$0.isEmpty }.map { FileChange(path: $0, kind: .added) }
+    }
+
+    // MARK: Staging checks
+
+    func stagingRisks(_ files: [FileChange]) async -> [StagingRisk] {
+        var risks: [StagingRisk] = []
+        for file in files where file.kind != .deleted {
+            if let risk = StagingRisk.forName(file.path) { risks.append(risk) }
+            let url = root.appendingPathComponent(file.path)
+            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { continue }
+            if size > StagingRisk.sizeLimit {
+                risks.append(StagingRisk(path: file.path, reason: tr("pesa \(size.formatted(.byteCount(style: .file)))")))
+            } else if file.kind == .untracked, size < 1_000_000, let data = try? Data(contentsOf: url),
+                      let reason = StagingRisk.secret(in: data) {
+                risks.append(StagingRisk(path: file.path, reason: reason))
+            }
+        }
+        // In tracked files only the new lines matter.
+        let tracked = files.filter { ![.untracked, .deleted, .conflicted].contains($0.kind) }.flatMap(\.allPaths)
+        if !tracked.isEmpty, let diff = try? await GitRunner.run(
+            ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "--"] + tracked, in: root) {
+            risks += StagingRisk.secrets(inPatch: diff)
+        }
+        return risks
+    }
+
+    // MARK: Several commits
+
+    /// Oldest first.
+    func cherryPick(_ hashes: [String]) async throws {
+        try await GitRunner.run(["cherry-pick"] + hashes, in: root)
+    }
+
+    /// Newest first.
+    func revert(_ hashes: [String]) async throws {
+        try await GitRunner.run(["revert", "--no-edit"] + hashes, in: root)
+    }
+
+    // MARK: Files
+
+    func ignore(_ pattern: String) throws {
+        let url = root.appendingPathComponent(".gitignore")
+        var data = (try? Data(contentsOf: url)) ?? Data()
+        if let last = data.last, last != 0x0a { data.append(0x0a) }
+        data += Data((pattern + "\n").utf8)
+        try data.write(to: url)
+    }
+
+    /// A `.gitignore` line that matches exactly this path.
+    static func ignorePattern(for path: String) -> String {
+        let escaped = path.replacing(/[\\*?\[]/) { "\\\($0.output)" }
+        return "/" + (escaped.hasSuffix(" ") ? escaped.dropLast() + "\\ " : escaped)
+    }
+
+    /// Which of these paths, relative to the root, git ignores.
+    func ignored(_ paths: [String]) async throws -> Set<String> {
+        let output = try await run("check-ignore", "-z", "--stdin", input: Data(paths.joined(separator: "\0").utf8), codes: [0, 1])
+        return Set(output.fields(separatedBy: 0).filter { !$0.isEmpty })
+    }
+
+    func tree(at hash: String) async throws -> [String] {
+        try await run("ls-tree", "-r", "-z", "--name-only", hash).fields(separatedBy: 0).filter { !$0.isEmpty }
+    }
+
+    func restore(_ path: String, from hash: String) async throws {
+        try await GitRunner.run(["restore", "--source=\(hash)", "--worktree", "--", path], in: root)
+    }
+
+    /// Opens a graphical tool and waits until it closes.
+    func openDiffTool(_ selection: FileSelection, tool: String) async throws {
+        let revisions: [String] = switch selection.source {
+        case .unstaged: []
+        case .staged: ["--cached"]
+        case .commit(let hash): ["\(hash)^", hash]
+        case .range(let base, let head): [base, head]
+        }
+        let choice = tool.isEmpty ? [] : ["--tool=\(tool)"]
+        try await GitRunner.run(["difftool", "--no-prompt"] + choice + revisions + ["--"] + selection.file.allPaths, in: root)
+    }
+
+    // MARK: Patches
+
+    /// Oldest first, ready for `git am` or `git apply`.
+    func patch(of hashes: [String]) async throws -> Data {
+        var result = Data()
+        for hash in hashes { result += try await run("format-patch", "-1", "--stdout", hash) }
+        return result
+    }
+
+    /// Leaves the changes uncommitted.
+    func apply(_ patch: Data) async throws { _ = try await run("apply", "--whitespace=nowarn", "-", input: patch) }
+
+    // MARK: Commit message
+
+    func recentMessages() async throws -> [String] {
+        guard try await status().headHash != nil else { return [] }
+        var seen: Set<String> = []
+        return try await run("log", "-z", "-n", "20", "--no-merges", "--format=%B", "HEAD", "--").fields(separatedBy: 0)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    func commitTemplate() async -> String? {
+        guard let path = await config("--type=path", "commit.template"), !path.isEmpty else { return nil }
+        let text = try? String(contentsOf: URL(fileURLWithPath: path, relativeTo: root), encoding: .utf8)
+        return text?.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("#") }
+            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: Identity
+
+    /// The local values, or the effective ones when `isLocal` is false.
+    func identity(isLocal: Bool) async -> GitIdentity {
+        let scope = isLocal ? ["--local"] : []
+        func value(_ key: String) async -> String {
+            (try? await GitRunner.run(["config"] + scope + ["--get", key], in: root).trimmedString) ?? ""
+        }
+        return await GitIdentity(name: value("user.name"), email: value("user.email"),
+                                 signsCommits: value("commit.gpgsign").lowercased() == "true")
+    }
+
+    /// Empty values go back to the global configuration.
+    func setIdentity(_ identity: GitIdentity) async throws {
+        for (key, value) in [("user.name", identity.name), ("user.email", identity.email)] {
+            if value.isEmpty {
+                _ = try await run("config", "--local", "--unset-all", key, codes: [0, 5]) // 5: it was not set.
+            } else {
+                _ = try await run("config", "--local", key, value)
+            }
+        }
+        _ = try await run("config", "--local", "commit.gpgsign", identity.signsCommits ? "true" : "false")
+    }
+
+    func signature(of hash: String) async throws -> SignatureState {
+        // Checking runs gpg or ssh-keygen, so only do it for signed commits.
+        let header = String(decoding: try await run("cat-file", "commit", hash), as: UTF8.self).components(separatedBy: "\n\n")[0]
+        guard header.contains("\ngpgsig") else { return .none }
+        let f = try await run("log", "-1", "--format=%G?%x1f%GS", hash, "--").trimmedString.components(separatedBy: "\u{1f}")
+        return SignatureState(code: f[0], signer: f.count > 1 ? f[1] : "", isSigned: true)
+    }
+
+    // MARK: Cleaning up
+
+    /// Local branches whose work is already in `target`, or whose remote branch was deleted.
+    func staleBranches(mergedInto target: String?, references: References) async throws -> [StaleBranch] {
+        let used = Set(try await worktrees().compactMap(\.branch))
+        let main = Set(["main", "master", "develop"] + [target.map { $0.components(separatedBy: "/").last ?? $0 }].compactMap { $0 })
+        var merged: Set<String> = []
+        if let target {
+            merged = Set(try await run("for-each-ref", "--merged=\(target)", "--format=%(refname:lstrip=2)", "refs/heads")
+                .fields(separatedBy: 0x0a))
+        }
+        return references.branches.filter { !$0.isCurrent && !used.contains($0.name) && !main.contains($0.name) }.compactMap {
+            merged.contains($0.name) ? StaleBranch(name: $0.name, reason: .merged)
+                : $0.upstreamGone ? StaleBranch(name: $0.name, reason: .upstreamGone) : nil
+        }
+    }
+
+    func deleteBranches(_ names: [String]) async throws {
+        try await GitRunner.run(["branch", "-D", "--"] + names, in: root)
+    }
+
+    // MARK: Custom commands
+
+    /// Runs the user's own script with their login shell. Values travel as variables, never inside the script.
+    func runScript(_ script: String, variables: [String: String]) async throws -> String {
+        let output = try await GitRunner.run(["-l", "-c", script], in: root, extraEnvironment: variables,
+                                             onProgress: onProgress, tool: URL(fileURLWithPath: "/bin/zsh"))
+        return String(decoding: output, as: UTF8.self)
+    }
+}

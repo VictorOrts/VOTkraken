@@ -1,0 +1,70 @@
+import AppKit
+
+/// Editors and terminals installed on this Mac.
+struct ExternalApp: Identifiable, Hashable {
+    let id: String
+    let name: String
+
+    static let editorKey = "editorBundleID"
+    static let terminalKey = "terminalBundleID"
+    static let diffToolKey = "diffTool"
+
+    static let editors = [
+        ExternalApp(id: "com.apple.dt.Xcode", name: "Xcode"),
+        ExternalApp(id: "com.microsoft.VSCode", name: "Visual Studio Code"),
+        ExternalApp(id: "com.todesktop.230313mzl4w4u92", name: "Cursor"),
+        ExternalApp(id: "dev.zed.Zed", name: "Zed"),
+        ExternalApp(id: "com.sublimetext.4", name: "Sublime Text"),
+        ExternalApp(id: "com.panic.Nova", name: "Nova"),
+        ExternalApp(id: "com.barebones.bbedit", name: "BBEdit"),
+    ].filter(\.isInstalled)
+
+    static let terminals = [
+        ExternalApp(id: "com.apple.Terminal", name: "Terminal"),
+        ExternalApp(id: "com.googlecode.iterm2", name: "iTerm"),
+        ExternalApp(id: "com.mitchellh.ghostty", name: "Ghostty"),
+        ExternalApp(id: "dev.warp.Warp-Stable", name: "Warp"),
+    ].filter(\.isInstalled)
+
+    /// Names that `git difftool` understands. Empty means the user's git configuration.
+    static let diffTools = [("opendiff", "FileMerge"), ("kaleidoscope", "Kaleidoscope"), ("bc", "Beyond Compare"),
+                            ("p4merge", "P4Merge"), ("", tr("La configurada en git"))]
+
+    private var url: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) }
+    private var isInstalled: Bool { url != nil }
+
+    @MainActor static func openInEditor(_ url: URL) {
+        let id = UserDefaults.standard.string(forKey: editorKey) ?? ""
+        guard let app = editors.first(where: { $0.id == id })?.url else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    @MainActor static func openInTerminal(_ folder: URL) {
+        let id = UserDefaults.standard.string(forKey: terminalKey) ?? ""
+        guard let app = (terminals.first { $0.id == id } ?? terminals.first)?.url else { return }
+        NSWorkspace.shared.open([folder], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    @MainActor static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// A shell script the user can run on any repository.
+struct CustomCommand: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var name = ""
+    var script = ""
+
+    static let defaultsKey = "customCommands"
+    static var all: [CustomCommand] {
+        UserDefaults.standard.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode([CustomCommand].self, from: $0) } ?? []
+    }
+    static func save(_ commands: [CustomCommand]) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(commands), forKey: defaultsKey)
+    }
+}

@@ -1,5 +1,5 @@
 import CoreGraphics
-import Foundation
+import AppKit
 
 /// What a file is for, guessed from its name and location.
 enum FileCategory: String, CaseIterable, Sendable {
@@ -112,7 +112,8 @@ struct CodemapDiagram: Sendable {
 
     private static func cardSize(_ node: CodemapNode, note: String?) -> CGSize {
         let name = (node.path as NSString).lastPathComponent
-        let width = min(max(CGFloat(name.count) * 7 + (node.isFolder ? 44 : 26), 84), 230)
+        let text = (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width
+        let width = min(max(text.rounded(.up) + (node.isFolder ? 38 : 26), 84), 230)
         guard let note else { return CGSize(width: width, height: 32) }
         let lines = min((note.count + 27) / 28, 4)
         return CGSize(width: max(width, 190), height: 36 + CGFloat(lines) * 14)

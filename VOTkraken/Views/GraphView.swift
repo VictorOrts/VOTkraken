@@ -11,14 +11,28 @@ private enum Metrics {
 struct GraphView: View {
     let store: RepositoryStore
     let search: String
+    @Binding var scope: CommitSearchScope
+    @AppStorage("graph.author") private var showsAuthor = false
+    @AppStorage("graph.date") private var showsDate = true
+    @AppStorage("graph.hash") private var showsHash = true
+    @AppStorage("graph.onlyMatches") private var onlyMatches = false
     @FocusState private var isFocused: Bool
 
     private var graphWidth: CGFloat {
         min(CGFloat(store.graph.laneCount) * Metrics.laneWidth + 12, Metrics.maxGraphWidth)
     }
 
+    private var visibleRows: [GraphRow] {
+        guard onlyMatches, let matches = store.searchMatches else { return store.graph.rows }
+        // Lines between commits that are no longer neighbours would lie.
+        return store.graph.rows.filter { matches.contains($0.id) }
+            .map { GraphRow(commit: $0.commit, lane: $0.lane, top: [], bottom: []) }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            if !search.isEmpty { searchBar }
+            if store.multiSelection.count > 1 { selectionBar }
             header
             if store.graph.rows.isEmpty && store.hasLoaded {
                 ContentUnavailableView("Sin commits", systemImage: "point.3.connected.trianglepath.dotted",
@@ -29,13 +43,72 @@ struct GraphView: View {
         }
     }
 
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            Picker("Buscar en", selection: $scope) {
+                ForEach(CommitSearchScope.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).fixedSize()
+            Toggle("Solo coincidencias", isOn: $onlyMatches)
+            Spacer()
+            if let matches = store.searchMatches {
+                let hidden = matches.count - store.searchResults.count
+                Text(store.searchResults.isEmpty ? "Sin resultados" : "\(store.searchPosition + 1) de \(store.searchResults.count)")
+                    .monospacedDigit().foregroundStyle(.secondary)
+                if hidden > 0 {
+                    Text("+\(hidden) sin cargar").foregroundStyle(Theme.warning)
+                        .help("Hay coincidencias más antiguas. Usa «Cargar más commits» al final del grafo.")
+                }
+                Button("Anterior", systemImage: "chevron.up") { Task { await store.moveSearch(by: -1) } }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+                Button("Siguiente", systemImage: "chevron.down") { Task { await store.moveSearch(by: 1) } }
+                    .keyboardShortcut("g")
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .labelStyle(.iconOnly).controlSize(.small)
+        .padding(.horizontal, 10).frame(height: 32)
+        .background(Theme.raised)
+    }
+
+    private var selectionBar: some View {
+        let commits = store.selectedCommits
+        let hasMerges = commits.contains { $0.parents.count > 1 }
+        return HStack(spacing: 10) {
+            Text("\(commits.count) commits seleccionados").bold()
+            Spacer()
+            Button("Comparar") { Task { await store.compareSelected() } }.disabled(commits.count != 2)
+                .help("Diferencias entre los dos commits")
+            Button("Cherry-pick") { Task { await store.cherryPickSelected() } }.disabled(hasMerges)
+            Button("Revertir") { Task { await store.revertSelected() } }.disabled(hasMerges)
+            Button("Copiar parche") { Task { await store.copyPatch(of: commits.map(\.hash).reversed()) } }.disabled(hasMerges)
+            Button("Cancelar") { store.multiSelection = [] }
+        }
+        .disabled(store.isBusy)
+        .controlSize(.small)
+        .padding(.horizontal, 10).frame(height: 32)
+        .background(Theme.accent.opacity(0.2))
+    }
+
     private var header: some View {
         HStack(spacing: 0) {
             Text("Rama / etiqueta").frame(width: Metrics.refsWidth, alignment: .leading)
             Text("Grafo").frame(width: max(graphWidth, 44), alignment: .leading)
             Text("Mensaje").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Fecha").frame(width: 130, alignment: .leading)
-            Text("SHA").frame(width: 60, alignment: .leading)
+            if showsAuthor { Text("Autor").frame(width: 120, alignment: .leading) }
+            if showsDate { Text("Fecha").frame(width: 130, alignment: .leading) }
+            if showsHash { Text("SHA").frame(width: 60, alignment: .leading) }
+            Menu {
+                Toggle("Autor", isOn: $showsAuthor)
+                Toggle("Fecha", isOn: $showsDate)
+                Toggle("SHA", isOn: $showsHash)
+                Divider()
+                Toggle("Plegar todos los merges", isOn: Binding(
+                    get: { store.folding.foldsAll }, set: { value in Task { await store.setFoldsAllMerges(value) } }))
+            } label: { Image(systemName: "gearshape") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 18)
+            .help("Columnas y merges").accessibilityLabel("Columnas y merges")
         }
         .font(.caption).foregroundStyle(.secondary)
         .padding(.horizontal, 10)
@@ -47,25 +120,45 @@ struct GraphView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(store.graph.rows) { row in
+                    ForEach(visibleRows) { row in
                         CommitRow(
                             row: row, labels: store.labels[row.commit.hash] ?? [],
                             graphWidth: max(graphWidth, 44),
-                            isSelected: store.selection == RepositoryStore.selection(for: row.commit),
+                            isSelected: store.multiSelection.isEmpty ? store.selection == RepositoryStore.selection(for: row.commit)
+                                : store.multiSelection.contains(row.id),
                             isDimmed: !matches(row.commit),
-                            wipCount: store.status.changedFileCount
+                            wipCount: store.status.changedFileCount,
+                            hiddenCount: store.foldedCounts[row.id],
+                            toggleFold: { Task { await store.toggleFold(row.id) } },
+                            showsAuthor: showsAuthor, showsDate: showsDate, showsHash: showsHash
                         )
                         .gesture(TapGesture(count: 2).onEnded {
                             if !row.commit.isWIP { Task { await store.checkout(commit: row.commit.hash) } }
                         })
                         .simultaneousGesture(TapGesture().onEnded {
                             isFocused = true
+                            let keys = NSEvent.modifierFlags
+                            if !row.commit.isWIP, keys.contains(.command) {
+                                store.toggleInSelection(row.id, keepingCurrent: true)
+                                return
+                            }
+                            if !row.commit.isWIP, keys.contains(.shift) {
+                                store.extendSelection(to: row.id)
+                                return
+                            }
                             Task { await store.select(RepositoryStore.selection(for: row.commit)) }
                         })
                         .contextMenu { if !row.commit.isWIP { menu(for: row.commit) } }
+                        .modifier(CommitDragging(store: store, commit: row.commit))
                     }
                     if store.canLoadMore {
-                        Button("Cargar más commits") { Task { await store.loadMore() } }.padding()
+                        if visibleRows.count < store.graph.rows.count {
+                            Button("Cargar más commits") { Task { await store.loadMore() } }.padding()
+                        } else {
+                            // A new identity after each page makes it load again if it is still on screen.
+                            ProgressView().controlSize(.small).padding().id("more-\(store.graph.rows.count)")
+                                .onAppear { Task { await store.loadMore() } }
+                        }
                     }
                 }
             }
@@ -73,34 +166,39 @@ struct GraphView: View {
             .focused($isFocused)
             .focusEffectDisabled()
             .onMoveCommand { direction in
+                let skipsHidden = onlyMatches && store.searchMatches != nil
                 switch direction {
+                case .up where skipsHidden: Task { await store.moveSearch(by: -1) }
+                case .down where skipsHidden: Task { await store.moveSearch(by: 1) }
                 case .up: Task { await store.moveSelection(by: -1) }
                 case .down: Task { await store.moveSelection(by: 1) }
                 default: break
                 }
             }
-            .onChange(of: store.selection) { _, selection in
-                switch selection {
-                case .wip: proxy.scrollTo(Commit.wipHash)
-                case .commit(let hash): proxy.scrollTo(hash)
-                case nil: break
-                }
-            }
-            .onChange(of: search) {
-                if !search.isEmpty, let match = store.graph.rows.first(where: { matches($0.commit) }) {
-                    proxy.scrollTo(match.id, anchor: .center)
-                }
+            .onChange(of: store.selection) { reveal(proxy) }
+            // Opening a file shrinks the graph and could leave the selected commit out of sight.
+            .onChange(of: store.selectedFile == nil) {
+                Task { try? await Task.sleep(for: .milliseconds(50)); reveal(proxy) }
             }
         }
     }
 
-    private func matches(_ commit: Commit) -> Bool {
-        search.isEmpty || commit.subject.localizedStandardContains(search)
-            || commit.author.localizedStandardContains(search) || commit.hash.hasPrefix(search.lowercased())
+    private func reveal(_ proxy: ScrollViewProxy) {
+        switch store.selection {
+        case .wip: proxy.scrollTo(Commit.wipHash)
+        case .commit(let hash): proxy.scrollTo(hash)
+        case nil: break
+        }
     }
+
+    private func matches(_ commit: Commit) -> Bool { store.searchMatches?.contains(commit.hash) ?? true }
 
     @ViewBuilder
     private func menu(for commit: Commit) -> some View {
+        if commit.parents.count > 1 || store.foldedCounts[commit.hash] != nil {
+            Button(store.folding.isFolded(commit.hash) ? "Desplegar merge" : "Plegar merge") { Task { await store.toggleFold(commit.hash) } }
+            Divider()
+        }
         Button("Checkout") { Task { await store.checkout(commit: commit.hash) } }
         Button("Nueva rama aquí…") { store.prompt = .branch(at: commit.hash) }
         Button("Nueva etiqueta aquí…") { store.prompt = .tag(at: commit.hash) }
@@ -116,10 +214,35 @@ struct GraphView: View {
                 Button("Hard: descarta todo…", role: .destructive) { Task { await store.reset(to: commit, mode: .hard) } }
             }
         }
+        Button("Bisect: aquí funcionaba, ahora falla") { Task { await store.startBisect(good: commit.hash) } }
+            .disabled(store.operation != nil || commit.hash == store.status.headHash)
         Divider()
-        Button("Copiar SHA") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(commit.hash, forType: .string)
+        Button("Copiar SHA") { ExternalApp.copy(commit.hash) }
+        Button("Copiar como parche") { Task { await store.copyPatch(of: [commit.hash]) } }.disabled(commit.parents.count > 1)
+        Button("Guardar como parche…") {
+            Task { await store.savePatch(of: [commit.hash], suggestedName: commit.shortHash) }
+        }
+        .disabled(commit.parents.count > 1)
+        if let web = store.webRemote { Link("Abrir en el navegador", destination: web.commit(commit.hash)) }
+    }
+}
+
+/// Dropping a commit onto another one reorders or joins them.
+private struct CommitDragging: ViewModifier {
+    let store: RepositoryStore
+    let commit: Commit
+    @State private var isTargeted = false
+
+    func body(content: Content) -> some View {
+        if commit.isWIP { content } else {
+            content
+                .draggable(CommitDrop.prefix + commit.hash) { Text(commit.subject).lineLimit(1).padding(6) }
+                .dropDestination(for: String.self) { items, _ in
+                    guard let hash = items.first?.dropping(prefix: CommitDrop.prefix), hash != commit.hash, !store.isBusy else { return false }
+                    store.commitDrop = CommitDrop(source: hash, target: commit.hash)
+                    return true
+                } isTargeted: { isTargeted = $0 }
+                .overlay { if isTargeted { Rectangle().stroke(Theme.accent, lineWidth: 2) } }
         }
     }
 }
@@ -131,6 +254,12 @@ private struct CommitRow: View {
     let isSelected: Bool
     let isDimmed: Bool
     let wipCount: Int
+    /// Commits inside this merge while it is folded.
+    let hiddenCount: Int?
+    let toggleFold: () -> Void
+    let showsAuthor: Bool
+    let showsDate: Bool
+    let showsHash: Bool
 
     private var color: Color { Theme.lane(row.lane) }
 
@@ -153,13 +282,30 @@ private struct CommitRow: View {
                 Text(fileCount(wipCount)).font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
                 Spacer()
             } else {
+                if let hiddenCount {
+                    Button("+\(hiddenCount)", action: toggleFold)
+                        .buttonStyle(.plain).font(.caption.bold().monospacedDigit())
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Theme.raised, in: .capsule).padding(.trailing, 6)
+                        .help("Mostrar los commits de este merge")
+                        .accessibilityLabel("Mostrar \(hiddenCount) commits plegados")
+                }
                 Text(row.commit.subject).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.trailing, 10)
-                Text(row.commit.date, format: .dateTime.day().month().year().hour().minute())
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    .frame(width: 130, alignment: .leading)
-                Text(row.commit.shortHash).font(.caption.monospaced()).foregroundStyle(.secondary)
-                    .frame(width: 60, alignment: .leading)
+                if showsAuthor {
+                    Text(row.commit.author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .padding(.trailing, 8).frame(width: 120, alignment: .leading)
+                }
+                if showsDate {
+                    Text(row.commit.date, format: .dateTime.day().month().year().hour().minute())
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .frame(width: 130, alignment: .leading)
+                }
+                if showsHash {
+                    Text(row.commit.shortHash).font(.caption.monospaced()).foregroundStyle(.secondary)
+                        .frame(width: 60, alignment: .leading)
+                }
+                Color.clear.frame(width: 18, height: 1) // Lines up with the column menu in the header.
             }
         }
         .padding(.horizontal, 10)

@@ -51,19 +51,19 @@ struct ConflictView: View {
     private func sideTitle(_ side: ConflictSide) -> String {
         let code = Array(file.conflictCode ?? "UU")
         let isDeleted = code[side == .ours ? 0 : 1] == "D"
-        return (side == .ours ? "Usar la versión actual (HEAD)" : "Usar la versión entrante")
-            + (isDeleted ? ": eliminar el archivo" : "")
+        return (side == .ours ? tr("Usar la versión actual (HEAD)") : tr("Usar la versión entrante"))
+            + (isDeleted ? tr(": eliminar el archivo") : "")
     }
 
     private func load() {
         conflict = nil
         if file.isDeleteConflict {
-            content = .unsupported("Un lado eliminó el archivo y el otro lo modificó.")
+            content = .unsupported(tr("Un lado eliminó el archivo y el otro lo modificó."))
         } else if let data = try? store.client.readFile(file.path), let parsed = ConflictFile(data) {
             conflict = parsed
             content = .markers
         } else {
-            content = .unsupported("El archivo es binario o ya no contiene marcadores de conflicto.")
+            content = .unsupported(tr("El archivo es binario o ya no contiene marcadores de conflicto."))
         }
     }
 
@@ -120,9 +120,9 @@ private struct ConflictBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
-                side("Actual · \(conflict.oursLabel)", conflict.oursText, Theme.accent,
+                side(tr("Actual · \(conflict.oursLabel)"), conflict.oursText, Theme.accent,
                      isChosen: [.ours, .oursThenTheirs, .theirsThenOurs].contains(conflict.resolution)) { resolve(.ours) }
-                side("Entrante · \(conflict.theirsLabel)", conflict.theirsText, Theme.lane(1),
+                side(tr("Entrante · \(conflict.theirsLabel)"), conflict.theirsText, Theme.lane(1),
                      isChosen: [.theirs, .oursThenTheirs, .theirsThenOurs].contains(conflict.resolution)) { resolve(.theirs) }
             }
             HStack {

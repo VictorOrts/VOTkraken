@@ -159,7 +159,7 @@ struct WorkingTreeStatus: Equatable, Sendable {
 enum PendingOperation: String, Sendable {
     case merge, rebase
     case cherryPick = "cherry-pick"
-    case revert
+    case revert, bisect
 }
 
 enum DiffSource: Hashable, Sendable {
@@ -187,8 +187,8 @@ enum PullMode: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .merge: "Fast-forward o merge"
-        case .fastForwardOnly: "Solo fast-forward"
+        case .merge: tr("Fast-forward o merge")
+        case .fastForwardOnly: tr("Solo fast-forward")
         case .rebase: "Rebase"
         }
     }

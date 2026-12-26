@@ -1,0 +1,281 @@
+import Foundation
+import Testing
+@testable import VOTkraken
+
+@Suite struct FoldingTests {
+    private func commit(_ hash: String, _ parents: String...) -> Commit {
+        Commit(hash: hash, parents: parents, author: "a", email: "a@e.com", date: .now, subject: hash)
+    }
+
+    @Test func hidesWhatOnlyTheMergeBrings() {
+        // main: m2 - m1 - b - a;  feature: f2 - f1 - b;  inner merge: f2 merges x.
+        let commits = [commit("m2", "m1", "f2"), commit("f2", "f1", "x"), commit("m1", "b"), commit("x", "b"), commit("f1", "b"), commit("b", "a"), commit("a")]
+        var folding = MergeFolding()
+        #expect(folding.apply(to: commits, head: "m2").commits == commits)
+        folding.toggle("m2")
+        let result = folding.apply(to: commits, head: "m2")
+        #expect(result.commits.map(\.hash) == ["m2", "m1", "b", "a"])
+        #expect(result.commits[0].parents == ["m1"])
+        #expect(result.counts == ["m2": 3])
+        #expect(result.owners == ["f2": "m2", "f1": "m2", "x": "m2"])
+        // HEAD always stays on screen.
+        #expect(folding.apply(to: commits, head: "f1").commits.map(\.hash).contains("f1"))
+        #expect(MergeFolding(foldsAll: true, exceptions: ["m2"]).apply(to: commits, head: nil).commits.map(\.hash) == ["m2", "f2", "m1", "f1", "b", "a"])
+    }
+}
+
+@Suite struct SuggestionTests {
+    private func comment(_ body: String, line: Int?, start: Int? = nil, side: String = "RIGHT") -> PublishedComment {
+        PublishedComment(id: 1, body: body, user: nil, createdAt: .now, path: "f", line: line, side: side, inReplyToId: nil, startLine: start)
+    }
+
+    @Test func readsBothDialects() throws {
+        let gitHub = try #require(Suggestion(comment("Mejor:\r\n```suggestion\r\nx\r\ny\r\n```", line: 3, start: 2)))
+        #expect(gitHub.lines == 2...3 && gitHub.replacement == ["x", "y"])
+        let gitLab = try #require(Suggestion(comment("```suggestion:-1+1\nz\n```", line: 3)))
+        #expect(gitLab.lines == 2...4 && gitLab.replacement == ["z"])
+        #expect(Suggestion(comment("```swift\nx\n```", line: 3)) == nil)
+        #expect(Suggestion(comment("```suggestion\nx\n```", line: nil)) == nil)
+        #expect(Suggestion(comment("```suggestion\nx\n```", line: 3, side: "LEFT")) == nil)
+    }
+
+    @Test func appliesOnlyWhereItBelongs() throws {
+        let suggestion = try #require(Suggestion(comment("```suggestion\nB\n```", line: 2)))
+        #expect(suggestion.apply(to: "a\r\nb\r\nc\r\n", reviewed: "a\nb\nc\n") == "a\r\nB\r\nc\r\n")
+        #expect(suggestion.apply(to: "nueva\na\nb\nc\n", reviewed: "a\nb\nc\n") == "nueva\na\nB\nc\n")
+        #expect(suggestion.apply(to: "a\ncambiada\nc\n", reviewed: "a\nb\nc\n") == nil)
+        #expect(suggestion.apply(to: "x\ny\nb\nb\n", reviewed: "a\nb\nc\n") == nil)
+    }
+}
+
+@Suite struct WatchTests {
+    @Test func announcesOnlyNews() {
+        let old = ForgeWatch(reviews: [1: "uno"], checks: [5: .running, 6: .failed, 7: .running], titles: [5: "cinco", 6: "seis", 7: "siete"])
+        let new = ForgeWatch(reviews: [1: "uno", 2: "dos"], checks: [5: .passed, 6: .failed, 7: .running, 8: .failed], titles: old.titles)
+        let events = new.events(since: old, repository: "o/r")
+        #expect(events.map(\.body) == ["#2 dos", "#5 cinco"])
+        #expect(new.events(since: new, repository: "o/r").isEmpty)
+    }
+}
+
+@Suite struct StatisticsTests {
+    @Test func countsByAuthorWeekAndHour() throws {
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        // Monday 2026-01-05 10:00 and Monday 2026-01-19 23:00: one empty week in between.
+        let data = Data("Ana\u{1f}1767607200\0Ana\u{1f}1768863600\0Luis\u{1f}1767607200\0".utf8)
+        let all = RepositoryStatistics(data, calendar: calendar)
+        #expect(all.total == 3 && all.authors.map(\.key) == ["Ana", "Luis"])
+        #expect(all.weeks.map(\.count) == [2, 0, 1])
+        #expect(all.hours[10].count == 2 && all.hours[23].count == 1)
+        let one = RepositoryStatistics(data, author: "Luis", calendar: calendar)
+        #expect(one.total == 1 && one.authors.count == 2)
+        #expect(RepositoryStatistics(Data()).weeks.isEmpty)
+    }
+}
+
+@Suite struct TranslationTests {
+    @Test func titlesExistInEnglish() throws {
+        let english = try #require(Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let titles = Workspace.allCases.map(\.rawValue) + FileCategory.allCases.map(\.rawValue) + CodemapColoring.allCases.map(\.rawValue)
+            + CommitSearchScope.allCases.map(\.rawValue) + Appearance.allCases.map(\.rawValue)
+        for title in titles { #expect(english.localizedString(forKey: title, value: "?", table: nil) != "?", "\(title)") }
+        #expect(english.localizedString(forKey: "Cambios", value: nil, table: nil) == "Changes")
+    }
+}
+
+@Suite struct ForgeTests {
+    @Test func recognisesServers() {
+        let nested = ForgeRepository(address: "git@gitlab.com:grupo/sub/repo.git", custom: [])
+        #expect(nested?.kind == .gitLab && nested?.path == "grupo/sub/repo")
+        #expect(ForgeRepository(address: "https://bitbucket.org/o/r.git", custom: [])?.kind == .bitbucket)
+        #expect(ForgeRepository(address: "https://github.com/a/b/c", custom: []) == nil)
+        let own = [ForgeHost(host: "Git.Example.com", kind: .gitHub)]
+        let enterprise = ForgeRepository(address: "ssh://git@git.example.com:2222/o/r.git", custom: own)
+        #expect(enterprise?.kind == .gitHub && enterprise?.host == "git.example.com")
+        let client = GitHubClient(repository: enterprise!, token: "t")
+        #expect(client.http.base == "https://git.example.com/api/v3/repos/o/r/")
+    }
+
+    @Test func choosesBitbucketCredentials() throws {
+        let repository = try #require(ForgeRepository(address: "https://bitbucket.org/o/r", custom: []))
+        #expect(BitbucketClient(repository: repository, token: "abc").http.headers["Authorization"] == "Bearer abc")
+        #expect(BitbucketClient(repository: repository, token: "a@e.com:t").http.headers["Authorization"] == "Basic YUBlLmNvbTp0")
+        #expect(BitbucketClient(repository: repository, token: nil).http.headers["Authorization"] == nil)
+    }
+}
+
+@MainActor @Suite final class WorkflowTests {
+    let folder: URL
+    let client: GitClient
+
+    init() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("votkraken-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try await GitRunner.run(["init", "-b", "main"], in: folder)
+        for (key, value) in [("user.name", "Ana"), ("user.email", "ana@example.com"), ("commit.gpgsign", "false"), ("tag.gpgsign", "false")] {
+            try await GitRunner.run(["config", key, value], in: folder)
+        }
+        client = try await GitClient.open(folder)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    @discardableResult
+    private func commit(_ text: String, _ path: String, _ message: String) async throws -> String {
+        try Data(text.utf8).write(to: folder.appendingPathComponent(path))
+        try await client.run("add", "-A")
+        try await client.commit(message: message, amend: false)
+        return try await client.resolve("HEAD")
+    }
+
+    private func subjects(_ ref: String = "HEAD") async throws -> [String] {
+        try await client.run("log", "--format=%s", ref).trimmedString.components(separatedBy: "\n")
+    }
+
+    @Test func predictsConflictsWithoutTouchingAnything() async throws {
+        let base = try await commit("1\n", "a.txt", "base")
+        try await client.run("switch", "-c", "rama")
+        let clean = try await commit("x\n", "b.txt", "limpio")
+        let clash = try await commit("rama\n", "a.txt", "choca")
+        try await client.run("switch", "main")
+        try await commit("main\n", "a.txt", "en main")
+        let head = try await client.resolve("HEAD")
+        let commits = try await client.commitsToRebase("rama", onto: "main")
+        #expect(commits.map(\.hash) == [clean, clash])
+        let conflict = try await client.firstConflict(picking: commits, onto: "main")
+        #expect(conflict?.commit.hash == clash && conflict?.files == ["a.txt"])
+        #expect(try await client.firstConflict(picking: [commits[0]], onto: "main") == nil)
+        #expect(try await client.firstConflict(picking: commits, onto: base) == nil)
+        #expect(try await client.resolve("HEAD") == head)
+        #expect(try await client.status().isClean)
+
+        // The store asks instead of leaving a half-done cherry-pick.
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.cherryPick(clash)
+        #expect(store.confirmation != nil && store.operation == nil)
+        store.confirmation = nil
+        await store.cherryPick(clean)
+        #expect(store.confirmation == nil && store.errorMessage == nil)
+        #expect(try await subjects().first == "limpio")
+    }
+
+    @Test func movesAndJoinsCommits() async throws {
+        try await commit("0", "a.txt", "base")
+        let one = try await commit("1", "1.txt", "uno")
+        try await commit("2", "2.txt", "dos")
+        let three = try await commit("3", "3.txt", "tres")
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.complete(CommitDrop(source: three, target: one), .below)
+        #expect(store.errorMessage == nil)
+        #expect(try await subjects() == ["dos", "uno", "tres", "base"])
+        let hashes = store.commits.filter { !$0.isWIP }.map(\.hash)
+        await store.complete(CommitDrop(source: hashes[0], target: hashes[2]), .squash)
+        #expect(store.errorMessage == nil)
+        #expect(try await subjects() == ["uno", "tres", "base"])
+        let joined = try await client.detail(store.commits[1].hash)
+        #expect(Set(joined.files.map(\.path)) == ["2.txt", "3.txt"])
+        #expect(joined.message.contains("tres") && joined.message.contains("dos"))
+    }
+
+    @Test func foldsMergesInTheStore() async throws {
+        try await commit("0", "a.txt", "base")
+        try await client.run("switch", "-c", "rama")
+        let hidden = try await commit("1", "1.txt", "dentro")
+        try await client.run("switch", "main")
+        try await client.run("merge", "--no-ff", "--no-edit", "rama")
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        #expect(store.graph.rows.count == 3)
+        await store.setFoldsAllMerges(true)
+        #expect(store.graph.rows.count == 2 && store.foldedCounts.values.first == 1)
+        await store.showInGraph(hidden) // Opens the merge that hides it.
+        #expect(store.graph.rows.count == 3 && store.selection == .commit(hidden))
+    }
+
+    @Test func followsAFragment() async throws {
+        try await commit("a\nb\nc\n", "a.txt", "crea")
+        try await commit("nueva\na\nb\nc\n", "a.txt", "otra línea")
+        let last = try await commit("nueva\na\nB\nc\n", "a.txt", "cambia b")
+        let versions = try await client.fragmentHistory("a.txt", lines: 3...3, at: last)
+        #expect(versions.map(\.commit.subject) == ["cambia b", "crea"])
+        #expect(versions[0].diff.additions == 1 && versions[0].diff.deletions == 1)
+    }
+
+    @Test func gitFlowFromStartToFinish() async throws {
+        try await commit("0", "a.txt", "base")
+        #expect(await client.gitFlow() == nil)
+        let config = GitFlowConfig()
+        try await client.setUpGitFlow(config, branches: ["main"])
+        #expect(await client.gitFlow() == config)
+        try await client.startFlow(.feature, name: "login", config: config)
+        try await commit("1", "1.txt", "login")
+        try await client.finishFlow("feature/login", config: config, deletingBranch: true)
+        #expect(try await client.status().branch == "develop")
+        #expect(try await subjects("main") == ["base"])
+        try await client.startFlow(.release, name: "1.0", config: config)
+        try await commit("2", "2.txt", "versión")
+        // A conflict in the second merge must not repeat the first one or the tag.
+        try await client.run("switch", "develop")
+        try await commit("otro", "2.txt", "choca")
+        await #expect(throws: GitError.self) { try await client.finishFlow("release/1.0", config: config, deletingBranch: true) }
+        #expect(try await client.status().hasConflicts)
+        try Data("resuelto".utf8).write(to: folder.appendingPathComponent("2.txt"))
+        try await client.run("add", "-A")
+        try await client.run("commit", "--no-edit")
+        try await client.finishFlow("release/1.0", config: config, deletingBranch: true)
+        #expect(try await client.run("tag").trimmedString == "1.0")
+        #expect(try await client.run("branch", "--format=%(refname:short)").trimmedString == "develop\nmain")
+        #expect(try await client.run("rev-list", "--merges", "--count", "main").trimmedString == "2")
+    }
+
+    @Test func stacksBranchesAndMovesThemTogether() async throws {
+        try await commit("0", "a.txt", "base")
+        try await client.run("switch", "-c", "uno")
+        try await commit("1", "1.txt", "primera")
+        try await client.run("switch", "-c", "dos")
+        try await commit("2", "2.txt", "segunda")
+        try await commit("3", "3.txt", "segunda, más")
+        let references = try await client.references(remotes: [])
+        let stack = try await client.stack(from: "HEAD", base: "main", branches: references.branches)
+        #expect(stack.map(\.0.name) == ["uno", "dos"] && stack.map(\.1) == ["primera", "segunda, más"])
+
+        let bare = folder.deletingLastPathComponent().appendingPathComponent(folder.lastPathComponent + "-remoto")
+        defer { try? FileManager.default.removeItem(at: bare) }
+        try await GitRunner.run(["init", "--bare", bare.path], in: folder)
+        try await client.run("remote", "add", "origin", bare.path)
+        try await client.pushStack(["uno", "dos"], to: "origin")
+        #expect(try await client.references(remotes: ["origin"]).remoteBranches.map(\.name).sorted() == ["dos", "uno"])
+    }
+
+    @Test func changesScreenOpensTheNextFile() async throws {
+        try await commit("0", "a.txt", "base")
+        for name in ["1.txt", "2.txt", "3.txt"] { try Data(name.utf8).write(to: folder.appendingPathComponent(name)) }
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.setWorkspace(.changes)
+        #expect(store.selection == .wip && store.selectedFile?.file.path == "1.txt")
+        await store.stage([store.status.unstaged[0]])
+        #expect(store.selectedFile?.file.path == "2.txt")
+        await store.stage(store.status.unstaged)
+        #expect(store.selectedFile == nil)
+        store.commitMessage = "todo"
+        await store.commit()
+        // Without changes it stays on its screen instead of jumping to the graph.
+        #expect(store.workspace == .changes && store.selection == .wip)
+        await store.select(.commit(try #require(store.status.headHash)))
+        #expect(store.workspace == .graph)
+    }
+
+    @Test func savesCodemapGuides() async throws {
+        try await commit("0", "a.txt", "base")
+        var guides = CodemapGuides()
+        guides.tours = [CodemapTour(name: "Inicio", steps: [.init(path: "a.txt", text: "Hola")])]
+        let directory = try await client.gitDirectory()
+        #expect(CodemapGuides.load(directory) == CodemapGuides())
+        try guides.save(in: directory)
+        #expect(CodemapGuides.load(directory) == guides)
+    }
+}

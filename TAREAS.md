@@ -23,6 +23,8 @@
 - [x] Resaltado de sintaxis
 - [x] Historial de un archivo, siguiendo renombrados
 - [x] Blame
+- [x] Resaltar las palabras cambiadas
+- [x] Comparar imágenes: lado a lado, deslizar y fundido
 
 ## 4. Ramas y remotos
 - [x] Renombrar rama local
@@ -38,36 +40,85 @@
 - [~] Icono
 - [~] Reabrir las pestañas de la sesión anterior
 - [~] Paleta de comandos
-- [ ] Localización a otros idiomas
-- [ ] Tema claro
+- [x] Localización: español e inglés, según el idioma del sistema
+- [~] Tema claro, oscuro o el del sistema
 - [x] Medir `git log` con 50.000 commits: 137 ms; 16 ms con `git commit-graph write --reachable`
-- [ ] Medir la interfaz con repositorios grandes
+- [x] Medir la interfaz con 50.000 commits: abrir 115 ms; mover la selección 75 ms en Debug, igual con 1.500 que con 9.000 filas cargadas
 
 ## 6. Git avanzado
-- [ ] Submódulos
-- [ ] Worktrees
-- [ ] Git LFS
-- [ ] Git Flow
-- [ ] Bisect
+- [x] Submódulos: estado, descargar y actualizar
+- [x] Worktrees: crear, abrir en pestaña y quitar
+- [~] Git LFS: patrones, archivos y descarga (sin probar: `git lfs` no está instalado en este Mac)
+- [x] Git Flow
+- [x] Bisect guiado
 - [x] Stash con nombre
-- [ ] Stash parcial
+- [x] Stash parcial, por archivos
 
 ## 7. Ideas de GitKraken y GitHub
 - [x] Codemap: diagrama de carpetas y archivos con flechas de dependencia, leyenda y notas; vista alternativa por tamaño
-- [ ] Codemap: recorridos guiados y vistas guardadas
+- [x] Codemap: recorridos guiados y vistas guardadas
 - [x] Ocultar y aislar ramas en el grafo
 - [x] Aviso de conflictos antes de fusionar con la rama principal
 - [x] Revisión de una rama con comentarios por línea, archivos vistos y exportación a Markdown
 - [~] Pull requests de GitHub: lista, checks, revisión y creación (probado con respuestas simuladas)
-- [ ] Ver y responder los comentarios que ya tiene una pull request
-- [ ] Fusionar una pull request
-- [ ] Issues de GitHub
-- [ ] GitLab y Bitbucket
-- [ ] Columnas configurables y filtro por autor en el grafo
-- [ ] Pull requests apiladas
+- [~] Ver y responder los comentarios que ya tiene una pull request (falta con un token real)
+- [~] Fusionar una pull request: merge, squash o rebase (falta con un token real)
+- [~] Issues de GitHub: lista, creación y rama desde una issue (falta con un token real)
+- [~] GitLab y Bitbucket (lectura comprobada con repositorios públicos; falta escribir con un token real)
+- [x] Grafo: columnas configurables y búsqueda por mensaje, autor, archivo o contenido
+- [~] Pull requests apiladas (ramas y push con test; falta crear las pull requests con un token real)
 
 ## 8. Necesitan una decisión o cuenta tuya
 - [ ] Iniciar sesión en GitHub desde el navegador (requiere registrar una app OAuth; hoy se usa un token)
 - [ ] Revisión y mensajes de commit con IA (requiere elegir proveedor y clave de API)
 - [ ] Firma con Developer ID y notarización (requiere cuenta de Apple Developer)
 - [ ] Actualizaciones automáticas (requiere un sitio donde publicar versiones)
+
+## 9. Mejoras encontradas al revisar el código y la app
+Datos y seguridad
+- [x] Guardar el mensaje de commit a medias al cerrar la app
+- [x] Recuperar trabajo perdido desde el reflog
+- [x] Avisar antes de deshacer un commit que ya se envió
+- [x] Avisar al preparar archivos de más de 50 MB o con posibles secretos
+
+Uso diario
+- [x] Ver el contenido de un stash antes de aplicarlo, con sus archivos sin seguimiento
+- [~] Buscar texto dentro del diff, ignorar espacios y elegir el contexto
+- [x] Comparar dos commits o ramas cualesquiera
+- [x] Cherry-pick y revert de varios commits a la vez (⌘ o ⇧ y clic)
+- [x] Añadir a `.gitignore` desde el menú de un archivo
+- [~] Abrir en el editor, en la terminal, en el navegador o en una herramienta de diff externa
+- [x] Plantilla de commit, coautores y contador de longitud del título
+- [x] Identidad de git por repositorio; firma visible en el detalle del commit (en el grafo obligaría a comprobar miles)
+- [x] Pull con autostash y limpieza de ramas ya fusionadas
+
+GitHub
+- [x] Buscar y paginar más allá de 100 pull requests e issues
+- [~] Editar etiquetas, revisores y asignados; cerrar y reabrir issues
+- [~] Marcar hilos como resueltos (falta con un token real) y aplicar sugerencias de código (con test)
+- [~] Ver los registros de los checks que fallan
+- [~] GitHub Enterprise
+- [~] Notificaciones de revisiones pedidas y checks terminados
+
+Rendimiento y calidad
+- [x] No refrescar por cambios en carpetas ignoradas, como `build/` o `node_modules/`
+- [~] Cargar más commits al llegar al final, sin pulsar el botón
+- [x] Pedir confirmación antes de mostrar diffs de más de 20.000 líneas y recortar líneas enormes
+- [~] Tests de interfaz y auditoría de accesibilidad (escritos; macOS pide permiso para ejecutarlos y falta un repaso con VoiceOver)
+- [~] Integración continua en `.github/workflows/ci.yml` (falta el primer push para verla funcionar)
+
+## 10. Ideas de Fork
+- [x] Ramas agrupadas en carpetas, filtro y ramas fijadas en la barra lateral
+- [x] Árbol de archivos de cualquier commit y restaurar una versión
+- [x] Mensajes de commit recientes
+- [~] Copiar, guardar y aplicar parches
+- [~] Commits pendientes en los botones Pull y Push
+- [~] Comandos propios
+- [~] Reabrir pestañas cerradas y marcar las que tienen cambios
+- [x] Grafo visible junto al archivo, con los detalles a la derecha o abajo
+- [x] Plegar merges en el grafo
+- [~] Reordenar y hacer squash arrastrando commits en el grafo
+- [x] Rebase con `--update-refs` y aviso previo de conflictos en rebase y cherry-pick
+- [x] Historial de un fragmento de código
+- [x] Estadísticas del repositorio
+- [~] Grupos de repositorios

@@ -3,12 +3,15 @@ import SwiftUI
 @main
 struct VOTkrakenApp: App {
     @State private var app = AppModel()
+    /// Observed so the menu follows Settings.
+    @AppStorage(CustomCommand.defaultsKey) private var commandData = Data()
+    @AppStorage(Appearance.defaultsKey) private var appearance = Appearance.dark
 
     var body: some Scene {
         Window("VOTkraken", id: "main") {
             RootView()
                 .environment(app)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(appearance.scheme)
                 .tint(Theme.accent)
                 .frame(minWidth: 1000, minHeight: 600)
                 .task { await app.openLaunchRepository() }
@@ -18,12 +21,22 @@ struct VOTkrakenApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Abrir repositorio…") { app.chooseRepository() }
                     .keyboardShortcut("o")
+                Menu("Abrir reciente") {
+                    ForEach(app.recents, id: \.self) { path in
+                        Button((path as NSString).abbreviatingWithTildeInPath) { Task { await app.open(URL(fileURLWithPath: path)) } }
+                    }
+                }
+                .disabled(app.recents.isEmpty)
+                Button("Reabrir pestaña cerrada") { app.reopenClosed() }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+                    .disabled(!app.canReopen)
                 Button("Clonar repositorio…") { app.isCloning = true }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("Cerrar pestaña") { app.closeSelected() }
                     .keyboardShortcut("w")
                     .disabled(app.selected == nil)
             }
+            CommandGroup(before: .sidebar) { PanelLayout() }
             CommandMenu("Repositorio") {
                 Group {
                     Button("Paleta de comandos…") { app.selected?.showsPalette = true }.keyboardShortcut("k")
@@ -39,12 +52,32 @@ struct VOTkrakenApp: App {
                     Button("Rehacer acción de git") { run { await $0.redo() } }
                         .keyboardShortcut("z", modifiers: [.command, .option, .shift])
                     Divider()
+                    Button("Guardar stash…") { app.selected?.sheet = .stash }
+                    Button("Git Flow…") { app.selected?.sheet = .gitFlow }
+                    Button("Ramas apiladas…") { app.selected?.sheet = .stack }
+                    Button("Estadísticas…") { app.selected?.sheet = .statistics }
+                    Button("Git LFS…") { app.selected?.sheet = .lfs }
+                    Menu("Parches") {
+                        Button("Aplicar desde un archivo…") { run { await $0.applyPatch(fromClipboard: false) } }
+                        Button("Aplicar desde el portapapeles") { run { await $0.applyPatch(fromClipboard: true) } }
+                    }
+                    Button("Recuperar trabajo…") { app.selected?.sheet = .reflog }
+                    Button("Limpiar ramas…") { app.selected?.sheet = .cleanup }
+                    Button("Identidad y firma…") { app.selected?.sheet = .identity }
+                    Divider()
+                    Button("Abrir en la terminal") { if let store = app.selected { ExternalApp.openInTerminal(store.id) } }
+                        .keyboardShortcut("t", modifiers: [.command, .option])
+                    Menu("Comandos propios") {
+                        ForEach(commandData.isEmpty ? [] : CustomCommand.all) { command in Button(command.name) { run { await $0.run(command) } } }
+                        SettingsLink { Text("Editar comandos…") }
+                    }
+                    Divider()
                     Button("Nueva rama…") { app.selected?.prompt = .branch(at: nil) }.keyboardShortcut("b")
                 }
                 .disabled(app.selected == nil)
             }
         }
-        Settings { SettingsView().preferredColorScheme(.dark).tint(Theme.accent) }
+        Settings { SettingsView().preferredColorScheme(appearance.scheme).tint(Theme.accent) }
     }
 
     private func run(_ action: @escaping (RepositoryStore) async -> Void) {

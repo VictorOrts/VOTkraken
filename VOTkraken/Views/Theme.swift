@@ -1,14 +1,25 @@
 import SwiftUI
 
 enum Theme {
-    static let background = Color(hex: 0x1B1D23)
-    static let panel = Color(hex: 0x22252D)
-    static let raised = Color(hex: 0x2D313B)
-    static let border = Color.white.opacity(0.08)
-    static let accent = Color(hex: 0x17B8C8)
-    static let added = Color(hex: 0x4CC38A)
-    static let removed = Color(hex: 0xF2707A)
-    static let warning = Color(hex: 0xF0B450)
+    static let background = Color(dark: 0x1B1D23, light: 0xFBFBFD)
+    static let panel = Color(dark: 0x22252D, light: 0xF1F2F5)
+    static let raised = Color(dark: 0x2D313B, light: 0xE3E6EB)
+    /// Main text and lines drawn by hand; the opposite of the background.
+    static let ink = Color(dark: 0xFFFFFF, light: 0x16181D)
+    static let border = ink.opacity(0.1)
+    static let accent = Color(dark: 0x17B8C8, light: 0x0A8796)
+    static let added = Color(dark: 0x4CC38A, light: 0x1B8A52)
+    static let removed = Color(dark: 0xF2707A, light: 0xC9303D)
+    static let warning = Color(dark: 0xF0B450, light: 0xA86400)
+    static let neutral = Color(dark: 0x6B7382, light: 0x9AA2B0)
+
+    enum Code {
+        static let comment = Color(dark: 0x7F8A9A, light: 0x6A7382)
+        static let string = Color(dark: 0xE8A66B, light: 0xA5480B)
+        static let keyword = Color(dark: 0xE57FC0, light: 0xA8238A)
+        static let type = Color(dark: 0x7CC7E8, light: 0x1A6A94)
+        static let number = Color(dark: 0xB9A5F5, light: 0x5A3FC0)
+    }
 
     private static let lanes: [Color] = [
         0x17B8C8, 0xA970FF, 0xE5569B, 0xF0883E, 0x4CC38A, 0x4C8DFF, 0xE3C341, 0xF2606A,
@@ -17,7 +28,26 @@ enum Theme {
     static func lane(_ index: Int) -> Color { lanes[index % lanes.count] }
 }
 
+enum Appearance: String, CaseIterable {
+    case system = "Sistema", light = "Claro", dark = "Oscuro"
+    static let defaultsKey = "appearance"
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 extension Color {
+    init(dark: UInt32, light: UInt32) {
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            NSColor(Color(hex: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light))
+        })
+    }
+
     init(hex: UInt32) {
         self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255,
                   blue: Double(hex & 0xFF) / 255)
@@ -30,8 +60,8 @@ extension ChangeKind {
         case .added, .untracked: Theme.added
         case .deleted: Theme.removed
         case .conflicted: Theme.warning
-        case .renamed, .copied: Color(hex: 0xA98BFF)
-        case .modified, .typeChanged: Color(hex: 0xE3C341)
+        case .renamed, .copied: Color(dark: 0xA98BFF, light: 0x6A48D0)
+        case .modified, .typeChanged: Color(dark: 0xE3C341, light: 0x9A7A00)
         }
     }
 
@@ -47,14 +77,14 @@ extension ChangeKind {
 
     var label: String {
         switch self {
-        case .added: "Añadido"
-        case .untracked: "Sin seguimiento"
-        case .deleted: "Eliminado"
-        case .conflicted: "En conflicto"
-        case .renamed: "Renombrado"
-        case .copied: "Copiado"
-        case .modified: "Modificado"
-        case .typeChanged: "Tipo cambiado"
+        case .added: tr("Añadido")
+        case .untracked: tr("Sin seguimiento")
+        case .deleted: tr("Eliminado")
+        case .conflicted: tr("En conflicto")
+        case .renamed: tr("Renombrado")
+        case .copied: tr("Copiado")
+        case .modified: tr("Modificado")
+        case .typeChanged: tr("Tipo cambiado")
         }
     }
 }
@@ -66,4 +96,4 @@ extension String {
 }
 
 /// "1 archivo", "3 archivos"
-func fileCount(_ count: Int) -> String { count == 1 ? "1 archivo" : "\(count) archivos" }
+func fileCount(_ count: Int) -> String { count == 1 ? tr("1 archivo") : tr("\(count) archivos") }

@@ -25,6 +25,8 @@ enum GitRunner {
         return URL(fileURLWithPath: defaultExecutablePath)
     }
 
+    // `tool` runs another program with the same handling of pipes, cancellation and errors.
+
     /// Neutralises user configuration that would change machine-readable output.
     private static let baseArguments = [
         "-c", "color.ui=false",
@@ -82,7 +84,8 @@ enum GitRunner {
         input: Data? = nil,
         acceptedCodes: Set<Int32> = [0],
         extraEnvironment: [String: String] = [:],
-        onProgress: (@Sendable (String) -> Void)? = nil
+        onProgress: (@Sendable (String) -> Void)? = nil,
+        tool: URL? = nil
     ) async throws -> Data {
         let cancellation = Cancellation()
         return try await withTaskCancellationHandler {
@@ -90,7 +93,7 @@ enum GitRunner {
                 DispatchQueue.global(qos: .userInitiated).async {
                     continuation.resume(with: Result {
                         try runBlocking(arguments, in: directory, input: input, acceptedCodes: acceptedCodes,
-                                        extraEnvironment: extraEnvironment, onProgress: onProgress,
+                                        extraEnvironment: extraEnvironment, onProgress: onProgress, tool: tool,
                                         cancellation: cancellation)
                     })
                 }
@@ -107,14 +110,15 @@ enum GitRunner {
         acceptedCodes: Set<Int32>,
         extraEnvironment: [String: String],
         onProgress: (@Sendable (String) -> Void)?,
+        tool: URL?,
         cancellation: Cancellation
     ) throws -> Data {
         let process = Process()
-        process.executableURL = executable
+        process.executableURL = tool ?? executable
         // File names may contain glob characters. Only for commands that take paths: git exports this
         // option to its children, and `stash --include-untracked` relies on pathspec magic internally.
         let pathOptions = arguments.contains("--") ? ["--literal-pathspecs"] : []
-        process.arguments = baseArguments + pathOptions + arguments
+        process.arguments = tool == nil ? baseArguments + pathOptions + arguments : arguments
         process.currentDirectoryURL = directory
         process.environment = environment.merging(extraEnvironment) { $1 }
 
@@ -155,8 +159,8 @@ enum GitRunner {
                 .filter { !$0.isEmpty }
                 .joined(separator: "\n")
             throw GitError(
-                command: "git " + arguments.joined(separator: " "),
-                message: details.isEmpty ? "git terminó con código \(process.terminationStatus)" : details
+                command: (tool?.lastPathComponent ?? "git") + " " + arguments.joined(separator: " "),
+                message: details.isEmpty ? tr("git terminó con código \(process.terminationStatus)") : details
             )
         }
         return output

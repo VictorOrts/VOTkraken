@@ -16,26 +16,38 @@ struct CommandPalette: View {
 
     private var items: [Item] {
         let sections = Workspace.allCases.map { section in
-            Item(title: "Ir a \(section.rawValue)", symbol: "sidebar.squares.left") { await store.setWorkspace(section) }
+            Item(title: tr("Ir a \(tr(title: section.rawValue))"), symbol: "sidebar.squares.left") { await store.setWorkspace(section) }
         }
         let actions = [
-            Item(title: "Fetch", symbol: "arrow.triangle.2.circlepath") { await store.fetch() },
-            Item(title: "Pull", symbol: "arrow.down.to.line") { await store.pull() },
-            Item(title: "Push", symbol: "arrow.up.to.line") { await store.push() },
-            Item(title: "Nueva rama…", symbol: "arrow.triangle.branch") { store.prompt = .branch(at: nil) },
-            Item(title: "Guardar stash…", symbol: "tray.and.arrow.down") { store.prompt = .stash },
-            Item(title: "Preparar todo", symbol: "plus.square") { await store.stage(store.status.unstaged) },
-            Item(title: "Deshacer acción de git", symbol: "arrow.uturn.backward") { await store.undo() },
-            Item(title: "Rehacer acción de git", symbol: "arrow.uturn.forward") { await store.redo() },
-            Item(title: "Mostrar todas las ramas", symbol: "eye") { await store.showAllRefs() },
+            Item(title: tr("Fetch"), symbol: "arrow.triangle.2.circlepath") { await store.fetch() },
+            Item(title: tr("Pull"), symbol: "arrow.down.to.line") { await store.pull() },
+            Item(title: tr("Push"), symbol: "arrow.up.to.line") { await store.push() },
+            Item(title: tr("Nueva rama…"), symbol: "arrow.triangle.branch") { store.prompt = .branch(at: nil) },
+            Item(title: tr("Guardar stash…"), symbol: "tray.and.arrow.down") { store.sheet = .stash },
+            Item(title: tr("Git Flow…"), symbol: "arrow.triangle.merge") { store.sheet = .gitFlow },
+            Item(title: tr("Ramas apiladas…"), symbol: "square.stack.3d.up") { store.sheet = .stack },
+            Item(title: tr("Estadísticas…"), symbol: "chart.bar") { store.sheet = .statistics },
+            Item(title: tr("Git LFS…"), symbol: "externaldrive") { store.sheet = .lfs },
+            Item(title: tr("Recuperar trabajo…"), symbol: "lifepreserver") { store.sheet = .reflog },
+            Item(title: tr("Limpiar ramas…"), symbol: "leaf") { store.sheet = .cleanup },
+            Item(title: tr("Identidad y firma…"), symbol: "person.text.rectangle") { store.sheet = .identity },
+            Item(title: tr("Abrir en la terminal"), symbol: "terminal") { ExternalApp.openInTerminal(store.id) },
+            Item(title: tr("Aplicar parche del portapapeles"), symbol: "doc.on.clipboard") { await store.applyPatch(fromClipboard: true) },
+            Item(title: tr("Preparar todo"), symbol: "plus.square") { await store.stage(store.status.unstaged) },
+            Item(title: tr("Deshacer acción de git"), symbol: "arrow.uturn.backward") { await store.undo() },
+            Item(title: tr("Rehacer acción de git"), symbol: "arrow.uturn.forward") { await store.redo() },
+            Item(title: tr("Mostrar todas las ramas"), symbol: "eye") { await store.showAllRefs() },
         ]
         let local = store.references.branches.filter { !$0.isCurrent }.map { branch in
-            Item(title: "Checkout \(branch.name)", symbol: "arrow.triangle.branch") { await store.checkout(branch) }
+            Item(title: tr("Checkout \(branch.name)"), symbol: "arrow.triangle.branch") { await store.checkout(branch) }
         }
         let remote = store.references.remoteBranches.map { branch in
-            Item(title: "Checkout \(branch.fullName)", symbol: "cloud") { await store.checkout(branch) }
+            Item(title: tr("Checkout \(branch.fullName)"), symbol: "cloud") { await store.checkout(branch) }
         }
-        return (actions + sections + local + remote).filter { Self.matches($0.title, query) }
+        let commands = CustomCommand.all.map { command in
+            Item(title: tr("Ejecutar \(command.name)"), symbol: "play") { await store.run(command) }
+        }
+        return (actions + commands + sections + local + remote).filter { Self.matches($0.title, query) }
     }
 
     /// Every word of the query must appear, in any order.
