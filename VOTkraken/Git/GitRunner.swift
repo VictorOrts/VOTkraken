@@ -11,10 +11,11 @@ struct GitError: LocalizedError {
 enum GitRunner {
     static let executablePathKey = "gitExecutablePath"
 
-    static let defaultExecutablePath: String = {
+    /// Looked up every time: git may be installed while the app is open.
+    static var defaultExecutablePath: String {
         let candidates = ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) } ?? "/usr/bin/git"
-    }()
+    }
 
     /// The path from Settings when it is usable, otherwise the first git found.
     static var executable: URL {

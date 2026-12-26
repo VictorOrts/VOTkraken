@@ -47,6 +47,52 @@ private struct CommitPanel: View {
         }
     }
 
+    private var files: [FileSelection] {
+        let own = detail.files.map { FileSelection(file: $0, source: .commit(detail.commit.hash)) }
+        guard detail.commit.parents.count == 3 else { return own }
+        // Untracked files of a stash live in its third parent.
+        return own + store.stashUntracked.map { FileSelection(file: $0, source: .commit(detail.commit.parents[2])) }
+    }
+
+    private var message: some View {
+        let text = CommitText(detail.message)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: text.title).font(.title3.weight(.semibold))
+            if !text.body.isEmpty { Text(verbatim: text.body).foregroundStyle(.secondary) }
+        }
+        .textSelection(.enabled)
+    }
+
+    private var author: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Avatar(name: detail.commit.author, size: 36)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: detail.commit.author).fontWeight(.semibold)
+                    Text(verbatim: detail.commit.email).font(.caption).foregroundStyle(.secondary)
+                }
+                .lineLimit(1).textSelection(.enabled)
+            }
+            Text(detail.commit.date, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute())
+                .font(.caption).foregroundStyle(.secondary)
+            signature.font(.caption)
+            HStack(spacing: 6) {
+                Button { ExternalApp.copy(detail.commit.hash) } label: {
+                    Label(detail.commit.shortHash, systemImage: "doc.on.doc").font(.caption.monospaced())
+                }
+                .help("Copiar SHA").accessibilityLabel("Copiar SHA")
+                ForEach(detail.commit.parents, id: \.self) { parent in
+                    Button("Padre \(parent.prefix(7))") { Task { await store.select(.commit(parent)) } }.font(.caption)
+                }
+            }
+            .controlSize(.small)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.background, in: .rect(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).stroke(Theme.border) }
+    }
+
     private var changes: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -59,36 +105,16 @@ private struct CommitPanel: View {
                     }
                     .disabled(store.isBusy)
                 }
-                Text(detail.message).textSelection(.enabled)
+                message
+                author
                 Divider()
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(detail.commit.author).bold()
-                    Text(detail.commit.email).foregroundStyle(.secondary)
-                    Text(detail.commit.date, format: .dateTime.day().month(.wide).year().hour().minute())
-                        .foregroundStyle(.secondary)
-                    Text(detail.commit.hash).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
-                    signature.font(.caption)
-                    HStack {
-                        ForEach(detail.commit.parents, id: \.self) { parent in
-                            Button("Padre \(parent.prefix(7))") { Task { await store.select(.commit(parent)) } }
-                                .buttonStyle(.link).font(.caption)
-                        }
-                    }
+                HStack(spacing: 10) {
+                    Text(fileCount(files.count)).font(.headline)
+                    ChangeSummary(files: files.map(\.file))
+                    Spacer()
+                    FileListModeButton()
                 }
-                .textSelection(.enabled)
-                Divider()
-                Text("Cambios: \(fileCount(detail.files.count + store.stashUntracked.count))").font(.headline)
-                LazyVStack(spacing: 0) {
-                    ForEach(detail.files) { file in
-                        FileRow(store: store, selection: FileSelection(file: file, source: .commit(detail.commit.hash)))
-                    }
-                    if detail.commit.parents.count == 3 {
-                        ForEach(store.stashUntracked) { file in
-                            FileRow(store: store, selection: FileSelection(file: file, source: .commit(detail.commit.parents[2])))
-                        }
-                    }
-                }
+                FileList(store: store, files: files).padding(.horizontal, -8)
             }
             .padding(14)
         }
@@ -146,6 +172,7 @@ private struct StagingPanel: View {
             HStack {
                 Text("\(title) · \(files.count)").font(.headline)
                 Spacer()
+                if !files.isEmpty { FileListModeButton() }
                 Button(button) { Task { await action() } }
                     .controlSize(.small)
                     .disabled(files.isEmpty || store.isBusy)
@@ -156,18 +183,16 @@ private struct StagingPanel: View {
                 Text(empty).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .bottom], 10)
             } else { ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(files) { FileRow(store: store, selection: FileSelection(file: $0, source: source)) }
-                }
-                .padding(.horizontal, 6)
+                FileList(store: store, files: files.map { FileSelection(file: $0, source: source) })
+                    .padding(.horizontal, 6)
             } }
         }
         .frame(maxHeight: files.isEmpty ? nil : .infinity)
     }
 
     private var messageTools: some View {
-        let length = store.commitMessage.prefix { $0 != "\n" }.count
-        return HStack {
+        HStack(spacing: 12) {
+            writerButton
             Menu("Mensajes recientes", systemImage: "clock") {
                 ForEach(recentMessages, id: \.self) { message in
                     Button(String(message.prefix { $0 != "\n" }.prefix(70))) { store.commitMessage = message }
@@ -182,27 +207,73 @@ private struct StagingPanel: View {
                 Button("Plantilla", systemImage: "doc.text") { store.commitMessage = template }.help("Usar la plantilla de git")
             }
             Spacer()
-            if length > 0 {
-                Text("\(length)").monospacedDigit().foregroundStyle(length > 72 ? Theme.warning : .secondary)
-                    .help("Letras del título. Con más de 72, GitHub lo corta.")
-            }
         }
         .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.borderless).fixedSize(horizontal: false, vertical: true)
-        .font(.caption)
         .task(id: store.status.headHash) {
             recentMessages = (try? await store.client.recentMessages()) ?? []
             template = await store.client.commitTemplate()
         }
     }
 
+    @ViewBuilder private var writerButton: some View {
+        switch CommitWriter.availability {
+        case .unsupported: EmptyView()
+        case .notReady(let reason):
+            Button("Escribir el mensaje", systemImage: "sparkles") {}.disabled(true).help(reason)
+        case .ready:
+            if store.isWritingMessage {
+                Button { store.cancelWriting() } label: { ProgressView().controlSize(.mini) }
+                    .help("Escribiendo el mensaje. Pulsa para cancelar.").accessibilityLabel("Cancelar la escritura del mensaje")
+            } else {
+                Button("Escribir el mensaje", systemImage: "sparkles") { store.writeMessage() }
+                    .labelStyle(.titleAndIcon)
+                    .disabled(!store.canWriteMessage)
+                    .help("Propone un mensaje a partir de los archivos preparados, con el modelo de Apple. Nada sale del Mac.")
+            }
+            if store.replacedMessage != nil {
+                Button("Volver a mi mensaje", systemImage: "arrow.uturn.backward") { store.restoreMessage() }
+                    .help("Volver a mi mensaje")
+            }
+        }
+    }
+
+    /// Title and description apart, as git keeps them.
+    private var messageFields: some View {
+        let title = Binding { CommitText(store.commitMessage).title } set: { value in
+            // A pasted message brings its own description.
+            let pasted = CommitText(value)
+            var text = CommitText(store.commitMessage)
+            text.title = pasted.title
+            if !pasted.body.isEmpty { text.body = pasted.body + (text.body.isEmpty ? "" : "\n" + text.body) }
+            store.commitMessage = text.message
+        }
+        let body = Binding { CommitText(store.commitMessage).body } set: { value in
+            var text = CommitText(store.commitMessage)
+            text.body = value
+            store.commitMessage = text.message
+        }
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                TextField("Título del commit", text: title).accessibilityLabel("Mensaje del commit").fontWeight(.medium)
+                if !title.wrappedValue.isEmpty {
+                    Text("\(title.wrappedValue.count)").font(.caption.monospacedDigit())
+                        .foregroundStyle(title.wrappedValue.count > 72 ? Theme.warning : .secondary)
+                        .help("Letras del título. Con más de 72, GitHub lo corta.")
+                }
+            }
+            .padding(8)
+            Theme.border.frame(height: 1)
+            TextField("Descripción (opcional)", text: body, axis: .vertical).accessibilityLabel("Descripción del commit")
+                .lineLimit(3...8).padding(8)
+        }
+        .textFieldStyle(.plain)
+        .background(Theme.background, in: .rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).stroke(Theme.border) }
+    }
+
     private var commitBox: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Mensaje del commit", text: $store.commitMessage, axis: .vertical).accessibilityLabel("Mensaje del commit")
-                .textFieldStyle(.plain)
-                .lineLimit(4...8)
-                .padding(8)
-                .background(Theme.background, in: .rect(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).stroke(Theme.border) }
+            messageFields
             messageTools
             Toggle("Corregir el último commit (amend)", isOn: Binding(
                 get: { store.isAmending }, set: { value in Task { await store.setAmending(value) } }
@@ -228,6 +299,8 @@ private struct StagingPanel: View {
 struct FileRow: View {
     let store: RepositoryStore
     let selection: FileSelection
+    /// `nil` in a flat list, where the folder is part of the row.
+    var depth: Int?
     @State private var isHovering = false
 
     private var file: FileChange { selection.file }
@@ -236,12 +309,15 @@ struct FileRow: View {
         HStack(spacing: 8) {
             Button { Task { await store.show(selection) } } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: file.kind.symbol).font(.caption.bold()).foregroundStyle(file.kind.color)
-                        .frame(width: 14)
+                    Image(systemName: file.kind.symbol).font(.system(size: 9, weight: .heavy)).foregroundStyle(file.kind.color)
+                        .frame(width: 18, height: 18)
+                        .background(file.kind.color.opacity(0.16), in: .rect(cornerRadius: 5))
                         .accessibilityLabel(file.kind.label)
                     Text(file.fileName).lineLimit(1).layoutPriority(1)
-                    Text(file.directory).font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.head)
+                    if depth == nil {
+                        Text(file.directory).font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.head)
+                    }
                     Spacer(minLength: 0)
                 }
                 .contentShape(.rect)
@@ -255,10 +331,10 @@ struct FileRow: View {
                 }
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.leading, 8 + CGFloat(depth ?? 0) * 14).padding(.trailing, 8)
         .frame(height: 28)
         .background(store.selectedFile == selection ? Theme.accent.opacity(0.25) : isHovering ? Theme.raised : .clear,
-                    in: .rect(cornerRadius: 5))
+                    in: .rect(cornerRadius: 6))
         .onHover { isHovering = $0 }
         .help(file.originalPath.map { "\($0) → \(file.path)" } ?? file.path)
         .contextMenu {

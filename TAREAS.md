@@ -71,7 +71,8 @@
 
 ## 8. Necesitan una decisión o cuenta tuya
 - [~] Iniciar sesión en GitHub desde el navegador, con renovación automática (con test; falta el Client ID de la app OAuth en `GitHubLogin.swift` y probarlo con una cuenta)
-- [ ] Revisión y mensajes de commit con IA (requiere elegir proveedor y clave de API)
+- [x] Mensajes de commit con IA, con el modelo de Apple y sin enviar nada fuera del Mac
+- [ ] Revisión de código con IA, y mensajes con un modelo externo (requiere elegir proveedor y clave de API)
 - [ ] Firma con Developer ID y notarización (requiere cuenta de Apple Developer)
 - [ ] Actualizaciones automáticas (requiere un sitio donde publicar versiones)
 
@@ -135,3 +136,8 @@ Rendimiento y calidad
 - [x] Barra lateral: ramas remotas dentro de su remoto y sin secciones vacías
 - [x] Ajustes en pestañas y revisión sin panel vacío
 - [~] ⌘1 a ⌘6 para cambiar de pantalla; buscar commits lleva al grafo
+- [x] Grafo: color por autor, etiquetas unidas a su commit, fechas relativas y resumen de cambios sin commit
+- [x] Ficha del commit con autor, SHA para copiar y recuento de cambios; archivos en lista o por carpetas
+- [x] Título y descripción del commit en campos separados
+- [~] Rama actual en la barra superior, con cambio rápido
+- [~] Aviso si falta git, con instalación por Homebrew o con las herramientas de Apple (probado con un Homebrew simulado)

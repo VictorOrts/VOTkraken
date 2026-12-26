@@ -188,6 +188,20 @@ extension GitClient {
             .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
+    /// Everything the next commit will contain. When amending, that includes what the last commit already had.
+    func patchToCommit(amending: Bool) async throws -> String {
+        var arguments = ["-c", "core.quotePath=false", "diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv",
+                         "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U0"]
+        if amending {
+            let parent = try? await resolve("HEAD~1")
+            if let parent { arguments.append(parent) } else {
+                arguments.append(try await run("hash-object", "-t", "tree", "--stdin", input: Data()).trimmedString)
+            }
+        }
+        // A huge patch would only slow things down: a model reads a few thousand characters.
+        return String(decoding: try await GitRunner.run(arguments, in: root).prefix(4_000_000), as: UTF8.self)
+    }
+
     func commitTemplate() async -> String? {
         guard let path = await config("--type=path", "commit.template"), !path.isEmpty else { return nil }
         let text = try? String(contentsOf: URL(fileURLWithPath: path, relativeTo: root), encoding: .utf8)

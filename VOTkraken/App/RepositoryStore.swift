@@ -123,6 +123,11 @@ final class RepositoryStore: Identifiable {
         }
     }
     private var suggestedMessage: String?
+    /// The message is being written by the model.
+    private(set) var isWritingMessage = false
+    /// What the user had before the model wrote over it.
+    private(set) var replacedMessage: String?
+    private var writing: Task<Void, Never>?
     private var acceptedRisks: Set<StagingRisk> = []
     var isAmending = false
     var showsPalette = false
@@ -929,9 +934,42 @@ final class RepositoryStore: Identifiable {
         let message = commitMessage, amend = isAmending
         if await perform(tr("Creando commit"), isCommit: true, { try await $0.commit(message: message, amend: amend) }) {
             commitMessage = ""
+            replacedMessage = nil
             isAmending = false
             if shouldPush { await push() }
         }
+    }
+
+    var canWriteMessage: Bool { !isBusy && !status.hasConflicts && (!status.staged.isEmpty || isAmending) }
+
+    /// Proposes a message for what is staged. Only fills in the text: committing is up to the user.
+    func writeMessage() {
+        guard canWriteMessage, !isWritingMessage else { return }
+        isWritingMessage = true
+        let before = commitMessage, amending = isAmending
+        writing = Task {
+            defer { isWritingMessage = false }
+            do {
+                let patch = try await client.patchToCommit(amending: amending)
+                let recent = try await client.recentMessages()
+                let context = await Task.detached { CommitContext(patch: patch, recentMessages: recent) }.value
+                let message = try await CommitWriter.message(for: context)
+                // Whoever kept typing or committed meanwhile does not want the text replaced.
+                guard !Task.isCancelled, !message.isEmpty, commitMessage == before, isAmending == amending else { return }
+                commitMessage = message
+                replacedMessage = before.isEmpty ? nil : before
+            } catch {
+                if !Task.isCancelled { errorMessage = tr("No se pudo escribir el mensaje: \(error.localizedDescription)") }
+            }
+        }
+    }
+
+    func cancelWriting() { writing?.cancel() }
+
+    func restoreMessage() {
+        guard let replacedMessage else { return }
+        commitMessage = replacedMessage
+        self.replacedMessage = nil
     }
 
     func setAmending(_ amending: Bool) async {

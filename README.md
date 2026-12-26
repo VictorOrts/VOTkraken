@@ -6,7 +6,7 @@ Cliente Git nativo para macOS, escrito en SwiftUI e inspirado en GitKraken.
 
 - macOS 15 o posterior
 - Xcode 16 o posterior
-- `git` instalado (Homebrew o Command Line Tools)
+- `git`. Si falta, la app ofrece instalarlo con Homebrew o con las herramientas de Apple
 
 ## Uso
 
@@ -21,6 +21,7 @@ Las credenciales de git no se piden en la app: se usan el *credential helper* de
 ## Estructura
 
 - `VOTkraken/Git`: ejecución de `git`, parsers, diffs y cálculo del grafo. Sin dependencias de UI.
+- `VOTkraken/AI`: mensajes de commit con el modelo de Apple, en el propio Mac (macOS 26 y Apple Intelligence).
 - `VOTkraken/Codemap`: relaciones aproximadas entre archivos, diagrama por capas y mapa por tamaño.
 - `VOTkraken/GitHub`: clientes de GitHub, GitLab y Bitbucket, tokens en el llavero y borradores de revisión.
 - `VOTkraken/App`: estado de la app (`AppModel`) y de cada repositorio (`RepositoryStore`).

@@ -4,7 +4,7 @@ private enum Metrics {
     static let rowHeight: CGFloat = 32
     static let laneWidth: CGFloat = 22
     static let nodeSize: CGFloat = 20
-    static let refsWidth: CGFloat = 170
+    static let refsWidth: CGFloat = 176
     static let maxGraphWidth: CGFloat = 260
 }
 
@@ -12,7 +12,7 @@ struct GraphView: View {
     let store: RepositoryStore
     let search: String
     @Binding var scope: CommitSearchScope
-    @AppStorage("graph.author") private var showsAuthor = false
+    @AppStorage("graph.author") private var showsAuthor = true
     @AppStorage("graph.date") private var showsDate = true
     @AppStorage("graph.hash") private var showsHash = true
     @AppStorage("graph.onlyMatches") private var onlyMatches = false
@@ -96,8 +96,8 @@ struct GraphView: View {
             Text("Rama / etiqueta").frame(width: Metrics.refsWidth, alignment: .leading)
             Text("Grafo").frame(width: max(graphWidth, 44), alignment: .leading)
             Text("Mensaje").frame(maxWidth: .infinity, alignment: .leading)
-            if showsAuthor { Text("Autor").frame(width: 120, alignment: .leading) }
-            if showsDate { Text("Fecha").frame(width: 130, alignment: .leading) }
+            if showsAuthor { Text("Autor").frame(width: 130, alignment: .leading) }
+            if showsDate { Text("Fecha").frame(width: 110, alignment: .leading) }
             if showsHash { Text("SHA").frame(width: 60, alignment: .leading) }
             Menu {
                 Toggle("Autor", isOn: $showsAuthor)
@@ -110,10 +110,11 @@ struct GraphView: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 18)
             .help("Columnas y merges")
         }
-        .font(.caption).foregroundStyle(.secondary)
+        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
         .padding(.horizontal, 10)
-        .frame(height: 26)
+        .frame(height: 28)
         .background(Theme.panel)
+        .overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
     }
 
     private var rows: some View {
@@ -127,7 +128,7 @@ struct GraphView: View {
                             isSelected: store.multiSelection.isEmpty ? store.selection == RepositoryStore.selection(for: row.commit)
                                 : store.multiSelection.contains(row.id),
                             isDimmed: !matches(row.commit),
-                            wipCount: store.status.changedFileCount,
+                            wipFiles: row.commit.isWIP ? store.status.staged + store.status.unstaged : [],
                             hiddenCount: store.foldedCounts[row.id],
                             toggleFold: { Task { await store.toggleFold(row.id) } },
                             showsAuthor: showsAuthor, showsDate: showsDate, showsHash: showsHash
@@ -254,7 +255,7 @@ private struct CommitRow: View {
     let graphWidth: CGFloat
     let isSelected: Bool
     let isDimmed: Bool
-    let wipCount: Int
+    let wipFiles: [FileChange]
     /// Commits inside this merge while it is folded.
     let hiddenCount: Int?
     let toggleFold: () -> Void
@@ -262,25 +263,28 @@ private struct CommitRow: View {
     let showsDate: Bool
     let showsHash: Bool
 
+    @State private var isHovering = false
+
     private var color: Color { Theme.lane(row.lane) }
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                if let first = labels.first { RefChip(label: first, color: color) }
+            HStack(spacing: 0) {
+                if let first = labels.first { RefChip(label: first, color: color).layoutPriority(1) }
                 if labels.count > 1 {
-                    Text("+\(labels.count - 1)").font(.caption2).foregroundStyle(.secondary)
+                    Text("+\(labels.count - 1)").font(.caption2.bold()).foregroundStyle(.secondary).padding(.leading, 4).layoutPriority(2)
                         .help(labels.dropFirst().map(\.name).joined(separator: "\n"))
                 }
+                // Ties the label to its commit across the columns.
+                if !labels.isEmpty { color.opacity(0.55).frame(height: 1.5) }
             }
-            .padding(.trailing, 6)
             .frame(width: Metrics.refsWidth, alignment: .leading)
 
-            GraphCell(row: row).frame(width: graphWidth, height: Metrics.rowHeight).clipped()
+            GraphCell(row: row, isLabelled: !labels.isEmpty).frame(width: graphWidth, height: Metrics.rowHeight).clipped()
 
             if row.commit.isWIP {
-                Text("// WIP").italic()
-                Text(fileCount(wipCount)).font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
+                Text("Cambios sin commit").italic().foregroundStyle(.secondary).padding(.trailing, 10)
+                ChangeSummary(files: wipFiles)
                 Spacer()
             } else {
                 if let hiddenCount {
@@ -295,12 +299,13 @@ private struct CommitRow: View {
                     .padding(.trailing, 10)
                 if showsAuthor {
                     Text(row.commit.author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        .padding(.trailing, 8).frame(width: 120, alignment: .leading)
+                        .padding(.trailing, 8).frame(width: 130, alignment: .leading)
                 }
                 if showsDate {
-                    Text(row.commit.date, format: .dateTime.day().month().year().hour().minute())
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        .frame(width: 130, alignment: .leading)
+                    Text(ShortDate.text(row.commit.date))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                        .frame(width: 110, alignment: .leading)
+                        .help(row.commit.date.formatted(date: .complete, time: .shortened))
                 }
                 if showsHash {
                     Text(row.commit.shortHash).font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -311,7 +316,9 @@ private struct CommitRow: View {
         }
         .padding(.horizontal, 10)
         .frame(height: Metrics.rowHeight)
-        .background(isSelected ? color.opacity(0.22) : .clear)
+        .background(isSelected ? color.opacity(0.22) : isHovering ? Theme.ink.opacity(0.05) : .clear)
+        .overlay(alignment: .leading) { if isSelected { color.frame(width: 3) } }
+        .onHover { isHovering = $0 }
         .opacity(isDimmed ? 0.25 : 1)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -334,7 +341,8 @@ private struct RefChip: View {
         .font(.caption.weight(label.isCurrent ? .bold : .medium))
         .padding(.horizontal, 7)
         .frame(height: 20)
-        .background(color.opacity(label.isCurrent ? 0.55 : 0.28), in: .rect(cornerRadius: 4))
+        .background(color.opacity(label.isCurrent ? 0.5 : 0.2), in: .rect(cornerRadius: 5))
+        .overlay { RoundedRectangle(cornerRadius: 5).stroke(color.opacity(label.isCurrent ? 0.9 : 0.45)) }
         .help(label.name)
     }
 }
@@ -342,10 +350,17 @@ private struct RefChip: View {
 /// Draws the slice of the graph that belongs to one row.
 private struct GraphCell: View {
     let row: GraphRow
+    let isLabelled: Bool
 
     var body: some View {
         Canvas { context, size in
             let middle = size.height / 2
+            if isLabelled {
+                var link = Path()
+                link.move(to: CGPoint(x: 0, y: middle))
+                link.addLine(to: CGPoint(x: x(row.lane), y: middle))
+                context.stroke(link, with: .color(Theme.lane(row.lane).opacity(0.55)), lineWidth: 1.5)
+            }
             for edge in row.top { stroke(edge, from: 0, to: middle, in: context) }
             for edge in row.bottom { stroke(edge, from: middle, to: size.height, in: context) }
 
@@ -362,9 +377,11 @@ private struct GraphCell: View {
                     .concatenating(.init(scaleX: 0.5, y: 0.5))
                     .concatenating(.init(translationX: center.x, y: center.y))), with: .color(color))
             } else {
-                context.fill(circle, with: .color(color))
-                context.draw(Text(row.commit.author.initials).font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.black.opacity(0.75)), at: center)
+                // The person inside, the branch around.
+                context.fill(circle, with: .color(Theme.person(row.commit.author)))
+                context.stroke(circle, with: .color(color), lineWidth: 2)
+                context.draw(Text(row.commit.author.initials).font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white), at: center)
             }
         }
         .accessibilityHidden(true)

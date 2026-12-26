@@ -24,6 +24,8 @@ struct SidebarView: View {
             Group { references }.disabled(store.isBusy)
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(Theme.sidebar)
         .sheet(item: $editedRemote) { RemoteSheet(store: store, edit: $0) }
     }
 
@@ -56,7 +58,12 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .badge(badge)
+        .listRowBackground(highlight(isActive))
         .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
+    private func highlight(_ isOn: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 7).fill(isOn ? Theme.selection : .clear).padding(.horizontal, 10).padding(.vertical, 1)
     }
 
     private func matches(_ name: String) -> Bool { filter.isEmpty || name.localizedStandardContains(filter) }
@@ -272,11 +279,12 @@ struct SidebarView: View {
             .foregroundStyle(branch.isCurrent ? Theme.accent : .primary)
             Spacer(minLength: 0)
             Group {
-                if branch.behind > 0 { Text("\(branch.behind)↓") }
-                if branch.ahead > 0 { Text("\(branch.ahead)↑") }
+                if branch.behind > 0 { Text("\(branch.behind)↓").help("Commits por recibir") }
+                if branch.ahead > 0 { Text("\(branch.ahead)↑").help("Commits por enviar") }
             }
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .font(.caption2.weight(.semibold).monospacedDigit())
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(Theme.raised, in: .capsule)
         }
     }
 

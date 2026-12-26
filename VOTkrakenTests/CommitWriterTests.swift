@@ -1,0 +1,97 @@
+import Foundation
+import Testing
+@testable import VOTkraken
+
+struct CommitWriterTests {
+    private let patch = """
+    diff --git a/Una carpeta/a.swift b/Una carpeta/a.swift
+    index 1..2 100644
+    --- a/Una carpeta/a.swift
+    +++ b/Una carpeta/a.swift
+    @@ -1 +1,2 @@ struct Caja {
+    -let old = 1
+    +let new = 1
+    +}
+    diff --git a/viejo.md b/nuevo.md
+    similarity index 90%
+    rename from viejo.md
+    rename to nuevo.md
+    @@ -3 +3 @@ Una frase cualquiera
+    +Texto nuevo
+    diff --git a/package-lock.json b/package-lock.json
+    new file mode 100644
+    @@ -0,0 +1 @@
+    +"ruido": true
+    diff --git a/foto.png b/foto.png
+    deleted file mode 100644
+    Binary files a/foto.png and /dev/null differ
+
+    """
+
+    @Test func readsFilesKindsAndCounts() {
+        let files = CommitContext.files(in: patch)
+        #expect(files.map(\.path) == ["Una carpeta/a.swift", "nuevo.md", "package-lock.json", "foto.png"])
+        #expect(files.map(\.kind) == [.modified, .renamed, .added, .deleted])
+        #expect(files[0].added == 2 && files[0].removed == 1)
+        #expect(files[0].lines == ["@@ struct Caja {", "-let old = 1", "+let new = 1"])
+        // The sentence git shows next to the position is not part of the change.
+        #expect(files[1].lines == ["+Texto nuevo"])
+        // Named, but its contents say nothing.
+        #expect(files[2].added == 1 && files[2].lines.isEmpty)
+    }
+
+    @Test func linesThatLookLikeHeadersAreContent() {
+        let files = CommitContext.files(in: "diff --git a/x.sql b/x.sql\n--- a/x.sql\n+++ b/x.sql\n@@ -1 +1 @@\n--- comentario\n+++ suma\n")
+        #expect(files.count == 1 && files[0].added == 1 && files[0].removed == 1)
+        #expect(files[0].lines == ["--- comentario", "+++ suma"])
+    }
+
+    @Test func detectsLanguageAndPrefixes() {
+        let spanish = CommitContext(patch: patch, recentMessages: ["Añade la búsqueda de archivos por nombre", "Corrige el cierre de la ventana principal"], fallbackLanguage: "en")
+        #expect(spanish.language == "Spanish" && !spanish.usesPrefixes)
+        let english = CommitContext(patch: patch, recentMessages: ["feat(ui): add a search field for the files", "fix: close the main window when it is empty"], fallbackLanguage: "es")
+        #expect(english.language == "English" && english.usesPrefixes)
+        #expect(CommitContext(patch: patch, recentMessages: ["WIP"], fallbackLanguage: "es-ES").language == "Spanish")
+    }
+
+    @Test func aBigFileDoesNotHideTheSmallOnes() {
+        let big = "diff --git a/big.swift b/big.swift\n@@ -0,0 +1 @@\n" + (0..<5000).map { "+    call\($0)()\n" }.joined()
+        let context = CommitContext(patch: big + "+func importante() {}\n" + patch, recentMessages: [])
+        let text = context.text(limit: 3000)
+        #expect(text.count <= 3000)
+        #expect(text.contains("+let new = 1") && text.contains("+Texto nuevo") && text.contains("func importante"))
+        #expect(!text.contains("ruido") && text.contains("- package-lock.json (added, +1 -0)"))
+    }
+
+    @Test func tidiesWhatTheModelWrites() {
+        #expect(CommitWriter.assemble(title: "\"Añade el login.\"\n", points: ["- Uno.", "uno", "Dos"]) == "Añade el login\n\n- Uno\n- Dos")
+        #expect(CommitWriter.assemble(title: "Título", points: ["Título", "Solo uno"]) == "Título")
+        let repeated = ["nombre", "texto", "buscador"].map { "Añade la etiqueta de accesibilidad para el \($0)" }
+        #expect(CommitWriter.assemble(title: "Mejora la accesibilidad", points: repeated) == "Mejora la accesibilidad")
+    }
+
+    @Test func patchHasOnlyWhatWillBeCommitted() async throws {
+        let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("vot ai \(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for arguments in [["init", "-b", "main"], ["config", "user.name", "Test"], ["config", "user.email", "test@example.com"], ["config", "commit.gpgsign", "false"]] {
+            try await GitRunner.run(arguments, in: folder)
+        }
+        let client = try await GitClient.open(folder)
+        func names(amending: Bool) async throws -> [String] {
+            CommitContext.files(in: try await client.patchToCommit(amending: amending)).map(\.path)
+        }
+        try Data("uno\n".utf8).write(to: folder.appendingPathComponent("año.txt"))
+        try await client.stage(try await client.status().unstaged)
+        #expect(try await names(amending: false) == ["año.txt"])
+        try await client.commit(message: "uno", amend: false)
+        try Data("dos\n".utf8).write(to: folder.appendingPathComponent("b.txt"))
+        #expect(try await names(amending: false).isEmpty)
+        try await client.stage(try await client.status().unstaged)
+        #expect(try await names(amending: false) == ["b.txt"])
+        // Also when the commit to amend is the first one.
+        #expect(try await names(amending: true) == ["año.txt", "b.txt"])
+        try await client.commit(message: "dos", amend: false)
+        #expect(try await names(amending: true) == ["b.txt"])
+    }
+}

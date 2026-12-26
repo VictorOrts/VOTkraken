@@ -12,6 +12,15 @@
             "args": [],
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "build-debug"
+        },
+        {
+            "name": "VOTkraken (Release)",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/Build/Products/Release/VOTkraken.app/Contents/MacOS/VOTkraken",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build-release"
         }
     ]
 }

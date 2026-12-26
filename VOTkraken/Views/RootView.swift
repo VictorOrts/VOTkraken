@@ -7,7 +7,9 @@ struct RootView: View {
     var body: some View {
         @Bindable var app = app
         Group {
-            if let store = app.selected {
+            if app.isGitMissing {
+                GitSetupView()
+            } else if let store = app.selected {
                 RepositoryView(store: store).id(store.id)
             } else {
                 VStack(spacing: 0) {
@@ -87,9 +89,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 28) {
             VStack(spacing: 8) {
-                Image(systemName: "point.3.connected.trianglepath.dotted")
-                    .font(.system(size: 52, weight: .light))
-                    .foregroundStyle(Theme.accent)
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 84, height: 84).accessibilityHidden(true)
                 Text("VOTkraken").font(.largeTitle.bold())
             }
             HStack(spacing: 12) {
@@ -147,18 +147,17 @@ struct WelcomeView: View {
     }
 
     private func row(_ path: String, @ViewBuilder menu: () -> some View) -> some View {
-        Button { Task { await app.open(URL(fileURLWithPath: path)) } } label: {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: (path as NSString).lastPathComponent)
-                Text(verbatim: (path as NSString).abbreviatingWithTildeInPath)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
+        HoverRow { Task { await app.open(URL(fileURLWithPath: path)) } } content: {
+            HStack(spacing: 10) {
+                Image(systemName: "folder.fill").foregroundStyle(Theme.accent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: (path as NSString).lastPathComponent).fontWeight(.medium)
+                    Text(verbatim: (path as NSString).abbreviatingWithTildeInPath)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 5)
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
         .contextMenu {
             Menu("Añadir a un grupo") {
                 ForEach(app.groups) { group in Button(group.name) { app.add(path, toGroup: group.name) } }
@@ -176,9 +175,29 @@ struct WelcomeView: View {
                 Text(title)
             }
             .frame(width: 130, height: 88)
-            .background(Theme.raised, in: .rect(cornerRadius: 10))
+            .background(Theme.panel, in: .rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).stroke(Theme.border) }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct HoverRow<Content: View>: View {
+    let action: () -> Void
+    @ViewBuilder let content: Content
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(isHovering ? Theme.raised : .clear, in: .rect(cornerRadius: 8))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
     }
 }
 

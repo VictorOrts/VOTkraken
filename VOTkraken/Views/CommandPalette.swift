@@ -21,6 +21,10 @@ struct CommandPalette: View {
         let actions = [
             Item(title: tr("Fetch"), symbol: "arrow.triangle.2.circlepath") { await store.fetch() },
             Item(title: tr("Pull"), symbol: "arrow.down.to.line") { await store.pull() },
+            Item(title: tr("Escribir el mensaje"), symbol: "sparkles") {
+                await store.setWorkspace(.changes)
+                store.writeMessage()
+            },
             Item(title: tr("Push"), symbol: "arrow.up.to.line") { await store.push() },
             Item(title: tr("Nueva rama…"), symbol: "arrow.triangle.branch") { store.prompt = .branch(at: nil) },
             Item(title: tr("Guardar stash…"), symbol: "tray.and.arrow.down") { store.sheet = .stash },

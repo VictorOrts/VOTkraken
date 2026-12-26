@@ -14,6 +14,7 @@ final class AppModel {
     private(set) var repositories: [RepositoryStore] = []
     private(set) var recents: [String]
     var selectedID: URL?
+    private(set) var isGitMissing = !GitSetup.isReady()
     var isCloning = false
     var isWorking = false
     private(set) var cloneProgress: String?
@@ -53,10 +54,17 @@ final class AppModel {
 
     var selected: RepositoryStore? { repositories.first { $0.id == selectedID } }
 
+    /// Carries on where the launch stopped once git is there.
+    func checkGit() async {
+        guard isGitMissing, GitSetup.isReady() else { return }
+        isGitMissing = false
+        await openLaunchRepository()
+    }
+
     /// Supports `open VOTkraken.app --args -openRepo /path`.
     func openLaunchRepository() async {
         // The unit test host launches the whole app; leave the user's repositories alone.
-        guard repositories.isEmpty,
+        guard repositories.isEmpty, !isGitMissing,
               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         if let path = UserDefaults.standard.string(forKey: "openRepo") {
             await open(URL(fileURLWithPath: path))

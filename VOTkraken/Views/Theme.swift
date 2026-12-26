@@ -6,6 +6,8 @@ enum Theme {
     static let raised = Color(dark: 0x2D313B, light: 0xE3E6EB)
     /// Main text and lines drawn by hand; the opposite of the background.
     static let ink = Color(dark: 0xFFFFFF, light: 0x16181D)
+    static let sidebar = Color(dark: 0x1F2229, light: 0xF4F5F8)
+    static let selection = accent.opacity(0.18)
     static let border = ink.opacity(0.1)
     static let accent = Color(dark: 0x17B8C8, light: 0x0A8796)
     static let added = Color(dark: 0x4CC38A, light: 0x1B8A52)
@@ -24,6 +26,15 @@ enum Theme {
     private static let lanes: [Color] = [
         0x17B8C8, 0xA970FF, 0xE5569B, 0xF0883E, 0x4CC38A, 0x4C8DFF, 0xE3C341, 0xF2606A,
     ].map(Color.init(hex:))
+
+    private static let people: [Color] = [
+        0x2F8FB5, 0x8A63D2, 0xC2517F, 0xC9742B, 0x3D9A6B, 0x4B74D6, 0xA8872A, 0xB9524F,
+    ].map(Color.init(hex:))
+
+    /// Swift's own hash changes on every launch.
+    static func person(_ name: String) -> Color {
+        people[Int(name.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 } >> 8) % people.count]
+    }
 
     static func lane(_ index: Int) -> Color { lanes[index % lanes.count] }
 }

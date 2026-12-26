@@ -34,7 +34,6 @@ struct RepositoryView: View {
             .background(Theme.background)
         }
         .navigationTitle(store.name)
-        .navigationSubtitle(store.status.branch ?? tr("HEAD separado"))
         .searchable(text: $search, prompt: "Buscar commits")
         // The results are marked on the graph.
         .onChange(of: search) { if !search.isEmpty, store.workspace != .graph { Task { await store.setWorkspace(.graph) } } }
@@ -181,6 +180,7 @@ struct RepositoryView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) { BranchMenu(store: store) }
         ToolbarItemGroup(placement: .primaryAction) {
             Group {
                 Button("Deshacer", systemImage: "arrow.uturn.backward") { Task { await store.undo() } }
@@ -227,6 +227,32 @@ struct RepositoryView: View {
             .disabled(store.isBusy)
             Menu("Distribución", systemImage: "rectangle.3.group") { PanelLayout() }.help("Distribución de los paneles")
         }
+    }
+}
+
+/// The current branch, and a quick way to another one.
+private struct BranchMenu: View {
+    let store: RepositoryStore
+
+    var body: some View {
+        Menu {
+            Section("Cambiar de rama") {
+                ForEach(store.references.branches.filter { !$0.isCurrent }.prefix(30)) { branch in
+                    Button(branch.name) { Task { await store.checkout(branch) } }
+                }
+            }
+            Divider()
+            Button("Nueva rama…") { store.prompt = .branch(at: nil) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.triangle.branch").foregroundStyle(Theme.accent)
+                Text(store.status.branch ?? tr("HEAD separado")).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+            }
+            .frame(maxWidth: 240)
+        }
+        .disabled(store.isBusy)
+        .help("Rama actual")
+        .accessibilityLabel(tr("Rama actual: \(store.status.branch ?? tr("HEAD separado"))"))
     }
 }
 

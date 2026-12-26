@@ -251,16 +251,6 @@
         }
       }
     },
-    "// WIP": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "// WIP"
-          }
-        }
-      }
-    },
     "1 archivo": {
       "localizations": {
         "en": {
@@ -317,6 +307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "A uses B: A → B"
+          }
+        }
+      }
+    },
+    "Abierta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
           }
         }
       }
@@ -507,6 +507,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zoom in"
+          }
+        }
+      }
+    },
+    "Activa Apple Intelligence en Ajustes del Sistema para usarlo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Apple Intelligence in System Settings to use it."
           }
         }
       }
@@ -1416,6 +1426,16 @@
         }
       }
     },
+    "Cambiar de rama": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Branch"
+          }
+        }
+      }
+    },
     "Cambio anterior": {
       "localizations": {
         "en": {
@@ -1447,12 +1467,12 @@
         }
       }
     },
-    "Cambios: %@": {
+    "Cambios sin commit": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes: %@"
+            "value": "Uncommitted changes"
           }
         }
       }
@@ -1463,6 +1483,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cancel"
+          }
+        }
+      }
+    },
+    "Cancelar la escritura del mensaje": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel writing the message"
           }
         }
       }
@@ -1905,6 +1935,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Commits in %lld days"
+          }
+        }
+      }
+    },
+    "Commits por enviar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commits to push"
+          }
+        }
+      }
+    },
+    "Commits por recibir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commits to pull"
           }
         }
       }
@@ -2498,6 +2548,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Description"
+          }
+        }
+      }
+    },
+    "Descripción (opcional)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description (optional)"
+          }
+        }
+      }
+    },
+    "Descripción del commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit description"
           }
         }
       }
@@ -3255,6 +3325,26 @@
         }
       }
     },
+    "Escribiendo el mensaje. Pulsa para cancelar.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing the message. Click to cancel."
+          }
+        }
+      }
+    },
+    "Escribir el mensaje": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write Message"
+          }
+        }
+      }
+    },
     "Ese commit ya está en el remoto. Aquí se deshace, pero para quitarlo de allí hará falta un force push.": {
       "localizations": {
         "en": {
@@ -3271,6 +3361,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Whitespace and context"
+          }
+        }
+      }
+    },
+    "Esperando a que termine la instalación. La app seguirá sola.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the installation to finish. The app will carry on by itself."
           }
         }
       }
@@ -3411,6 +3511,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checks failed in %@"
+          }
+        }
+      }
+    },
+    "Falta git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git Is Missing"
           }
         }
       }
@@ -3970,6 +4080,16 @@
         }
       }
     },
+    "Hace falta macOS 26 o posterior.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 26 or later is required."
+          }
+        }
+      }
+    },
     "Hacer push después del commit": {
       "localizations": {
         "en": {
@@ -4188,6 +4308,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign in with GitHub"
+          }
+        }
+      }
+    },
+    "Instalando git con Homebrew…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing git with Homebrew…"
+          }
+        }
+      }
+    },
+    "Instalar Homebrew y git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install Homebrew and Git"
+          }
+        }
+      }
+    },
+    "Instalar con Homebrew": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install with Homebrew"
           }
         }
       }
@@ -5007,6 +5157,16 @@
         }
       }
     },
+    "No se pudo escribir el mensaje: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not write the message: %@"
+          }
+        }
+      }
+    },
     "No se pudo guardar en el llavero.": {
       "localizations": {
         "en": {
@@ -5618,6 +5778,16 @@
         }
       }
     },
+    "Propone un mensaje a partir de los archivos preparados, con el modelo de Apple. Nada sale del Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggests a message from the staged files, with Apple’s model. Nothing leaves your Mac."
+          }
+        }
+      }
+    },
     "Prueba esta versión y di si funciona.": {
       "localizations": {
         "en": {
@@ -5849,12 +6019,32 @@
         }
       }
     },
+    "Rama actual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current branch"
+          }
+        }
+      }
+    },
     "Rama actual, sin merges.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Current branch, without merges."
+          }
+        }
+      }
+    },
+    "Rama actual: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current branch: %@"
           }
         }
       }
@@ -6482,6 +6672,16 @@
         }
       }
     },
+    "Se abre la Terminal con el instalador oficial de Homebrew. Te pedirá la contraseña del Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal opens with Homebrew’s official installer. It will ask for your Mac password."
+          }
+        }
+      }
+    },
     "Se aplican a todos tus repositorios. Si el archivo no existe, se crea vacío al abrirlo.": {
       "localizations": {
         "en": {
@@ -6598,6 +6798,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Server"
+          }
+        }
+      }
+    },
+    "Si ya tienes git en otro sitio, elige dónde está en Ajustes > Git.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If git is somewhere else, choose where in Settings > Git."
           }
         }
       }
@@ -7167,6 +7377,16 @@
         }
       }
     },
+    "Título del commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit title"
+          }
+        }
+      }
+    },
     "URL": {
       "localizations": {
         "en": {
@@ -7287,12 +7507,32 @@
         }
       }
     },
+    "Usar las herramientas de Apple": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Apple’s Tools"
+          }
+        }
+      }
+    },
     "VOTkraken": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "VOTkraken"
+          }
+        }
+      }
+    },
+    "VOTkraken usa el git de tu Mac y no lo ha encontrado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VOTkraken uses the git on your Mac and could not find it."
           }
         }
       }
@@ -7323,6 +7563,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "View as image"
+          }
+        }
+      }
+    },
+    "Ver como lista": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View as List"
           }
         }
       }
@@ -7363,6 +7613,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "View History"
+          }
+        }
+      }
+    },
+    "Ver por carpetas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View as Folders"
           }
         }
       }
@@ -7463,6 +7723,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Back to Overview"
+          }
+        }
+      }
+    },
+    "Volver a mi mensaje": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to My Message"
           }
         }
       }
@@ -7583,6 +7853,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "the branch has new commits"
+          }
+        }
+      }
+    },
+    "macOS aún está descargando el modelo. Prueba más tarde.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS is still downloading the model. Try again later."
           }
         }
       }
