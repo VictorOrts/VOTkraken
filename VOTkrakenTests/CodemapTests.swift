@@ -157,6 +157,16 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         case "/repos/o/r/pulls/7/comments/10/replies", "/repos/o/r/issues/7/comments": (201, """
             {"id":12,"body":"x","user":null,"created_at":"2026-12-02T11:00:00Z"}
             """)
+        case "/repos/o/r/issues/9/comments" where request.httpMethod == "GET": (200, """
+            [{"id":20,"body":"**hola**","user":{"login":"ana"},"created_at":"2026-12-02T10:00:00Z"},
+             {"id":21,"body":"`x` falla","user":null,"created_at":"2026-12-02T11:00:00Z"}]
+            """)
+        case "/repos/o/r/issues/9/comments": (201, #"{"id":22}"#)
+        case "/api/v4/projects/o/r/issues/9/notes" where request.httpMethod == "GET": (200, """
+            [{"id":1,"body":"added ~bug label","author":{"id":5,"username":"ana"},"created_at":"2026-12-02T10:00:00Z","system":true},
+             {"id":2,"body":"hola","author":{"id":5,"username":"ana"},"created_at":"2026-12-02T11:00:00Z","system":false}]
+            """)
+        case "/api/v4/projects/o/r/issues/9/notes": (201, #"{"id":3}"#)
         case "/repos/o/r/pulls/7/merge": (200, #"{"merged":true,"sha":"x","message":"ok"}"#)
         case "/repos/o/r/commits/privado/check-runs": (403, #"{"message":"Resource not accessible by personal access token"}"#)
         case "/repos/o/r/actions/runs": (200, #"{"workflow_runs":[{"id":5}]}"#)
@@ -226,6 +236,25 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(request.httpMethod == "PUT")
         let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
         #expect(json == ["sha": "abc", "merge_method": "squash"])
+    }
+
+    @Test func readsAndWritesCommentsOfIssues() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let gitLab = GitLabClient(repository: ForgeRepository(address: "git@gitlab.com:o/r.git", custom: [])!, token: "secreto",
+                                  session: URLSession(configuration: configuration))
+        #expect(try await client().comments(ofIssue: 9).map(\.body) == ["**hola**", "`x` falla"])
+        // What GitLab notes down by itself is not a comment.
+        let notes = try await gitLab.comments(ofIssue: 9)
+        #expect(notes.map(\.body) == ["hola"] && notes[0].user?.login == "ana")
+        #expect(StubProtocol.requests.last?.0.url?.query()?.contains("sort=asc") == true)
+        let forges: [(any Forge, String)] = [(client(), "/repos/o/r/issues/9/comments"), (gitLab, "/api/v4/projects/o/r/issues/9/notes")]
+        for (forge, path) in forges {
+            try await forge.comment(onIssue: 9, body: "vale")
+            let (request, body) = try #require(StubProtocol.requests.last)
+            #expect(request.httpMethod == "POST" && request.url?.path == path)
+            #expect(try JSONSerialization.jsonObject(with: body) as? [String: String] == ["body": "vale"])
+        }
     }
 
     @Test func listsAndCreatesRepositories() async throws {

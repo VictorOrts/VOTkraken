@@ -187,3 +187,4 @@ Rendimiento y calidad
 - [x] Tentáculo: buscar en las dos versiones y escribir a mano en el resultado
 - [x] Tentáculo: comparar dos archivos cualesquiera
 - [x] Tentáculo: resolver los conflictos de una fusión cara a cara
+- [x] Leer y escribir comentarios en las issues

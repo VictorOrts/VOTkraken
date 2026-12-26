@@ -88,11 +88,78 @@ struct IssuesView: View {
                     }
                     Divider()
                     MarkdownText(text: issue.body ?? tr("Sin descripción."))
+                    IssueComments(store: store, issue: issue).id(issue.number)
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
             Text("Elige una issue").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// What has been said about an issue, and a place to answer.
+private struct IssueComments: View {
+    let store: RepositoryStore
+    let issue: Issue
+    @State private var comments: [PublishedComment]?
+    @State private var failure: String?
+    @State private var isWriting = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(comments.map { tr("Comentarios · \($0.count)") } ?? tr("Comentarios")).font(.headline)
+                if comments == nil, failure == nil { ProgressView().controlSize(.small) }
+            }
+            if let failure {
+                HStack {
+                    Text(failure).foregroundStyle(Theme.removed).textSelection(.enabled)
+                    Button("Reintentar") { Task { await load() } }
+                }
+            }
+            if comments?.isEmpty == true { Text("Todavía no hay comentarios.").foregroundStyle(.secondary) }
+            ForEach(comments ?? []) { comment in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        Avatar(name: comment.user?.login ?? "?", size: 18)
+                        Text(comment.user?.login ?? tr("usuario eliminado")).bold()
+                        Text(comment.createdAt, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    MarkdownText(text: comment.body ?? "")
+                }
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.background, in: .rect(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border) }
+                .accessibilityElement(children: .contain)
+            }
+            if isWriting {
+                CommentEditor(indent: 0) { text in
+                    let sent = await store.comment(on: issue, text)
+                    if sent {
+                        isWriting = false
+                        await load()
+                        // The list says how many there are.
+                        Task { await store.loadIssues() }
+                    }
+                    return sent
+                } cancel: { isWriting = false }
+            } else {
+                Button("Comentar en \(store.forgeName)") { isWriting = true }
+            }
+        }
+        .padding(.top, 6)
+        // Also when someone else has written since.
+        .task(id: issue.updatedAt) { await load() }
+    }
+
+    private func load() async {
+        do {
+            let loaded = try await store.comments(of: issue)
+            if !Task.isCancelled { (comments, failure) = (loaded, nil) }
+        } catch is CancellationError {
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
         }
     }
 }

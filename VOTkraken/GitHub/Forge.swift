@@ -123,6 +123,9 @@ protocol Forge: Sendable {
 
     func issues(_ query: ItemQuery) async throws -> Page<Issue>
     func createIssue(title: String, body: String) async throws -> Issue
+    /// From the oldest to the newest.
+    func comments(ofIssue number: Int) async throws -> [PublishedComment]
+    func comment(onIssue number: Int, body: String) async throws
     func labels() async throws -> [String]
     func people() async throws -> [PullRequest.User]
     func edit(_ item: ForgeItem, _ edit: ItemEdit) async throws

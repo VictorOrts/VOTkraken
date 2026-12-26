@@ -2199,6 +2199,16 @@
         }
       }
     },
+    "Comentarios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comments"
+          }
+        }
+      }
+    },
     "Comentarios en código que ya cambió": {
       "localizations": {
         "en": {
@@ -7830,6 +7840,16 @@
         }
       }
     },
+    "Reintentar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        }
+      }
+    },
     "Relaciones aproximadas, a partir de imports y nombres de tipos.": {
       "localizations": {
         "en": {
@@ -8893,6 +8913,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Still running: %@. If you quit, it may be left half done."
+          }
+        }
+      }
+    },
+    "Todavía no hay comentarios.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No comments yet."
           }
         }
       }
