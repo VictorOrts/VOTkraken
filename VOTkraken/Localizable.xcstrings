@@ -7788,12 +7788,12 @@
         }
       }
     },
-    "Publicando en GitHub": {
+    "Publicando en %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Publishing to GitHub"
+            "value": "Publishing to %@"
           }
         }
       }
@@ -7818,22 +7818,12 @@
         }
       }
     },
-    "Publicar en GitHub": {
+    "Publicar en GitHub o GitLab…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Publish to GitHub"
-          }
-        }
-      }
-    },
-    "Publicar en GitHub…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Publish to GitHub…"
+            "value": "Publish to GitHub or GitLab…"
           }
         }
       }

@@ -932,11 +932,14 @@ import XCTest
 
     func testOffersToPublish() throws {
         let app = launch()
-        let publish = app.buttons["Publicar en GitHub…"].firstMatch
+        let publish = app.buttons["Publicar en GitHub o GitLab…"].firstMatch
         wait(for: publish)
         publish.click()
         let sheet = app.sheets.firstMatch
         wait(for: sheet.buttons["Iniciar sesión con GitHub"].firstMatch)
+        XCTAssertFalse(sheet.buttons["Publicar"].firstMatch.isEnabled)
+        sheet.radioButtons["GitLab"].firstMatch.click()
+        wait(for: sheet.buttons["Iniciar sesión con GitLab"].firstMatch)
         XCTAssertFalse(sheet.buttons["Publicar"].firstMatch.isEnabled)
     }
 

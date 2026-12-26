@@ -48,7 +48,7 @@ struct CommandPalette: View {
             Item(title: tr("Rehacer acción de git"), symbol: "arrow.uturn.forward", shortcut: "⌥⇧⌘Z") { await store.redo() },
             Item(title: tr("Mostrar todas las ramas"), symbol: "eye") { await store.showAllRefs() },
         ]
-        let publish = store.remotes.isEmpty ? [Item(title: tr("Publicar en GitHub…"), symbol: "icloud.and.arrow.up") { store.sheet = .publish }] : []
+        let publish = store.remotes.isEmpty ? [Item(title: tr("Publicar en GitHub o GitLab…"), symbol: "icloud.and.arrow.up") { store.sheet = .publish }] : []
         let local = store.references.branches.filter { !$0.isCurrent }.map { branch in
             Item(title: tr("Checkout \(branch.name)"), symbol: "arrow.triangle.branch") { await store.checkout(branch) }
         }
