@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 
 enum RepositorySheet: String, Identifiable {
-    case stash, lfs, reflog, cleanup, identity, gitFlow, statistics, stack, worktree, remote
+    case stash, lfs, reflog, cleanup, identity, gitFlow, statistics, stack, worktree, remote, publish
     var id: Self { self }
 }
 
@@ -69,6 +69,16 @@ extension RepositoryStore {
         guard commits.count == 2 else { return }
         multiSelection = []
         await startReview(base: commits[1].hash, head: commits[0].hash, isDirect: true)
+    }
+
+    /// Adds the new remote and pushes the current branch, if it has commits.
+    func connect(to address: String) async {
+        let name = remotes.contains { $0.name == "origin" } ? "github" : "origin"
+        let branch = status.headHash == nil ? nil : currentBranch?.name
+        await perform(tr("Publicando en GitHub"), recordsUndo: false) {
+            try await $0.addRemote(Remote(name: name, address: address))
+            if let branch { try await $0.push(branch: branch, settingUpstreamOn: name) }
+        }
     }
 
     // MARK: Older commits

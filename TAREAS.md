@@ -164,3 +164,9 @@ Rendimiento y calidad
 - [x] Instalador que deja la app en Aplicaciones y borra la versión anterior y lo compilado
 - [x] Idioma de la app (español o inglés) desde Ajustes, sin depender del idioma del Mac
 - [x] App instalada firmada con el certificado de desarrollo
+- [x] Limpiar ramas: reconoce las fusionadas con squash o rebase
+- [x] Abrir repositorios desde Finder, el Dock y la terminal (`votkraken .`)
+- [x] Añadir lo preparado a un commit antiguo; si choca con los posteriores, todo queda como estaba
+- [x] Cherry-pick sin crear el commit, exportar como `.zip` y eliminar etiquetas también del remoto
+- [~] Publicar un repositorio en GitHub y clonar desde la lista de los tuyos (falta con una cuenta real)
+- [ ] Terminal integrada

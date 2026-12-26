@@ -1366,6 +1366,16 @@
         }
       }
     },
+    "Buscar en tus repositorios de GitHub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search your GitHub repositories"
+          }
+        }
+      }
+    },
     "Buscar issues": {
       "localizations": {
         "en": {
@@ -2517,6 +2527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create and arrange pull requests"
+          }
+        }
+      }
+    },
+    "Cualquiera podrá ver el código y toda su historia.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone will be able to see the code and its whole history."
           }
         }
       }
@@ -5387,6 +5407,16 @@
         }
       }
     },
+    "Ningún repositorio coincide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching repositories"
+          }
+        }
+      }
+    },
     "No disponible al corregir un commit": {
       "localizations": {
         "en": {
@@ -6168,6 +6198,26 @@
         }
       }
     },
+    "Primero, inicia sesión.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in first."
+          }
+        }
+      }
+    },
+    "Privado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private"
+          }
+        }
+      }
+    },
     "Propone un mensaje a partir de los archivos preparados, con el modelo de Apple. Nada sale del Mac. Los commits grandes se leen por partes y tardan unos 20 segundos.": {
       "localizations": {
         "en": {
@@ -6198,6 +6248,16 @@
         }
       }
     },
+    "Publicando en GitHub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publishing to GitHub"
+          }
+        }
+      }
+    },
     "Publicar": {
       "localizations": {
         "en": {
@@ -6214,6 +6274,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Publish on %@"
+          }
+        }
+      }
+    },
+    "Publicar en GitHub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publish to GitHub"
+          }
+        }
+      }
+    },
+    "Publicar en GitHub…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publish to GitHub…"
           }
         }
       }
@@ -6275,6 +6355,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Push"
+          }
+        }
+      }
+    },
+    "Público": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Public"
           }
         }
       }
@@ -7500,6 +7590,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is only one branch. Create another one to compare them."
+          }
+        }
+      }
+    },
+    "Solo lo verás tú y a quien invites.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only you and the people you invite will see it."
           }
         }
       }

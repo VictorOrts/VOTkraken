@@ -44,6 +44,7 @@ struct CommandPalette: View {
             Item(title: tr("Rehacer acción de git"), symbol: "arrow.uturn.forward", shortcut: "⌥⇧⌘Z") { await store.redo() },
             Item(title: tr("Mostrar todas las ramas"), symbol: "eye") { await store.showAllRefs() },
         ]
+        let publish = store.remotes.isEmpty ? [Item(title: tr("Publicar en GitHub…"), symbol: "icloud.and.arrow.up") { store.sheet = .publish }] : []
         let local = store.references.branches.filter { !$0.isCurrent }.map { branch in
             Item(title: tr("Checkout \(branch.name)"), symbol: "arrow.triangle.branch") { await store.checkout(branch) }
         }
@@ -53,7 +54,7 @@ struct CommandPalette: View {
         let commands = CustomCommand.all.map { command in
             Item(title: tr("Ejecutar \(command.name)"), symbol: "play") { await store.run(command) }
         }
-        let found = (actions + commands + sections + local + remote).filter { Self.matches($0.title, query) }
+        let found = (actions + publish + commands + sections + local + remote).filter { Self.matches($0.title, query) }
         return found.filter { Self.startsWords($0.title, query) } + found.filter { !Self.startsWords($0.title, query) }
     }
 
