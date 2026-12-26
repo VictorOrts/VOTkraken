@@ -42,8 +42,13 @@ struct ComparisonView: View {
     @State private var query = ""
     @State private var places: [Comparison.Place] = []
     @State private var place: Int?
+    @AppStorage("compare.showsComments") private var showsComments = true
+    /// The line being commented.
+    @State private var commenting: Comparison.Place?
     @AppStorage("compare.showsOriginal") private var showsOriginal = true
     @AppStorage("compare.ignoresWhitespace") private var ignoresWhitespace = false
+
+    private var isReview: Bool { if case .range = selection.source, store.review != nil { true } else { false } }
 
     private static let gutter = 64.0, map = 16.0, numbers = 66.0, bottom = 40.0
 
@@ -92,6 +97,7 @@ struct ComparisonView: View {
             let isNew = loaded?.selection != selection
             loaded = result
             choices = [:] // Blocks are numbered again.
+            commenting = nil
             edited = nil
             find()
             if !canMerge(result) { store.isMerging = false }
@@ -190,6 +196,10 @@ struct ComparisonView: View {
             Toggle("Buscar", systemImage: "magnifyingglass", isOn: Binding(get: { isFinding }, set: { if $0 { isFinding = true } else { stopFinding() } }))
                 .toggleStyle(.button).labelStyle(.iconOnly).keyboardShortcut("f").help("Buscar en las dos versiones (⌘F)")
                 .disabled(loaded?.comparison.blocks.isEmpty != false)
+            if isReview, let loaded, !loaded.comparison.blocks.isEmpty {
+                Toggle(isOn: $showsComments) { Label("Comentarios · \(commentCount)", systemImage: "text.bubble") }
+                    .toggleStyle(.button).labelStyle(.titleAndIcon).help("Comentarios de este archivo")
+            }
             if loaded?.conflict != nil {
                 Toggle("Original", systemImage: "clock.arrow.circlepath", isOn: $showsOriginal)
                     .toggleStyle(.button).labelStyle(.titleAndIcon).help("Ver cómo era antes de que cambiaran las dos ramas")
@@ -301,7 +311,14 @@ struct ComparisonView: View {
                                 .frame(minHeight: 180, idealHeight: 260, maxHeight: .infinity)
                         }
                     } else {
-                        panes(loaded)
+                        // Not a split view: this one closes and opens without losing the place.
+                        HStack(spacing: 0) {
+                            panes(loaded)
+                            if isReview, showsComments {
+                                Theme.border.frame(width: 1)
+                                commentsPane(loaded).frame(width: 320)
+                            }
+                        }
                     }
                 }
             }
@@ -338,7 +355,7 @@ struct ComparisonView: View {
             name(sides.left, detail: details.left)
             Color.clear.frame(width: Self.gutter)
             name(sides.right, detail: details.right)
-            Color.clear.frame(width: Self.map)
+            Color.clear.frame(width: Self.map + (isReview && showsComments ? 321 : 0))
         }
         .frame(height: 26)
         .background(Theme.raised)
@@ -415,7 +432,8 @@ struct ComparisonView: View {
         return ZStack(alignment: .topLeading) {
             RowBackgrounds(lines: Array(lines[range]), first: range.lowerBound, blocks: loaded.comparison.blocks, isLeft: isLeft,
                            current: highlighted.map { isLeft ? $0.left : $0.right },
-                           found: place.map { places[$0] }.flatMap { $0.isLeft == isLeft ? $0.line : nil })
+                           found: place.map { places[$0] }.flatMap { $0.isLeft == isLeft ? $0.line : nil },
+                           commented: commented(isLeft: isLeft))
                 .equatable().offset(y: y + Double(range.lowerBound) * height)
             Color.clear.overlay(alignment: .topLeading) {
                 RowTexts(lines: Array(lines[range]), first: range.lowerBound, blocks: loaded.comparison.blocks, isLeft: isLeft, highlighter: highlighter,
@@ -436,7 +454,119 @@ struct ComparisonView: View {
         guard isLeft || point.x > pane + Self.gutter else { return }
         let line = Int((point.y - (isLeft ? left : right)) / ComparisonLayout.lineHeight)
         let lines = isLeft ? loaded.comparison.left : loaded.comparison.right
-        if lines.indices.contains(line), let block = lines[line].block { current = block }
+        guard lines.indices.contains(line) else { return }
+        if let block = lines[line].block { current = block }
+        // The number is where a line is commented, as in the diff.
+        if isReview, point.x - (isLeft ? 0 : pane + Self.gutter) < Self.numbers { startComment(Comparison.Place(isLeft: isLeft, line: line), in: loaded) }
+    }
+
+    // MARK: Commenting
+
+    private var threads: [PublishedComment] {
+        (store.conversation?.lineComments ?? []).filter { $0.inReplyToId == nil && $0.path == selection.file.path && $0.line != nil }
+    }
+    private var drafts: [ReviewComment] { store.draft.comments.filter { $0.path == selection.file.path } }
+    private var commentCount: Int { drafts.count + threads.count }
+
+    private func commented(isLeft: Bool) -> Set<Int> {
+        guard isReview else { return [] }
+        let side: ReviewComment.Side = isLeft ? .LEFT : .RIGHT
+        return Set(drafts.filter { $0.side == side }.map { $0.line - 1 } + threads.filter { $0.side == side.rawValue }.compactMap { $0.line.map { $0 - 1 } })
+    }
+
+    private func startComment(_ place: Comparison.Place, in loaded: Loaded) {
+        showsComments = true
+        commenting = loaded.comparison.commentPlace(place)
+    }
+
+    private func show(_ place: Comparison.Place, in loaded: Loaded) {
+        guard (place.isLeft ? loaded.comparison.left : loaded.comparison.right).indices.contains(place.line) else { return }
+        let start = loaded.layout.position(ofLine: place.line, isLeft: place.isLeft)
+        current = loaded.layout.block(at: start) ?? 0
+        withAnimation(.snappy(duration: 0.3)) { scrollTo(loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded))) }
+    }
+
+    private struct Spot: Identifiable {
+        let place: Comparison.Place
+        var drafts: [ReviewComment] = []
+        var threads: [PublishedComment] = []
+        var id: Comparison.Place { place }
+    }
+
+    /// From the top of the file to its end.
+    private func spots(_ loaded: Loaded) -> [Spot] {
+        var found: [Comparison.Place: Spot] = [:]
+        for draft in drafts {
+            let place = Comparison.Place(isLeft: draft.side == .LEFT, line: draft.line - 1)
+            found[place, default: Spot(place: place)].drafts.append(draft)
+        }
+        for thread in threads {
+            let place = Comparison.Place(isLeft: thread.side == ReviewComment.Side.LEFT.rawValue, line: (thread.line ?? 1) - 1)
+            found[place, default: Spot(place: place)].threads.append(thread)
+        }
+        return found.values.map { ($0, loaded.layout.position(ofLine: $0.place.line, isLeft: $0.place.isLeft)) }.sorted { $0.1 < $1.1 }.map(\.0)
+    }
+
+    private func title(_ place: Comparison.Place) -> String {
+        place.isLeft ? tr("Línea \(place.line + 1), izquierda") : tr("Línea \(place.line + 1), derecha")
+    }
+
+    private func commentsPane(_ loaded: Loaded) -> some View {
+        let spots = spots(loaded)
+        return VStack(spacing: 0) {
+            HStack {
+                Text("Comentarios").font(.caption.bold())
+                Spacer()
+                if let current, loaded.comparison.blocks.indices.contains(current) {
+                    Button("Comentar el cambio \(current + 1)") {
+                        let block = loaded.comparison.blocks[current]
+                        startComment(block.right.isEmpty ? .init(isLeft: true, line: block.left.lowerBound) : .init(isLeft: false, line: block.right.lowerBound), in: loaded)
+                    }
+                    .controlSize(.small)
+                }
+            }
+            .padding(.horizontal, 12).frame(height: 34).background(Theme.raised)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let commenting { editor(commenting, in: loaded) }
+                    ForEach(spots) { spot in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Button(title(spot.place)) { show(spot.place, in: loaded) }
+                                .buttonStyle(.plain).font(.caption.bold()).foregroundStyle(Theme.accent).help("Ir a la línea")
+                            ForEach(spot.threads) { PublishedThread(store: store, first: $0, indent: 0) }
+                            ForEach(spot.drafts) { comment in CommentBubble(comment: comment, indent: 0) { store.deleteComment(comment.id) } }
+                        }
+                    }
+                    if spots.isEmpty, commenting == nil {
+                        Text("Pulsa el número de una línea para comentarla.").foregroundStyle(.secondary)
+                    }
+                }
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .background(Theme.background)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("comentarios")
+    }
+
+    @ViewBuilder
+    private func editor(_ place: Comparison.Place, in loaded: Loaded) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title(place)).font(.caption.bold())
+            // GitHub and the others reject the whole review if one comment is far from the changes.
+            if store.review?.pullRequest != nil, !loaded.comparison.isNearChange(place) {
+                Text("\(store.forgeName) solo admite comentarios junto a los cambios.").font(.callout).foregroundStyle(Theme.warning)
+                Button("Entendido") { commenting = nil }.controlSize(.small)
+            } else {
+                CommentEditor(indent: 0) { text in
+                    store.addComment(text, path: selection.file.path, line: place.line + 1, side: place.isLeft ? .LEFT : .RIGHT,
+                                     otherLine: loaded.comparison.otherLine(of: place).map { $0 + 1 })
+                    commenting = nil
+                    return true
+                } cancel: { commenting = nil }
+                    .id(place)
+            }
+        }
     }
 
     // MARK: Joining both versions
@@ -893,6 +1023,7 @@ private struct RowBackgrounds: View, @MainActor Equatable {
     let current: Range<Int>?
     /// The line found by the search.
     let found: Int?
+    let commented: Set<Int>
 
     var body: some View {
         VStack(spacing: 0) {
@@ -908,6 +1039,9 @@ private struct RowBackgrounds: View, @MainActor Equatable {
                 }
                 .font(.system(size: 11, design: .monospaced))
                 .frame(height: ComparisonLayout.lineHeight)
+                .overlay(alignment: .leading) {
+                    if commented.contains(number) { Image(systemName: "text.bubble.fill").font(.system(size: 9)).foregroundStyle(Theme.accent).padding(.leading, 7) }
+                }
                 .background(kind.map { $0.color.opacity(isCurrent ? 0.27 : 0.15) } ?? .clear)
                 .overlay { if number == found { Rectangle().strokeBorder(Theme.warning, lineWidth: 1.5) } }
             }

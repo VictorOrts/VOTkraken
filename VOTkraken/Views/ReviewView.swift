@@ -150,6 +150,7 @@ struct ReviewPanel: View {
 
 struct CommentBubble: View {
     let comment: ReviewComment
+    var indent: CGFloat = 112
     let delete: () -> Void
 
     var body: some View {
@@ -162,7 +163,7 @@ struct CommentBubble: View {
         }
         .padding(10)
         .background(Theme.raised, in: .rect(cornerRadius: 6))
-        .padding(.leading, 112).padding(.trailing, 12).padding(.vertical, 4)
+        .padding(.leading, indent).padding(.trailing, indent > 0 ? 12 : 0).padding(.vertical, 4)
     }
 }
 
