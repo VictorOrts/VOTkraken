@@ -1,0 +1,251 @@
+import Foundation
+import Synchronization
+
+/// Branches, moving commits, worktrees and bisect.
+extension RepositoryStore {
+    // MARK: Branches
+
+    /// Merges or rebases after dropping one branch onto another.
+    func complete(_ drop: BranchDrop, rebasing: Bool, mode: MergeMode = .preferred) async {
+        if rebasing {
+            guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase(drop.source, onto: drop.target), onto: drop.target) },
+                                          then: { await self.completeUnchecked(drop) }) else { return }
+        }
+        if rebasing { return await completeUnchecked(drop) }
+        await merge(drop.source, into: drop.target, mode: mode)
+    }
+
+    private func completeUnchecked(_ drop: BranchDrop) async {
+        let current = status.branch
+        await perform("Rebase") { client in
+            if current != drop.source { try await client.switchTo(branch: drop.source) }
+            try await client.rebase(onto: drop.target)
+        }
+    }
+
+    func prepareInteractiveRebase(from commit: Commit) async {
+        do {
+            rebaseSteps = try await client.rebaseSteps(from: commit.hash)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func rebaseInteractively(_ steps: [RebaseStep], originalFirst: Commit) async {
+        await perform(tr("Rebase interactivo")) {
+            try await $0.rebaseInteractively(steps, originalFirst: originalFirst)
+        }
+    }
+
+    func checkout(_ branch: Branch) async {
+        guard !branch.isCurrent else { return }
+        await perform(tr("Cambiando a \(branch.name)")) { try await $0.switchTo(branch: branch.name) }
+    }
+
+    func checkout(_ remote: RemoteBranch) async {
+        if let local = references.branches.first(where: { $0.name == remote.name }) {
+            await checkout(local)
+        } else {
+            await perform(tr("Cambiando a \(remote.name)")) { try await $0.switchTracking(remote) }
+        }
+    }
+
+    /// Prefers a local branch at the commit; otherwise detaches HEAD.
+    func checkout(commit hash: String) async {
+        if let branch = references.branches.first(where: { $0.hash == hash }) {
+            await checkout(branch)
+        } else {
+            await perform(tr("Checkout")) { try await $0.switchDetached(hash) }
+        }
+    }
+
+    func create(_ prompt: NamePrompt, named name: String) async {
+        switch prompt {
+        case .branch(let start): await perform(tr("Creando rama")) { try await $0.createBranch(name, at: start) }
+        case .tag(let hash): await perform(tr("Creando etiqueta")) { try await $0.createTag(name, at: hash) }
+        case .rename(let branch):
+            await perform(tr("Renombrando rama"), recordsUndo: false) { try await $0.renameBranch(branch.name, to: name) }
+        }
+    }
+
+    func confirmDelete(_ branch: Branch) {
+        confirmation = Confirmation(
+            title: tr("¿Eliminar la rama «\(branch.name)»?"),
+            message: tr("Solo se elimina la rama local. Los commits sin fusionar dejarán de verse en el grafo."),
+            button: tr("Eliminar")
+        ) { await self.perform(tr("Eliminando rama")) { try await $0.deleteBranch(branch.name) } }
+    }
+
+    func confirmDelete(_ tag: Tag) {
+        confirmation = Confirmation(title: tr("¿Eliminar la etiqueta «\(tag.name)»?"),
+                                    message: tr("Solo se elimina la etiqueta local."), button: tr("Eliminar")) {
+            await self.perform(tr("Eliminando etiqueta")) { try await $0.deleteTag(tag.name) }
+        }
+    }
+
+    /// Merges into the current branch, or into `target` after switching to it.
+    func merge(_ ref: String, into target: String? = nil, mode: MergeMode = .preferred) async {
+        let current = status.branch
+        let succeeded = await perform(tr("Fusionando \(ref)")) { client in
+            if let target, target != current { try await client.switchTo(branch: target) }
+            try await client.merge(ref, mode: mode)
+        }
+        // Also with conflicts: git keeps no trace of a squash, so the text would be lost.
+        guard mode == .squash, succeeded || status.hasConflicts,
+              let message = try? await client.squashMessage(ref) else { return }
+        if commitMessage.isEmpty { commitMessage = message }
+        workspace = .changes
+    }
+
+    func rebase(onto ref: String) async {
+        let run: @MainActor @Sendable () async -> Void = { _ = await self.perform(tr("Rebase sobre \(ref)")) { try await $0.rebase(onto: ref) } }
+        guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase("HEAD", onto: ref), onto: ref) },
+                                      then: run) else { return }
+        await run()
+    }
+
+    func cherryPick(_ hash: String) async {
+        guard let commit = commits.first(where: { $0.hash == hash }) else { return }
+        await cherryPick([commit])
+    }
+
+    /// Oldest first.
+    func cherryPick(_ commits: [Commit]) async {
+        let hashes = commits.map(\.hash)
+        let run: @MainActor @Sendable () async -> Void = { _ = await self.perform("Cherry-pick") { try await $0.cherryPick(hashes) } }
+        guard await confirmsConflicts(in: { try await $0.firstConflict(picking: commits, onto: "HEAD") }, then: run) else { return }
+        await run()
+    }
+
+    /// Returns true to go on. When there would be conflicts, asks and lets the answer run `then`.
+    private func confirmsConflicts(in check: (GitClient) async throws -> PickConflict?,
+                                   then run: @escaping @MainActor () async -> Void) async -> Bool {
+        // The check is a courtesy: if it fails, git itself will say what is wrong.
+        guard !isBusy, let conflict = try? await check(client) else { return true }
+        confirmation = Confirmation(
+            title: tr("Habrá conflictos. ¿Continuar?"),
+            message: tr("En «\(conflict.commit.subject)» (\(conflict.commit.shortHash)):\n")
+                + conflict.files.prefix(8).map { "• " + $0 }.joined(separator: "\n"),
+            button: tr("Continuar"), action: run)
+        return false
+    }
+
+    // MARK: Moving commits
+
+    /// Rewrites the current branch with one commit in another place, or joined to another.
+    func complete(_ drop: CommitDrop, _ place: CommitDropPlace) async {
+        do {
+            let positions = [drop.source, drop.target].compactMap { hash in commits.firstIndex { $0.hash == hash } }
+            guard positions.count == 2, let oldest = positions.max() else { return }
+            let steps = try await client.rebaseSteps(from: commits[oldest].hash)
+            let known = Set(steps.map(\.id))
+            guard known.contains(drop.source), known.contains(drop.target) else {
+                errorMessage = tr("Solo se pueden mover commits de la rama actual.")
+                return
+            }
+            guard let moved = RebaseStep.moving(drop.source, place, drop.target, in: steps) else { return }
+            await rebaseInteractively(moved, originalFirst: steps[0].commit)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+    func revert(_ hash: String) async { await perform(tr("Revirtiendo commit")) { try await $0.revert(hash) } }
+
+    func reset(to commit: Commit, mode: ResetMode) async {
+        guard mode == .hard else {
+            await perform(tr("Reset")) { try await $0.reset(to: commit.hash, mode: mode) }
+            return
+        }
+        confirmation = Confirmation(
+            title: tr("¿Reset hard a \(commit.shortHash)?"),
+            message: tr("Se perderán todos los cambios sin commit de archivos con seguimiento. No se puede deshacer."),
+            button: tr("Reset hard")
+        ) { await self.perform(tr("Reset")) { try await $0.reset(to: commit.hash, mode: .hard) } }
+    }
+
+    func continueOperation() async {
+        guard let operation else { return }
+        await perform(tr("Continuando \(operation.rawValue)")) { try await $0.continueOperation(operation) }
+    }
+
+    func confirmAbortOperation() {
+        guard let operation else { return }
+        confirmation = Confirmation(title: tr("¿Abortar \(operation.rawValue)?"),
+                                    message: tr("Se perderán las resoluciones de conflictos hechas hasta ahora."),
+                                    button: tr("Abortar")) {
+            await self.perform(tr("Abortando")) { try await $0.abortOperation(operation) }
+        }
+    }
+
+    /// Stashes everything unless given a selection.
+    func stash(named name: String = "", files: [FileChange]? = nil) async {
+        await perform(tr("Guardando stash")) {
+            if let files { try await $0.stash(files, message: name) } else { try await $0.stash(message: name) }
+        }
+    }
+
+    // MARK: Worktrees, submodules and LFS
+
+    func addWorktree(at folder: URL, branch: String, isNew: Bool) async -> Bool {
+        await perform(tr("Creando worktree")) { try await $0.addWorktree(at: folder, branch: branch, isNew: isNew) }
+    }
+
+    func confirmRemove(_ worktree: Worktree) {
+        confirmation = Confirmation(
+            title: tr("¿Quitar el worktree «\(worktree.name)»?"),
+            message: worktree.isMissing ? tr("La carpeta ya no existe; solo se limpia el registro.")
+                : tr("Se borra la carpeta \(worktree.path). La rama se conserva. Git se niega si hay cambios sin commit."),
+            button: tr("Quitar")
+        ) { await self.perform(tr("Quitando worktree")) { try await $0.removeWorktree(worktree) } }
+    }
+
+    func updateSubmodules(_ path: String? = nil) async {
+        await perform(tr("Actualizando submódulos")) { try await $0.updateSubmodules(path) }
+    }
+
+    func trackWithLFS(_ pattern: String) async {
+        await perform(tr("Configurando LFS")) { try await $0.trackWithLFS(pattern) }
+    }
+
+    func pullLFS() async { await perform(tr("Descargando LFS")) { try await $0.pullLFS() } }
+
+    // MARK: Bisect
+
+    func startBisect(good: String) async {
+        bisectCulprit = nil
+        await runBisect(tr("Iniciando bisect")) { try await $0.startBisect(bad: "HEAD", good: good) }
+    }
+
+    func markBisect(_ mark: BisectMark) async { await runBisect(tr("Bisect")) { try await $0.bisect(mark) } }
+
+    private func runBisect(_ title: String, _ step: @escaping @Sendable (GitClient) async throws -> String) async {
+        let output = Mutex("")
+        guard await perform(title, recordsUndo: false, { client in
+            let text = try await step(client)
+            output.withLock { $0 = text }
+        }) else { return }
+        let text = output.withLock { $0 }
+        if let match = text.firstMatch(of: /([0-9a-f]{40,64}) is the first bad commit/) {
+            bisectCulprit = String(match.output.1)
+            bisectMessage = tr("Encontrado: \(match.output.1.prefix(7)) es el primer commit que falla.")
+            await showInGraph(String(match.output.1))
+        } else if let match = text.firstMatch(of: /(\d+) revisions? left to test after this \(roughly (\d+) steps?\)/) {
+            bisectMessage = tr("Prueba esta versión. Quedan unos \(match.output.2) pasos.")
+        } else {
+            bisectMessage = text.split(separator: "\n").first.map(String.init)
+        }
+    }
+
+    func finishBisect() async {
+        await perform(tr("Terminando bisect"), recordsUndo: false) { try await $0.resetBisect() }
+        bisectCulprit = nil
+    }
+    func apply(_ stash: Stash) async { await perform(tr("Aplicando stash")) { try await $0.applyStash(stash) } }
+    func pop(_ stash: Stash) async { await perform(tr("Recuperando stash")) { try await $0.popStash(stash) } }
+
+    func confirmDrop(_ stash: Stash) {
+        confirmation = Confirmation(title: tr("¿Eliminar este stash?"), message: stash.message, button: tr("Eliminar")) {
+            await self.perform(tr("Eliminando stash")) { try await $0.dropStash(stash) }
+        }
+    }
+}
