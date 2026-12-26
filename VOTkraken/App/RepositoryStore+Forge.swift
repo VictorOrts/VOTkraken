@@ -12,11 +12,15 @@ extension RepositoryStore {
     }
 
     var forge: (any Forge)? {
+        if let testForge { return testForge }
         guard let repository = forgeRemote?.repository else { return nil }
         let credential = TokenStore.credential(repository.host)
         guard repository.host == "github.com", credential?.refreshToken != nil else { return repository.client(token: credential?.token) }
         return repository.client(token: credential?.token, freshToken: { try await GitHubAccount.shared.token() })
     }
+
+    /// Without reading the token: views ask for it every time they are drawn.
+    var forgeFeatures: ForgeFeatures? { forgeRemote?.repository.client(token: nil).features }
 
     var forgeName: String { forgeRemote?.repository.kind.rawValue ?? "GitHub" }
 
@@ -37,19 +41,34 @@ extension RepositoryStore {
 
     func loadPullRequests(_ query: ItemQuery? = nil) async {
         guard let forge else { return }
+        // Asked again, not another list: something may have changed.
+        if query == nil { recentPulls.forget() }
+        let generation = recentPulls.generation
         var query = query ?? pullQuery
         if query.page > 1, query == pullQuery { query.page = 1 }
         let isNextPage = query.page > 1
         pullRequestError = nil
         pullQuery = query
+        isLoadingPulls = true
+        defer { if pullQuery == query, recentPulls.generation == generation { isLoadingPulls = false } }
+        if let page = recentPulls.page(for: query) { (pullRequests, hasMorePulls) = (page.items, page.hasMore) }
         do {
             let page = try await forge.pullRequests(query)
-            guard pullQuery == query else { return }
+            recentPulls.keep(page, for: query, generation: generation)
+            guard pullQuery == query, recentPulls.generation == generation else { return }
+            isLoadingPulls = false
+            if let other = recentPulls.missing(besides: query) {
+                Task { if let page = try? await forge.pullRequests(other) { recentPulls.keep(page, for: other, generation: generation) } }
+            }
             let known = Set(isNextPage ? pullRequests?.map(\.number) ?? [] : [])
             let new = page.items.filter { !known.contains($0.number) }
             pullRequests = isNextPage ? (pullRequests ?? []) + new : new
             hasMorePulls = page.hasMore
-            if !isNextPage { checks = [:] }
+            if !isNextPage {
+                // The ones on screen stay until the new ones arrive.
+                let numbers = Set(new.prefix(15).map(\.number))
+                checks = checks.filter { numbers.contains($0.key) }
+            }
             await withTaskGroup(of: (Int, [CheckRun]?).self) { group in
                 for pull in new.prefix(15) where pull.isOpen {
                     group.addTask { (pull.number, try? await forge.checks(for: pull)) }
@@ -58,11 +77,14 @@ extension RepositoryStore {
             }
         } catch is CancellationError {
         } catch {
+            guard pullQuery == query, recentPulls.generation == generation else { return }
             pullRequestError = error.localizedDescription
         }
     }
 
     func loadMorePullRequests() async {
+        // The first page may still be on its way, with an older one on screen.
+        while isLoadingPulls, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         var query = pullQuery
         query.page += 1
         await loadPullRequests(query)
@@ -221,23 +243,36 @@ extension RepositoryStore {
 
     func loadIssues(_ query: ItemQuery? = nil) async {
         guard let forge, forge.features.issues else { return }
+        if query == nil { recentIssues.forget() }
+        let generation = recentIssues.generation
         var query = query ?? issueQuery
         if query.page > 1, query == issueQuery { query.page = 1 }
         let isNextPage = query.page > 1
         issuesError = nil
         issueQuery = query
+        isLoadingIssues = true
+        defer { if issueQuery == query, recentIssues.generation == generation { isLoadingIssues = false } }
+        if let page = recentIssues.page(for: query) { (issues, hasMoreIssues) = (page.items, page.hasMore) }
         do {
             let page = try await forge.issues(query)
-            guard issueQuery == query else { return }
+            recentIssues.keep(page, for: query, generation: generation)
+            guard issueQuery == query, recentIssues.generation == generation else { return }
+            if let other = recentIssues.missing(besides: query) {
+                Task { if let page = try? await forge.issues(other) { recentIssues.keep(page, for: other, generation: generation) } }
+            }
             let known = Set(isNextPage ? issues?.map(\.number) ?? [] : [])
             let new = page.items.filter { !known.contains($0.number) }
             issues = isNextPage ? (issues ?? []) + new : new
             hasMoreIssues = page.hasMore
         } catch is CancellationError {
-        } catch { issuesError = error.localizedDescription }
+        } catch {
+            guard issueQuery == query, recentIssues.generation == generation else { return }
+            issuesError = error.localizedDescription
+        }
     }
 
     func loadMoreIssues() async {
+        while isLoadingIssues, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         var query = issueQuery
         query.page += 1
         await loadIssues(query)

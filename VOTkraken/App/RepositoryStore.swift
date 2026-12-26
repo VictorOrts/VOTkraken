@@ -170,8 +170,14 @@ final class RepositoryStore: Identifiable {
     var issuesError: String?
     var issueQuery = ItemQuery()
     var hasMoreIssues = false
+    var isLoadingIssues = false
+    @ObservationIgnored var recentIssues = RecentPages<Issue>()
     var pullQuery = ItemQuery()
     var hasMorePulls = false
+    var isLoadingPulls = false
+    @ObservationIgnored var recentPulls = RecentPages<PullRequest>()
+    /// For the tests, which must not reach the network or the user's keychain.
+    @ObservationIgnored var testForge: (any Forge)?
     /// What can be chosen when editing; `nil` until needed.
     var knownLabels: [String]?
     var knownPeople: [PullRequest.User]?

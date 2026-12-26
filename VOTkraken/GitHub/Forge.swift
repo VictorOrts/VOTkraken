@@ -51,7 +51,7 @@ struct ForgeFeatures: Sendable {
     var mergeMethods = MergeMethod.allCases
 }
 
-struct ItemQuery: Equatable, Sendable {
+struct ItemQuery: Hashable, Sendable {
     var text = ""
     var includesClosed = false
     var page = 1
@@ -60,6 +60,32 @@ struct ItemQuery: Equatable, Sendable {
 struct Page<Item: Sendable>: Sendable {
     var items: [Item]
     var hasMore: Bool
+}
+
+/// The first page of «open» and of «all», to show them at once while they are read again.
+struct RecentPages<Item: Sendable> {
+    private var pages: [ItemQuery: Page<Item>] = [:]
+    /// Changes when what was read before is no longer valid.
+    private(set) var generation = 0
+
+    mutating func forget() {
+        pages = [:]
+        generation += 1
+    }
+
+    /// Searches are not kept: there would be no end to them.
+    mutating func keep(_ page: Page<Item>, for query: ItemQuery, generation: Int) {
+        guard query.text.isEmpty, query.page == 1, generation == self.generation else { return }
+        pages[query] = page
+    }
+
+    func page(for query: ItemQuery) -> Page<Item>? { pages[query] }
+
+    /// The other list, if it has not been read yet.
+    func missing(besides query: ItemQuery) -> ItemQuery? {
+        let other = ItemQuery(includesClosed: !query.includesClosed)
+        return query.text.isEmpty && query.page == 1 && pages[other] == nil ? other : nil
+    }
 }
 
 /// `nil` leaves a value as it is.

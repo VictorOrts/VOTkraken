@@ -9,7 +9,7 @@ struct PullRequestsView: View {
             VStack(spacing: 0) {
                 HStack {
                     TintedLabel(repository.path, Workspace.pullRequests.symbol, Workspace.pullRequests.color).font(.headline).lineLimit(1)
-                    ItemSearch(prompt: "Buscar pull requests", query: store.pullQuery) { await store.loadPullRequests($0) }
+                    ItemSearch(prompt: "Buscar pull requests", query: store.pullQuery, isLoading: store.isLoadingPulls) { await store.loadPullRequests($0) }
                     Spacer()
                     Button("Pila…") { store.sheet = .stack }.help("Ramas apiladas")
                     Button("Actualizar") { Task { await store.loadPullRequests() } }
@@ -80,7 +80,7 @@ private struct PullRequestRow: View {
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            if store.forge?.features.people == true, pull.isOpen {
+            if store.forgeFeatures?.people == true, pull.isOpen {
                 ItemEditMenu(store: store, item: .pullRequest(pull), labels: pull.labels.map(\.name), assignees: pull.assignees ?? [],
                              reviewers: pull.requestedReviewers ?? [], isOpen: nil)
             }
@@ -181,11 +181,16 @@ struct LoadMoreButton: View {
     @State private var isLoading = false
 
     var body: some View {
-        Button(isLoading ? "Cargando…" : "Cargar más") {
-            isLoading = true
-            Task { await action(); isLoading = false }
-        }
-        .disabled(isLoading).padding()
+        Button(isLoading ? "Cargando…" : "Cargar más") { load() }
+            .disabled(isLoading).padding()
+            // Reaching the end of the list is asking for more.
+            .onAppear { load() }
+    }
+
+    private func load() {
+        guard !isLoading else { return }
+        isLoading = true
+        Task { await action(); isLoading = false }
     }
 }
 
@@ -193,6 +198,7 @@ struct LoadMoreButton: View {
 struct ItemSearch: View {
     let prompt: LocalizedStringKey
     let query: ItemQuery
+    let isLoading: Bool
     let search: (ItemQuery) async -> Void
     @State private var text = ""
 
@@ -206,6 +212,7 @@ struct ItemSearch: View {
             Text("Todas").tag(true)
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
+        ProgressView().controlSize(.small).opacity(isLoading ? 1 : 0).accessibilityHidden(!isLoading)
     }
 
     private func run(_ text: String, includesClosed: Bool) {

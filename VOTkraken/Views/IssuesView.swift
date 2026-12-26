@@ -6,13 +6,13 @@ struct IssuesView: View {
     @State private var isCreating = false
 
     var body: some View {
-        if store.forgeRemote == nil || store.forge?.features.issues == false {
+        if store.forgeRemote == nil || store.forgeFeatures?.issues == false {
             NoForgeView(store: store, workspace: .issues, reason: Text("Añade un remoto de GitHub o GitLab para ver sus issues."))
         } else {
             VStack(spacing: 0) {
                 HStack {
                     Image(systemName: Workspace.issues.symbol).foregroundStyle(Workspace.issues.color).accessibilityHidden(true)
-                    ItemSearch(prompt: "Buscar issues", query: store.issueQuery) { await store.loadIssues($0) }
+                    ItemSearch(prompt: "Buscar issues", query: store.issueQuery, isLoading: store.isLoadingIssues) { await store.loadIssues($0) }
                     Spacer()
                     Button("Actualizar") { Task { await store.loadIssues() } }
                     Button("Nueva issue…") { isCreating = true }.mainButton()
