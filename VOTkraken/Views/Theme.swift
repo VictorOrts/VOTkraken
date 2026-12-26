@@ -11,6 +11,8 @@ enum Theme {
     static let accent = Color(dark: 0x22CBDC, light: 0x0A8796)
     /// Behind white text; the accent is too bright for that.
     static let button = Color(dark: 0x0E7F90, light: 0x087583)
+    /// Behind white text, for what cannot be undone easily.
+    static let destructive = Color(dark: 0xB83A48, light: 0xC9303D)
     static let added = Color(dark: 0x4FD694, light: 0x1B8A52)
     static let removed = Color(dark: 0xFF7582, light: 0xC9303D)
     static let warning = Color(dark: 0xFFBE55, light: 0xA86400)

@@ -3,6 +3,10 @@ import SwiftUI
 extension View {
     /// The one button of a screen that does what the screen is for.
     func mainButton() -> some View { buttonStyle(.borderedProminent).tint(Theme.button) }
+    /// The app's own background instead of the system's grey.
+    func sheetStyle() -> some View { presentationBackground(Theme.panel) }
+    /// A list set into a sheet.
+    func listWell() -> some View { scrollContentBackground(.hidden).background(Theme.background, in: .rect(cornerRadius: 8)) }
 }
 
 /// Coloured symbol next to text in the usual colour.
@@ -96,6 +100,21 @@ struct CommitText: Equatable {
     }
 
     var message: String { body.isEmpty ? title : title + "\n\n" + body }
+
+    /// The body as people read it, and who else signs it. Git keeps them in the last lines.
+    var credits: (body: String, coauthors: [String]) {
+        var lines = body.split(separator: "\n", omittingEmptySubsequences: false), names: [String] = []
+        while let last = lines.last {
+            let isCoauthor = last.lowercased().hasPrefix("co-authored-by:")
+            guard isCoauthor || last.allSatisfy(\.isWhitespace) else { break }
+            lines.removeLast()
+            guard isCoauthor else { continue }
+            let person = last.dropFirst("co-authored-by:".count)
+            let name = person.prefix { $0 != "<" }.trimmingCharacters(in: .whitespaces)
+            names.insert(name.isEmpty ? person.trimmingCharacters(in: .whitespaces) : name, at: 0)
+        }
+        return (lines.joined(separator: "\n"), names)
+    }
 }
 
 /// Files as they are shown: a flat list, or folders that can be closed.

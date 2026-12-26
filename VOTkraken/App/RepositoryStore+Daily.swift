@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 
 enum RepositorySheet: String, Identifiable {
-    case stash, lfs, reflog, cleanup, identity, gitFlow, statistics, stack, worktree
+    case stash, lfs, reflog, cleanup, identity, gitFlow, statistics, stack, worktree, remote
     var id: Self { self }
 }
 

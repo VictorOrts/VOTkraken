@@ -20,6 +20,7 @@ struct StackSheet: View {
                 if entries.isEmpty {
                     ContentUnavailableView("Sin ramas apiladas", systemImage: "square.stack.3d.up",
                                            description: Text("Crea una rama, haz commits y crea otra rama encima. Hace falta un remoto de GitHub, GitLab o Bitbucket."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     list(entries)
                 }
@@ -84,6 +85,6 @@ struct StackSheet: View {
                 .padding(.vertical, 3)
             }
         }
-        .scrollContentBackground(.hidden).background(Theme.panel, in: .rect(cornerRadius: 8))
+        .listWell()
     }
 }

@@ -63,8 +63,8 @@ struct FileView: View {
             .layoutPriority(1)
             .help(selection.file.path)
             if let diff = store.diff, !isConflicted, !diff.isBinary {
-                Text("+\(diff.additions)").foregroundStyle(Theme.added)
-                Text("−\(diff.deletions)").foregroundStyle(Theme.removed)
+                if diff.additions > 0 { Text("+\(diff.additions)").foregroundStyle(Theme.added) }
+                if diff.deletions > 0 { Text("−\(diff.deletions)").foregroundStyle(Theme.removed) }
             }
             Spacer()
             if !isConflicted {

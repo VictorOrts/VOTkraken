@@ -81,6 +81,6 @@ struct TourEditor: View {
                     .disabled(tour.name.isEmpty || tour.steps.isEmpty)
             }
         }
-        .padding(20).frame(width: 560, height: 560)
+        .padding(20).frame(width: 560, height: 560).sheetStyle()
     }
 }

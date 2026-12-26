@@ -10,23 +10,24 @@ struct CommandPalette: View {
     private struct Item: Identifiable {
         let title: String
         let symbol: String
+        var shortcut = ""
         let action: @MainActor () async -> Void
         var id: String { title }
     }
 
     private var items: [Item] {
-        let sections = Workspace.allCases.map { section in
-            Item(title: tr("Ir a \(tr(title: section.rawValue))"), symbol: "sidebar.squares.left") { await store.setWorkspace(section) }
+        let sections = Workspace.allCases.enumerated().map { index, section in
+            Item(title: tr("Ir a \(tr(title: section.rawValue))"), symbol: section.symbol, shortcut: "⌘\(index + 1)") { await store.setWorkspace(section) }
         }
         let actions = [
-            Item(title: tr("Fetch"), symbol: "arrow.triangle.2.circlepath") { await store.fetch() },
-            Item(title: tr("Pull"), symbol: "arrow.down.to.line") { await store.pull() },
-            Item(title: tr("Escribir el mensaje"), symbol: "sparkles") {
+            Item(title: tr("Fetch"), symbol: "arrow.triangle.2.circlepath", shortcut: "⇧⌘F") { await store.fetch() },
+            Item(title: tr("Pull"), symbol: "arrow.down.to.line", shortcut: "⇧⌘L") { await store.pull() },
+            Item(title: tr("Push"), symbol: "arrow.up.to.line", shortcut: "⇧⌘P") { await store.push() },
+            Item(title: tr("Escribir el mensaje del commit"), symbol: "sparkles") {
                 await store.setWorkspace(.changes)
                 store.writeMessage()
             },
-            Item(title: tr("Push"), symbol: "arrow.up.to.line") { await store.push() },
-            Item(title: tr("Nueva rama…"), symbol: "arrow.triangle.branch") { store.prompt = .branch(at: nil) },
+            Item(title: tr("Nueva rama…"), symbol: "arrow.triangle.branch", shortcut: "⌘B") { store.prompt = .branch(at: nil) },
             Item(title: tr("Guardar stash…"), symbol: "tray.and.arrow.down") { store.sheet = .stash },
             Item(title: tr("Nuevo worktree…"), symbol: "folder.badge.plus") { store.sheet = .worktree },
             Item(title: tr("Git Flow…"), symbol: "arrow.triangle.merge") { store.sheet = .gitFlow },
@@ -36,11 +37,11 @@ struct CommandPalette: View {
             Item(title: tr("Recuperar trabajo…"), symbol: "lifepreserver") { store.sheet = .reflog },
             Item(title: tr("Limpiar ramas…"), symbol: "leaf") { store.sheet = .cleanup },
             Item(title: tr("Identidad y firma…"), symbol: "person.text.rectangle") { store.sheet = .identity },
-            Item(title: tr("Abrir en la terminal"), symbol: "terminal") { ExternalApp.openInTerminal(store.id) },
+            Item(title: tr("Abrir en la terminal"), symbol: "terminal", shortcut: "⌥⌘T") { ExternalApp.openInTerminal(store.id) },
             Item(title: tr("Aplicar parche del portapapeles"), symbol: "doc.on.clipboard") { await store.applyPatch(fromClipboard: true) },
             Item(title: tr("Preparar todo"), symbol: "plus.square") { await store.stage(store.status.unstaged) },
-            Item(title: tr("Deshacer acción de git"), symbol: "arrow.uturn.backward") { await store.undo() },
-            Item(title: tr("Rehacer acción de git"), symbol: "arrow.uturn.forward") { await store.redo() },
+            Item(title: tr("Deshacer acción de git"), symbol: "arrow.uturn.backward", shortcut: "⌥⌘Z") { await store.undo() },
+            Item(title: tr("Rehacer acción de git"), symbol: "arrow.uturn.forward", shortcut: "⌥⇧⌘Z") { await store.redo() },
             Item(title: tr("Mostrar todas las ramas"), symbol: "eye") { await store.showAllRefs() },
         ]
         let local = store.references.branches.filter { !$0.isCurrent }.map { branch in
@@ -76,9 +77,12 @@ struct CommandPalette: View {
                     LazyVStack(spacing: 0) {
                         ForEach(items.indices, id: \.self) { index in
                             Button { run(items[index]) } label: {
-                                Label(items[index].title, systemImage: items[index].symbol)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                HStack(spacing: 8) {
+                                    Image(systemName: items[index].symbol).foregroundStyle(Theme.accent).frame(width: 22).accessibilityHidden(true)
+                                    Text(verbatim: items[index].title).lineLimit(1).truncationMode(.middle)
+                                    Spacer(minLength: 8)
+                                    Text(verbatim: items[index].shortcut).foregroundStyle(.secondary)
+                                }
                                     .padding(.horizontal, 12).padding(.vertical, 7)
                                     .background(index == highlighted ? Theme.accent.opacity(0.3) : .clear, in: .rect(cornerRadius: 5))
                                     .contentShape(.rect)

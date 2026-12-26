@@ -26,7 +26,7 @@ struct SidebarView: View {
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .background(Theme.sidebar)
-        .sheet(item: $editedRemote) { RemoteSheet(store: store, edit: $0) }
+        .sheet(item: $editedRemote) { RemoteSheet(store: store, edit: $0).sheetStyle() }
     }
 
     @ViewBuilder
@@ -336,13 +336,13 @@ struct SidebarView: View {
     }
 }
 
-private struct RemoteEdit: Identifiable {
+struct RemoteEdit: Identifiable {
     /// `nil` to add a new one.
     let remote: Remote?
     var id: String { remote?.name ?? "" }
 }
 
-private struct RemoteSheet: View {
+struct RemoteSheet: View {
     let store: RepositoryStore
     let edit: RemoteEdit
     @Environment(\.dismiss) private var dismiss
@@ -396,7 +396,7 @@ private struct RefTree<Leaf: View>: View {
                 )) {
                     RefTree(nodes: children, prefix: prefix, collapsed: $collapsed, leaf: leaf)
                 } label: {
-                    Label(node.name, systemImage: "folder").foregroundStyle(.secondary)
+                    TintedLabel(node.name, "folder", .secondary).foregroundStyle(.secondary)
                 }
             } else {
                 leaf(node)

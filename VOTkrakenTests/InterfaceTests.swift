@@ -88,4 +88,23 @@ struct InterfaceTests {
         let expected = ["v2", "v1.10", "v1.10-beta.10", "v1.10-beta.2", "v1.9", "1.0.1rc1", "v1.0", "release/0.9", "antigua", "Copia"]
         #expect(Tag.newestFirst(names.map { Tag(name: $0, hash: "a") }).map(\.name) == expected)
     }
+
+    @Test func theMessageKeepsItsRoomInTheGraph() {
+        let all = GraphColumns(showsAuthor: true, showsDate: true, showsHash: true)
+        #expect(all.fitting(620) == all)
+        #expect(all.fitting(619) == GraphColumns(showsAuthor: false, showsDate: true, showsHash: true))
+        #expect(all.fitting(450) == GraphColumns(showsAuthor: false, showsDate: true, showsHash: false))
+        #expect(all.fitting(200) == GraphColumns(showsAuthor: false, showsDate: false, showsHash: false))
+        // What the user hid stays hidden.
+        #expect(GraphColumns(showsAuthor: false, showsDate: false, showsHash: true).fitting(900).showsAuthor == false)
+    }
+
+    @Test func coauthorsAreNotPartOfTheText() {
+        let text = CommitText("Título\n\nPor qué.\n\nCo-Authored-By: Ana Gil <ana@example.com>\nCo-authored-by: Luis <l@example.com>\n")
+        #expect(text.credits.body == "Por qué." && text.credits.coauthors == ["Ana Gil", "Luis"])
+        #expect(CommitText("Título\n\nCo-authored-by: Ana <a@example.com>").credits.body.isEmpty)
+        // Only at the end; other trailers stay.
+        let other = CommitText("Título\n\nCo-authored-by: a secas\n\nSigned-off-by: Ana")
+        #expect(other.credits.body == other.body && other.credits.coauthors.isEmpty)
+    }
 }
