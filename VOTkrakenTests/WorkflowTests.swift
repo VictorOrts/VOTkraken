@@ -305,6 +305,7 @@ import Testing
         await store.merge("rama", mode: .squash)
         #expect(store.errorMessage == nil)
         #expect(store.commitMessage == "único cambio" && store.workspace == .changes && store.status.staged.count == 1)
+        #expect(store.selection == .wip)
         store.commitMessage = ""
     }
 

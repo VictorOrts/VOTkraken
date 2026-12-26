@@ -222,3 +222,15 @@ private struct FolderRow: View {
         .help(row.id)
     }
 }
+
+extension Binding {
+    /// One row of an editable list. `ForEach($list)` looks rows up by position, and a text field
+    /// that is still on screen when its row is removed would read past the end and close the app.
+    func row<Row: Identifiable & Sendable>(_ row: Row) -> Binding<Row> where Value == [Row] {
+        Binding<Row> {
+            wrappedValue.first { $0.id == row.id } ?? row
+        } set: { new in
+            if let index = wrappedValue.firstIndex(where: { $0.id == row.id }) { wrappedValue[index] = new }
+        }
+    }
+}

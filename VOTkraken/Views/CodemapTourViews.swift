@@ -51,7 +51,7 @@ struct TourEditor: View {
             Text("Recorrido").font(.title2.bold())
             TextField("Nombre", text: $tour.name).accessibilityLabel("Nombre").textFieldStyle(.roundedBorder)
             List {
-                ForEach($tour.steps) { $step in
+                ForEach(tour.steps) { step in
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
                             Text(verbatim: step.path).font(.callout.bold()).lineLimit(1).truncationMode(.head)
@@ -59,7 +59,7 @@ struct TourEditor: View {
                             Button("Quitar", systemImage: "trash") { tour.steps.removeAll { $0.id == step.id } }
                                 .labelStyle(.iconOnly).buttonStyle(.borderless)
                         }
-                        TextField("Explicación", text: $step.text, axis: .vertical).accessibilityLabel("Explicación").lineLimit(1...5).textFieldStyle(.roundedBorder)
+                        TextField("Explicación", text: $tour.steps.row(step).text, axis: .vertical).accessibilityLabel("Explicación").lineLimit(1...5).textFieldStyle(.roundedBorder)
                     }
                     .padding(.vertical, 4)
                 }

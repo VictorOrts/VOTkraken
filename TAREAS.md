@@ -170,3 +170,10 @@ Rendimiento y calidad
 - [x] Cherry-pick sin crear el commit, exportar como `.zip` y eliminar etiquetas también del remoto
 - [~] Publicar un repositorio en GitHub y clonar desde la lista de los tuyos (falta con una cuenta real)
 - [ ] Terminal integrada
+- [~] La sesión de GitHub de la app sirve también para push, pull y clonar (falta en un Mac sin otras credenciales)
+- [x] La versión de la app sale de la última etiqueta
+- [x] Explicar un commit o una rama con el modelo de Apple, sin enviar nada fuera del Mac
+- [x] Clonar solo la historia reciente, los archivos a demanda o algunas carpetas, y cambiarlo después
+- [x] `RepositoryStore` repartido en archivos por temas
+- [x] Quitar una fila mientras se edita (comandos, servidores, recorridos) ya no cierra la app
+- [x] Tras fusionar en un solo commit, el panel muestra siempre los cambios preparados

@@ -86,11 +86,12 @@ struct SettingsView: View {
             Tab("Comandos", systemImage: "terminal") {
                 Form {
                     Section {
-                        ForEach($commands) { $command in
+                        ForEach(commands) { command in
+                            let row = $commands.row(command)
                             HStack(alignment: .top) {
                                 VStack {
-                                    TextField("Nombre", text: $command.name)
-                                    TextField("Script", text: $command.script, axis: .vertical).font(.body.monospaced()).lineLimit(1...6)
+                                    TextField("Nombre", text: row.name)
+                                    TextField("Script", text: row.script, axis: .vertical).font(.body.monospaced()).lineLimit(1...6)
                                 }
                                 Button("Quitar", systemImage: "trash") { commands.removeAll { $0.id == command.id } }.labelStyle(.iconOnly)
                             }
@@ -162,10 +163,11 @@ private struct ForgeSettings: View {
     var body: some View {
         Section {
             ForEach(ForgeHost.known, id: \.host) { TokenRow(host: $0.host) }
-            ForEach($hosts) { $host in
+            ForEach(hosts) { host in
+                let row = $hosts.row(host)
                 HStack {
-                    TextField("Servidor", text: $host.host, prompt: Text(verbatim: "git.example.com"))
-                    Picker("Tipo", selection: $host.kind) {
+                    TextField("Servidor", text: row.host, prompt: Text(verbatim: "git.example.com"))
+                    Picker("Tipo", selection: row.kind) {
                         ForEach([ForgeKind.gitHub, .gitLab], id: \.self) { Text(verbatim: $0.rawValue).tag($0) }
                     }
                     .labelsHidden().fixedSize()
