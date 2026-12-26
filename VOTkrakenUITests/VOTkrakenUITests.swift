@@ -516,6 +516,31 @@ import XCTest
         XCTAssertFalse(sheet.buttons["Publicar"].firstMatch.isEnabled)
     }
 
+    func testInitializesAFolder() throws {
+        let place = folder.deletingLastPathComponent().appendingPathComponent("nuevo-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: place) }
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.menuBars.menuBarItems["Archivo"].click()
+        app.menuItems["Inicializar una carpeta…"].firstMatch.click()
+        wait(for: app.buttons["Elegir"].firstMatch)
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        Thread.sleep(forTimeInterval: 1)
+        app.typeText(place.path + "\r")
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["Elegir"].firstMatch.click()
+        let commits = app.sheets.checkBoxes["Hacer el primer commit con estos archivos"].firstMatch
+        wait(for: commits)
+        capture(app, "cuenta-inicializar")
+        commits.click()
+        app.sheets.buttons["Inicializar"].firstMatch.click()
+        let readme = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'README.md' OR value CONTAINS 'README.md'")).firstMatch
+        wait(for: readme)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: place.appendingPathComponent(".gitignore").path))
+        capture(app, "cuenta-inicializada")
+    }
+
     func testWritesTheReleaseNotes() throws {
         try git("tag", "v1.0")
         try write("b\n", "b.txt")
