@@ -87,6 +87,7 @@ struct CleanupSheet: View {
                         Spacer()
                         switch branch.reason {
                         case .merged: Text("Fusionada").foregroundStyle(Theme.added)
+                        case .squashed: Text("Fusionada con squash o rebase").foregroundStyle(Theme.added)
                         case .upstreamGone: Text("Borrada del remoto; puede tener commits sin fusionar").foregroundStyle(Theme.warning)
                         }
                     }
@@ -115,7 +116,7 @@ struct CleanupSheet: View {
         .task {
             let found = (try? await store.client.staleBranches(mergedInto: store.references.defaultBranch, references: store.references)) ?? []
             branches = found
-            chosen = Set(found.filter { $0.reason == .merged }.map(\.name))
+            chosen = Set(found.filter { $0.reason != .upstreamGone }.map(\.name))
         }
     }
 }
