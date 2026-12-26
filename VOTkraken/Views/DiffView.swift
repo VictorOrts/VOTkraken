@@ -127,6 +127,7 @@ private struct DiffView: View {
     @FocusState private var isQueryFocused: Bool
     @State private var commentingLine: DiffLine.ID?
     @State private var selectedLines: Set<DiffLine.ID> = []
+    @State private var states: [DiffLine.ID: SyntaxHighlighter.State] = [:]
 
     /// Partial staging needs a plain modification; renames and untracked files are staged whole.
     private var stagingVerb: String? {
@@ -165,6 +166,11 @@ private struct DiffView: View {
             } else {
                 ProgressView()
             }
+        }
+        .task(id: store.diff) {
+            guard let hunks = store.diff?.hunks, let highlighter = SyntaxHighlighter(fileName: selection.file.fileName) else { return states = [:] }
+            let found = await Task.detached { highlighter.states(hunks) }.value
+            if !Task.isCancelled { states = found }
         }
         // Line IDs belong to one diff; a reload invalidates them.
         .onChange(of: store.diff) { selectedLines = []; commentingLine = nil; match = 0; currentHunk = 0 }
@@ -274,10 +280,10 @@ private struct DiffView: View {
             ForEach(diff.hunks) { hunk in
                 Section {
                     if sideBySide {
-                        ForEach(DiffPair.pairs(hunk.lines)) { SideBySideRow(pair: $0, highlighter: highlighter, query: query) }
+                        ForEach(DiffPair.pairs(hunk.lines)) { SideBySideRow(pair: $0, highlighter: highlighter, states: states, query: query) }
                     } else {
                         ForEach(hunk.lines) { line in
-                            DiffLineRow(line: line, highlighter: highlighter, query: query,
+                            DiffLineRow(line: line, highlighter: highlighter, state: states[line.id] ?? .code, query: query,
                                         isSelected: selectedLines.contains(line.id),
                                         hint: isReview ? tr("Comentar la línea") : tr("Seleccionar la línea"),
                                         toggle: action(for: line))
@@ -363,6 +369,7 @@ private extension DiffLine {
 struct CodeText: View {
     let text: String
     let highlighter: SyntaxHighlighter?
+    var state = SyntaxHighlighter.State.code
     var changes: [Range<Int>] = []
     var changeColor = Color.clear
     var changeStrength = 0.38
@@ -372,7 +379,7 @@ struct CodeText: View {
         guard !text.isEmpty else { return " " }
         // Minified files have lines of megabytes; laying them out would freeze the window.
         guard text.utf8.count < 5000 else { return AttributedString(text.prefix(2000) + tr(" … línea recortada")) }
-        var result = highlighter?.highlight(text) ?? AttributedString(text)
+        var result = highlighter?.highlight(text, from: state) ?? AttributedString(text)
         for range in changes {
             let characters = result.characters
             guard let start = characters.index(characters.startIndex, offsetBy: range.lowerBound, limitedBy: characters.endIndex),
@@ -406,6 +413,7 @@ private struct LineNumber: View {
 struct DiffLineRow: View {
     let line: DiffLine
     let highlighter: SyntaxHighlighter?
+    var state = SyntaxHighlighter.State.code
     let query: String
     let isSelected: Bool
     let hint: String
@@ -436,7 +444,7 @@ struct DiffLineRow: View {
             .accessibilityLabel(numberLabel)
             .accessibilityAddTraits(toggle == nil ? [] : isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { toggle?() }
-            CodeText(text: line.text, highlighter: line.kind == .note ? nil : highlighter,
+            CodeText(text: line.text, highlighter: line.kind == .note ? nil : highlighter, state: state,
                      changes: line.changes, changeColor: line.color, query: query)
                 .foregroundStyle(line.kind == .note ? .secondary : .primary)
         }
@@ -449,6 +457,7 @@ struct DiffLineRow: View {
 private struct SideBySideRow: View {
     let pair: DiffPair
     let highlighter: SyntaxHighlighter?
+    let states: [DiffLine.ID: SyntaxHighlighter.State]
     let query: String
 
     var body: some View {
@@ -463,7 +472,7 @@ private struct SideBySideRow: View {
     private func cell(_ line: DiffLine?, number: Int?) -> some View {
         HStack(alignment: .top, spacing: 8) {
             LineNumber(value: number)
-            CodeText(text: line?.text ?? "", highlighter: highlighter,
+            CodeText(text: line?.text ?? "", highlighter: highlighter, state: line.flatMap { states[$0.id] } ?? .code,
                      changes: line?.changes ?? [], changeColor: line?.color ?? .clear, query: query)
         }
         .padding(.vertical, 1)
@@ -513,6 +522,7 @@ private struct HistoryView: View {
 private struct BlameView: View {
     let store: RepositoryStore
     let fileName: String
+    @State private var states: [Int: SyntaxHighlighter.State] = [:]
 
     var body: some View {
         if let lines = store.blame {
@@ -539,13 +549,17 @@ private struct BlameView: View {
                             .disabled(line.isUncommitted)
                             .help(line.summary)
                             LineNumber(value: line.number)
-                            CodeText(text: line.text, highlighter: highlighter)
+                            CodeText(text: line.text, highlighter: highlighter, state: states[line.number] ?? .code)
                         }
                         .font(.system(size: 12, design: .monospaced))
                         .padding(.vertical, 1).padding(.leading, 12)
                         .overlay(alignment: .top) { if startsBlock { Theme.border.frame(height: 1) } }
                     }
                 }
+            }
+            .task(id: lines.map(\.text).hashValue) {
+                let texts = lines.map { (id: $0.number, text: $0.text) }
+                states = await Task.detached { highlighter?.states(texts) ?? [:] }.value
             }
         } else {
             ProgressView()
