@@ -22,8 +22,9 @@ extension RepositoryStore {
         case .staged: status.staged
         case .commit(let hash): detail?.commit.hash == hash ? detail?.files ?? [] : []
         case .range: reviewFiles
+        case .files: []
         }
-        return files.filter { $0.kind != .conflicted }.map { FileSelection(file: $0, source: source) }
+        return files.filter { !$0.isDeleteConflict }.map { FileSelection(file: $0, source: source) }
     }
 
     func compareNext(_ offset: Int) async {
@@ -49,14 +50,18 @@ extension RepositoryStore {
         reverted = RevertedChange(path: path, before: before, after: after)
     }
 
-    func save(_ comparison: Comparison, _ choices: [Int: MergeChoice], of diff: FileDiff) async {
+    /// `right` is what the file on the right had when it was read.
+    func save(_ data: Data, over right: Data) async {
         guard let selection = selectedFile else { return }
-        let path = selection.file.path, data = comparison.merged(diff, choices)
-        guard selection.source != .unstaged else { return await write(data, to: path, expecting: comparison.merged(diff, [:])) }
-        // The other side is not the user's file, which may have more changes.
-        confirmation = Confirmation(title: tr("¿Guardar el resultado en «\(selection.file.fileName)»?"),
-                                    message: tr("Sustituye todo el contenido de tu archivo. Podrás recuperarlo mientras siga el aviso."), button: tr("Guardar")) {
-            await self.write(data, to: path, expecting: nil)
+        let path = selection.file.path
+        switch selection.source {
+        case .unstaged, .files: await write(data, to: path, expecting: right)
+        case .staged, .commit, .range:
+            // The other side is not the user's file, which may have more changes.
+            confirmation = Confirmation(title: tr("¿Guardar el resultado en «\(selection.file.fileName)»?"),
+                                        message: tr("Sustituye todo el contenido de tu archivo. Podrás recuperarlo mientras siga el aviso."), button: tr("Guardar")) {
+                await self.write(data, to: path, expecting: nil)
+            }
         }
     }
 
@@ -75,6 +80,7 @@ extension RepositoryStore {
         }) else { return }
         reverted = RevertedChange(path: path, before: before, after: data)
         isMerging = false
+        await reloadFiles()
     }
 
     func undoRevert() async {
@@ -86,5 +92,20 @@ extension RepositoryStore {
             }
             try client.overwrite(change.path, with: change.before)
         }
+        await reloadFiles()
+    }
+
+    /// Files outside the repository do not change its state, so nothing else reads them again.
+    private func reloadFiles() async {
+        if case .files = selectedFile?.source { await reloadDiff(reportingErrors: true) }
+    }
+
+    func compare(_ left: URL, with right: URL) async {
+        await compare(FileSelection(file: FileChange(path: right.path, kind: .modified), source: .files(left: left, right: right)))
+    }
+
+    /// Back to the file, if it has a place of its own in the window.
+    func closeComparison() {
+        if case .files = selectedFile?.source { closeDiff() } else { isComparing = false }
     }
 }

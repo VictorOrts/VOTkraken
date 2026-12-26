@@ -6,6 +6,8 @@ enum RepositorySheet: Hashable, Identifiable {
     case stash, lfs, reflog, cleanup, identity, gitFlow, statistics, stack, worktree, remote, publish, partial
     /// Of a version, or of what has been done since the last one.
     case notes(of: Tag?)
+    /// Any two files; one of them may be known already.
+    case compare(with: URL?)
     var id: Self { self }
 }
 

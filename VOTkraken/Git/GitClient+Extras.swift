@@ -187,6 +187,8 @@ extension GitClient {
             async let old = blob("\(hash)^", oldPath)
             async let new = blob(hash, file.path)
             return await FileVersions(old: old, new: new)
+        case .files(let left, let right):
+            return FileVersions(old: try? Data(contentsOf: left), new: try? Data(contentsOf: right))
         case .range(let base, let head):
             async let old = blob(base, oldPath)
             async let new = blob(head, file.path)

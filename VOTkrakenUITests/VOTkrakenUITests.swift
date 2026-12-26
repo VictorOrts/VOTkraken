@@ -139,8 +139,8 @@ import XCTest
         XCTAssertEqual(try git("rev-list", "--count", "main"), "2")
     }
 
-    func testResolvesAConflict() throws {
-        let lines = (1...30).map { "línea \($0)" }
+    /// Leaves a merge with two conflicts in a file, and the app open on it.
+    private func launchInConflict(_ lines: [String]) throws -> XCUIApplication {
         func save(_ first: String, _ last: String) throws {
             try write(([first] + lines + [last]).joined(separator: "\n") + "\n", "a.txt")
             try git("commit", "-am", "Cambia \(first)")
@@ -157,6 +157,12 @@ import XCTest
         let item = app.menuItems["Fusionar rama en main"].firstMatch
         wait(for: item)
         item.click()
+        return app
+    }
+
+    func testResolvesAConflict() throws {
+        let lines = (1...30).map { "línea \($0)" }
+        let app = try launchInConflict(lines)
         // The conflict opens by itself.
         wait(for: app.staticTexts["Merge en curso"].firstMatch)
         let use = app.buttons.matching(identifier: "Usar")
@@ -489,6 +495,81 @@ import XCTest
         save.click()
         wait(for: app.buttons["Deshacer el cambio"].firstMatch)
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("b.txt"), encoding: .utf8), "a\nb\nc\nd\ne\n")
+    }
+
+    func testResolvesAConflictFaceToFace() throws {
+        let lines = (1...30).map { "línea \($0)" }
+        let app = try launchInConflict(lines)
+        let open = app.buttons["Resolver en Tentáculo"].firstMatch
+        wait(for: open)
+        open.click()
+        wait(for: app.staticTexts["Pendientes: 2 de 2"].firstMatch)
+        let save = app.buttons["Guardar y preparar"].firstMatch
+        XCTAssertFalse(save.isEnabled)
+        capture(app, "cuenta-tentaculo-conflicto")
+
+        app.typeKey("f", modifierFlags: .command)
+        let find = app.textFields["Buscar en las dos versiones"].firstMatch
+        wait(for: find)
+        find.typeText("fin\r")
+        wait(for: app.staticTexts["1 de 2"].firstMatch)
+        find.typeText("\r")
+        wait(for: app.staticTexts["2 de 2"].firstMatch)
+        sleep(1)
+        capture(app, "cuenta-tentaculo-buscar")
+        app.buttons["Cerrar búsqueda"].firstMatch.click()
+
+        app.typeKey(.upArrow, modifierFlags: .command)
+        app.buttons["Coger la izquierda en el cambio 1"].firstMatch.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        sleep(1)
+        app.buttons["Coger la izquierda en el cambio 2"].firstMatch.click()
+        app.buttons["Coger la derecha en el cambio 2"].firstMatch.click()
+        wait(for: app.staticTexts["Todo resuelto"].firstMatch)
+        app.buttons["Escribir en el resultado"].firstMatch.click()
+        let editor = app.textViews["Resultado"].firstMatch
+        wait(for: editor)
+        editor.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText("a \"mano\" --x")
+        capture(app, "cuenta-tentaculo-escribir")
+        save.click()
+        let next = app.buttons["Continuar"].firstMatch
+        wait(for: next)
+        next.click()
+        wait(for: app.staticTexts["No hay cambios sin commit."].firstMatch)
+        XCTAssertEqual(try git("show", "HEAD:a.txt"), (["título de main"] + lines + ["fin de main", "fin de rama", "a \"mano\" --x"]).joined(separator: "\n"))
+    }
+
+    func testComparesTwoFilesFromAnywhere() throws {
+        let other = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("votkraken-otro-\(UUID().uuidString).txt")
+        try Data("uno\nDOS\n".utf8).write(to: other)
+        defer { try? FileManager.default.removeItem(at: other) }
+        try write("uno\ndos\n", "b.txt")
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey("1", modifierFlags: .command)
+        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS 'b.txt'")).firstMatch
+        wait(for: file)
+        file.rightClick()
+        app.menuItems["Comparar con otro archivo…"].firstMatch.click()
+        let left = app.buttons["Izquierda: sin elegir"].firstMatch
+        wait(for: left)
+        capture(app, "cuenta-tentaculo-dos")
+        left.click()
+        sleep(1)
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        sleep(1)
+        app.typeText(other.path + "\r")
+        sleep(1)
+        app.typeKey(.return, modifierFlags: [])
+        wait(for: app.buttons["Izquierda: \(other.lastPathComponent)"].firstMatch)
+        app.typeKey(.return, modifierFlags: [])
+        wait(for: app.staticTexts["Cambio 1 de 1"].firstMatch)
+        sleep(1)
+        capture(app, "cuenta-tentaculo-dos-abiertos")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["Cambio 1 de 1"].firstMatch.waitForNonExistence(timeout: 5))
     }
 
     func testPushesAndPullsWithCounts() throws {

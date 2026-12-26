@@ -216,6 +216,7 @@ extension GitClient {
         case .staged: ["--cached"]
         case .commit(let hash): ["\(hash)^", hash]
         case .range(let base, let head): [base, head]
+        case .files: [] // Always compared inside the app.
         }
         let choice = tool.isEmpty ? [] : ["--tool=\(tool)"]
         try await GitRunner.run(["difftool", "--no-prompt"] + choice + revisions + ["--"] + selection.file.allPaths, in: root,

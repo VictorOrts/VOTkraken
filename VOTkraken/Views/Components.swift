@@ -211,7 +211,7 @@ private struct FolderRow: View {
                 switch source {
                 case .unstaged: Button("Preparar") { Task { await store.stage(files.map(\.file)) } }.controlSize(.small)
                 case .staged: Button("Quitar") { Task { await store.unstage(files.map(\.file)) } }.controlSize(.small)
-                case .commit, .range: EmptyView()
+                case .commit, .range, .files: EmptyView()
                 }
             }
         }

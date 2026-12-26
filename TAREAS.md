@@ -184,3 +184,6 @@ Rendimiento y calidad
 - [x] Copiar cambios de un lado a otro desde el comparador, con opción de deshacer
 - [x] Combinar las dos versiones eligiendo bloque a bloque, con el resultado a la vista antes de guardar
 - [x] Comentarios y textos de varias líneas con su color en diffs, autoría y Tentáculo
+- [x] Tentáculo: buscar en las dos versiones y escribir a mano en el resultado
+- [x] Tentáculo: comparar dos archivos cualesquiera
+- [x] Tentáculo: resolver los conflictos de una fusión cara a cara

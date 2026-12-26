@@ -489,6 +489,7 @@ final class RepositoryStore: Identifiable {
         switch selection.source {
         case .commit(let commit), .range(_, let commit): hash = commit
         case .staged, .unstaged: break
+        case .files: return // Without a history of its own.
         }
         do {
             switch mode {

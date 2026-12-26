@@ -80,6 +80,7 @@ struct VOTkrakenApp: App {
                     Button("Publicar en GitHub…") { app.selected?.sheet = .publish }.disabled(app.selected?.remotes.isEmpty == false)
                     Button("Git Flow…") { app.selected?.sheet = .gitFlow }
                     Button("Ramas apiladas…") { app.selected?.sheet = .stack }
+                    Button("Comparar dos archivos…") { app.selected?.sheet = .compare(with: nil) }
                     Button("Estadísticas…") { app.selected?.sheet = .statistics }
                     Button("Notas de la versión…") { app.selected?.sheet = .notes(of: nil) }.disabled(app.selected?.status.headHash == nil)
                     Button("Qué se descarga…") { app.selected?.sheet = .partial }
@@ -135,7 +136,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { for folder in folders { await app.openFromOutside(folder) } }
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) { _ = AppLanguage.atLaunch }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = AppLanguage.atLaunch
+        // Curly quotes and long dashes would break the code written in the app.
+        for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled", "NSAutomaticTextReplacementEnabled"] {
+            UserDefaults.standard.set(false, forKey: key)
+        }
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         if AppLanguage.opensAgain { AppLanguage.openAfterQuitting() }
