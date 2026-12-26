@@ -250,8 +250,14 @@ struct CodemapView: View {
 
     private func row(_ path: String, name: String) -> some View {
         Button { reveal(path) } label: {
-            Text(name).font(.callout).lineLimit(1).truncationMode(.head)
-                .foregroundStyle(path == state.selected ? Theme.accent : .primary)
+            HStack(spacing: 6) {
+                let isFolder = name.hasSuffix("/")
+                Image(systemName: isFolder ? "folder.fill" : "doc.fill").font(.caption2)
+                    .foregroundStyle(isFolder ? Theme.neutral : FileCategory(path: path).color).frame(width: 14)
+                    .accessibilityHidden(true)
+                Text(name).font(.callout).lineLimit(1).truncationMode(.head)
+                    .foregroundStyle(path == state.selected ? Theme.accent : .primary)
+            }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
         }
@@ -448,8 +454,8 @@ private struct CodemapDetail: View {
             ? "Cada caja está a la izquierda de lo que usa. Pulsa una para ver sus relaciones y haz doble clic en una carpeta para abrirla."
             : "Cada bloque ocupa lo que pesa el archivo. Pulsa el nombre de una carpeta para entrar en ella.")
             .foregroundStyle(.secondary)
-        RelationList(title: tr("Más usados por otros"), paths: top { $0.dependents.count }, color: .primary, select: select)
-        RelationList(title: tr("Más activos"), paths: top { $0.isCode ? $0.activity : 0 }, color: .primary, select: select)
+        RelationList(title: tr("Más usados por otros"), paths: top { $0.dependents.count }, color: Theme.blue, select: select)
+        RelationList(title: tr("Más activos"), paths: top { $0.isCode ? $0.activity : 0 }, color: Theme.orange, select: select)
     }
 
     @ViewBuilder
@@ -544,6 +550,7 @@ private struct RelationList: View {
                 ForEach(showsAll ? paths : Array(paths.prefix(12)), id: \.self) { path in
                     Button { select(path) } label: {
                         HStack(spacing: 6) {
+                            Circle().fill(FileCategory(path: path).color).frame(width: 7, height: 7).accessibilityHidden(true)
                             Text(verbatim: (path as NSString).lastPathComponent).lineLimit(1).layoutPriority(1)
                             Text(verbatim: (path as NSString).deletingLastPathComponent).font(.caption).foregroundStyle(.secondary)
                                 .lineLimit(1).truncationMode(.head)

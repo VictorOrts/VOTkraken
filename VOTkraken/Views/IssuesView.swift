@@ -12,6 +12,7 @@ struct IssuesView: View {
         } else {
             VStack(spacing: 0) {
                 HStack {
+                    Image(systemName: Workspace.issues.symbol).foregroundStyle(Workspace.issues.color).accessibilityHidden(true)
                     ItemSearch(prompt: "Buscar issues", query: store.issueQuery) { await store.loadIssues($0) }
                     Spacer()
                     Button("Actualizar") { Task { await store.loadIssues() } }
@@ -41,14 +42,17 @@ struct IssuesView: View {
             LazyVStack(spacing: 0) {
                 ForEach(shown) { issue in
                     Button { selected = issue.number } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(issue.title).bold().lineLimit(1)
-                                ForEach(issue.labels.prefix(3), id: \.self) { ForgeTag(text: $0.name) }
-                                if !issue.isOpen { ForgeTag(text: tr("Cerrada")) }
+                        HStack(spacing: 12) {
+                            ItemIcon(symbol: issue.isOpen ? "smallcircle.filled.circle" : "checkmark.circle", color: issue.isOpen ? Theme.added : Theme.violet)
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(issue.title).bold().lineLimit(1)
+                                    ForEach(issue.labels.prefix(3), id: \.self) { ForgeTag(text: $0.name, color: Theme.label($0.name)) }
+                                    if !issue.isOpen { ForgeTag(text: tr("Cerrada"), color: Theme.violet) }
+                                }
+                                Text("#\(String(issue.number)) · \(issue.user?.login ?? tr("usuario eliminado")) · \(issue.updatedAt.formatted(.relative(presentation: .named))) · \(issue.comments == 1 ? tr("1 comentario") : tr("\(issue.comments) comentarios"))")
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
-                            Text("#\(String(issue.number)) · \(issue.user?.login ?? tr("usuario eliminado")) · \(issue.updatedAt.formatted(.relative(presentation: .named))) · \(issue.comments == 1 ? tr("1 comentario") : tr("\(issue.comments) comentarios"))")
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 14).padding(.vertical, 9)
@@ -70,6 +74,10 @@ struct IssuesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(issue.title).font(.title3.bold()).textSelection(.enabled)
+                    HStack(spacing: 6) {
+                        ForgeTag(text: issue.isOpen ? tr("Abierta") : tr("Cerrada"), color: issue.isOpen ? Theme.added : Theme.violet)
+                        ForEach(issue.labels, id: \.self) { ForgeTag(text: $0.name, color: Theme.label($0.name)) }
+                    }
                     if let people = issue.assignees, !people.isEmpty {
                         Text(tr("Asignada a ") + people.map(\.login).joined(separator: ", ")).foregroundStyle(.secondary)
                     }

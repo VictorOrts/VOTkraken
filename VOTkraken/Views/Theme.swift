@@ -43,6 +43,12 @@ enum Theme {
         people[Int(name.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 } >> 8) % people.count]
     }
 
+    /// The same label always gets the same colour. Without red or green, which would seem to say something.
+    static func label(_ name: String) -> Color {
+        let colors = [blue, violet, pink, orange, yellow, accent]
+        return colors[Int(name.lowercased().utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 } >> 8) % colors.count]
+    }
+
     static func lane(_ index: Int) -> Color { lanes[index % lanes.count] }
 }
 

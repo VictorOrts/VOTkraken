@@ -17,12 +17,13 @@ struct ReviewOverview: View {
                 PullRequestOverview(store: store, review: review)
             } else {
             VStack(spacing: 14) {
-                Image(systemName: "text.magnifyingglass").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.accent)
+                Image(systemName: "text.magnifyingglass").font(.system(size: 40, weight: .light)).foregroundStyle(Workspace.review.color)
                 Text(review.title).font(.title2.bold()).multilineTextAlignment(.center)
-                Text("\(review.baseName) ← \(review.headName)").font(.body.monospaced()).foregroundStyle(.secondary)
+                BranchPath(source: review.headName, target: review.baseName).foregroundStyle(.secondary)
                 ProgressView(value: Double(store.draft.viewed.count), total: Double(max(store.reviewFiles.count, 1))) {
                     Text("Vistos \(store.draft.viewed.count) de \(store.reviewFiles.count)")
                 }
+                .tint(store.draft.viewed.count >= store.reviewFiles.count ? Theme.added : Workspace.review.color)
                 .frame(width: 280)
                 Text(store.reviewFiles.isEmpty ? "No hay cambios entre estas ramas."
                      : "Elige un archivo. En el diff, pulsa el número de una línea para comentarla.")
@@ -33,7 +34,7 @@ struct ReviewOverview: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Revisar una rama").font(.title2.bold())
+                TintedLabel(tr("Revisar una rama"), Workspace.review.symbol, Workspace.review.color).font(.title2.bold())
                 Text("Compara lo que aporta una rama desde que se separó de otra. Los comentarios se guardan en local.")
                     .foregroundStyle(.secondary)
                 Form {
@@ -217,8 +218,13 @@ private struct PullRequestOverview: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(review.title).font(.title2.bold()).textSelection(.enabled)
-                Text("\(review.pullRequest?.user?.login ?? "?") · \(review.headName) → \(review.pullRequest?.base.ref ?? "") · vistos \(store.draft.viewed.count) de \(store.reviewFiles.count)")
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Avatar(name: review.pullRequest?.user?.login ?? "?", size: 22)
+                    Text(verbatim: review.pullRequest?.user?.login ?? "?")
+                    BranchPath(source: review.headName, target: review.pullRequest?.base.ref ?? "").font(.callout)
+                    Text("Vistos \(store.draft.viewed.count) de \(store.reviewFiles.count)")
+                }
+                .foregroundStyle(.secondary)
                 MergeBar(store: store)
                 if let body = review.pullRequest?.body, !body.isEmpty { card { MarkdownText(text: body) } }
                 if store.conversation == nil { ProgressView() }
@@ -265,6 +271,7 @@ private struct PullRequestOverview: View {
 
     private func header(_ user: PullRequest.User?, _ date: Date?, _ note: String) -> some View {
         HStack {
+            Avatar(name: user?.login ?? "?", size: 22)
             Text(user?.login ?? tr("usuario eliminado")).bold()
             Text(note).foregroundStyle(note == tr("aprobó") ? Theme.added : Theme.warning)
             Spacer()
@@ -319,7 +326,8 @@ private struct MergeBar: View {
             .disabled(!canMerge || store.isBusy)
         }
         .padding(12)
-        .background(Theme.raised, in: .rect(cornerRadius: 8))
+        .background(message.color.opacity(0.12), in: .rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).stroke(message.color.opacity(0.35)) }
     }
 }
 
@@ -351,6 +359,7 @@ struct PublishedThread: View {
             ForEach([first] + replies) { comment in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
+                        Avatar(name: comment.user?.login ?? "?", size: 18)
                         Text(comment.user?.login ?? tr("usuario eliminado")).bold()
                         Text(comment.createdAt, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
                     }

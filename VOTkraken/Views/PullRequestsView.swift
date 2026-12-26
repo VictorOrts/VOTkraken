@@ -8,7 +8,7 @@ struct PullRequestsView: View {
         if let (_, repository) = store.forgeRemote {
             VStack(spacing: 0) {
                 HStack {
-                    Text(verbatim: repository.path).font(.headline).lineLimit(1)
+                    TintedLabel(repository.path, Workspace.pullRequests.symbol, Workspace.pullRequests.color).font(.headline).lineLimit(1)
                     ItemSearch(prompt: "Buscar pull requests", query: store.pullQuery) { await store.loadPullRequests($0) }
                     Spacer()
                     Button("Pila…") { store.sheet = .stack }.help("Ramas apiladas")
@@ -60,19 +60,25 @@ private struct PullRequestRow: View {
     let store: RepositoryStore
     let pull: PullRequest
     @State private var showsChecks = false
+    @State private var isHovering = false
 
     var body: some View {
         HStack(spacing: 12) {
-            checks(store.checks[pull.number] ?? []).frame(width: 20)
+            ItemIcon(symbol: "arrow.triangle.pull", color: stateColor)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(pull.title).bold().lineLimit(1)
-                    if pull.draft == true { ForgeTag(text: tr("Borrador")) }
-                    if !pull.isOpen { ForgeTag(text: pull.state == "merged" ? tr("Fusionada") : tr("Cerrada")) }
-                    ForEach(pull.labels, id: \.self) { ForgeTag(text: $0.name) }
+                    if pull.draft == true { ForgeTag(text: tr("Borrador"), color: Theme.neutral) }
+                    if !pull.isOpen { ForgeTag(text: pull.state == "merged" ? tr("Fusionada") : tr("Cerrada"), color: stateColor) }
+                    ForEach(pull.labels, id: \.self) { ForgeTag(text: $0.name, color: Theme.label($0.name)) }
+                    checks(store.checks[pull.number] ?? [])
                 }
-                Text("#\(String(pull.number)) · \(pull.user?.login ?? tr("usuario eliminado")) · \(pull.head.ref) → \(pull.base.ref) · \(pull.updatedAt.formatted(.relative(presentation: .named)))")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    Avatar(name: pull.user?.login ?? "?", size: 16)
+                    Text("#\(String(pull.number)) · \(pull.user?.login ?? tr("usuario eliminado")) · \(pull.updatedAt.formatted(.relative(presentation: .named)))")
+                    BranchPath(source: pull.head.ref, target: pull.base.ref)
+                }
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             if store.forge?.features.people == true, pull.isOpen {
@@ -83,6 +89,13 @@ private struct PullRequestRow: View {
             Link("Abrir en \(store.forgeName)", destination: pull.htmlUrl)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(isHovering ? Theme.panel : .clear)
+        .onHover { isHovering = $0 }
+    }
+
+    private var stateColor: Color {
+        if pull.state == "merged" { return Theme.violet }
+        return !pull.isOpen ? Theme.removed : pull.draft == true ? Theme.neutral : Theme.added
     }
 
     @ViewBuilder
@@ -109,8 +122,6 @@ private struct PullRequestRow: View {
                     }
                     .frame(width: 440).frame(maxHeight: 360)
                 }
-        } else {
-            Image(systemName: "arrow.triangle.pull").foregroundStyle(.secondary).accessibilityLabel("Sin checks")
         }
     }
 }
@@ -129,8 +140,40 @@ private struct CheckIcon: View {
 
 struct ForgeTag: View {
     let text: String
+    let color: Color
+
     var body: some View {
-        Text(verbatim: text).font(.caption2).lineLimit(1).padding(.horizontal, 6).padding(.vertical, 2).background(Theme.raised, in: .capsule)
+        Text(verbatim: text).font(.caption2.weight(.medium)).lineLimit(1).foregroundStyle(color)
+            .padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.16), in: .capsule)
+    }
+}
+
+/// State of a pull request or an issue, told by its colour; the tag next to the title says it in words.
+struct ItemIcon: View {
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        Image(systemName: symbol).font(.callout.weight(.semibold)).foregroundStyle(color)
+            .frame(width: 28, height: 28).background(color.opacity(0.16), in: .rect(cornerRadius: 7))
+            .accessibilityHidden(true)
+    }
+}
+
+/// "feature/login → main"
+struct BranchPath: View {
+    let source: String
+    let target: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(verbatim: source).foregroundStyle(Theme.blue).lineLimit(1).truncationMode(.middle)
+            Image(systemName: "arrow.right").imageScale(.small).accessibilityHidden(true)
+            Text(verbatim: target).foregroundStyle(Theme.violet).lineLimit(1).truncationMode(.middle)
+        }
+        .fontDesign(.monospaced)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(source) → \(target)"))
     }
 }
 
