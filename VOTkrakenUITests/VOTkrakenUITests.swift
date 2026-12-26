@@ -474,6 +474,48 @@ import XCTest
         wait(for: signIn)
     }
 
+    func testOpensAFolderFromOutside() async throws {
+        let other = folder.appendingPathComponent("otro-repo")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try git("init", "-b", "main", other.path)
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.vot.VOTkraken.uitests").first
+        let bundle = try XCTUnwrap(running?.bundleURL)
+        _ = try await NSWorkspace.shared.open([other], withApplicationAt: bundle, configuration: NSWorkspace.OpenConfiguration())
+        // The new tab.
+        wait(for: app.buttons["otro-repo"].firstMatch)
+        XCTAssertEqual(app.windows.count, 1)
+    }
+
+    func testAddsStagedChangesToAnOlderCommit() throws {
+        try write("b\n", "b.txt")
+        try git("add", "-A")
+        try git("commit", "-m", "Segundo commit")
+        try write("uno\ndos\n", "a.txt")
+        try git("add", "a.txt")
+        let app = launch()
+        let commit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Primer commit'")).firstMatch
+        wait(for: commit)
+        commit.rightClick()
+        let item = app.menuItems["Añadir lo preparado a este commit"].firstMatch
+        wait(for: item)
+        item.click()
+        try expect("uno\ndos", from: "show", "HEAD~1:a.txt")
+        XCTAssertEqual(try git("log", "--format=%s"), "Segundo commit\nPrimer commit")
+        XCTAssertEqual(try git("status", "--porcelain"), "")
+    }
+
+    func testOffersToPublish() throws {
+        let app = launch()
+        let publish = app.buttons["Publicar en GitHub…"].firstMatch
+        wait(for: publish)
+        publish.click()
+        let sheet = app.sheets.firstMatch
+        wait(for: sheet.buttons["Iniciar sesión con GitHub"].firstMatch)
+        XCTAssertFalse(sheet.buttons["Publicar"].firstMatch.isEnabled)
+    }
+
     func testChoosesTheLanguage() throws {
         func choose(_ language: String, in app: XCUIApplication) {
             app.typeKey(",", modifierFlags: .command)

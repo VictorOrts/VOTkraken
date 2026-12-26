@@ -201,6 +201,11 @@ struct SidebarView: View {
             Button("Añadir remoto…", systemImage: "plus") { editedRemote = RemoteEdit(remote: nil) }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
+            if store.remotes.isEmpty {
+                Button("Publicar en GitHub…", systemImage: "icloud.and.arrow.up") { store.sheet = .publish }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

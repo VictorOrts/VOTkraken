@@ -163,6 +163,12 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         case "/repos/o/r/actions/runs/5/jobs": (200, """
             {"jobs":[{"id":51,"name":"tests","status":"completed","conclusion":"failure"},{"id":52,"name":"lint","status":"in_progress","conclusion":null}]}
             """)
+        case "/user/repos" where request.httpMethod == "GET": (200, """
+            [{"id":1,"full_name":"ana/uno","clone_url":"https://github.com/ana/uno.git","description":null,"private":true}]
+            """)
+        case "/user/repos": (201, """
+            {"id":2,"full_name":"ana/dos","clone_url":"https://github.com/ana/dos.git","description":"x","private":true}
+            """)
         default: (404, #"{"message":"Not Found"}"#)
         }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!,
@@ -220,6 +226,19 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(request.httpMethod == "PUT")
         let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
         #expect(json == ["sha": "abc", "merge_method": "squash"])
+    }
+
+    @Test func listsAndCreatesRepositories() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let repositories = GitHubRepositories(session: URLSession(configuration: configuration)) { "secreto" }
+        #expect(try await repositories.all().map(\.fullName) == ["ana/uno"])
+        #expect(StubProtocol.requests.last?.0.value(forHTTPHeaderField: "Authorization") == "Bearer secreto")
+        #expect(try await repositories.create("dos", description: "x", isPrivate: true).cloneUrl == "https://github.com/ana/dos.git")
+        let body = try #require(StubProtocol.requests.last?.1)
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: AnyHashable])
+        #expect(json == ["name": "dos", "description": "x", "private": true])
+        #expect(GitHubRepositories.validName(" Mi app ñ.js ") == "Mi-app--.js")
     }
 
     @Test func issueBranchNamesAreValid() throws {

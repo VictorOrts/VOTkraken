@@ -212,6 +212,7 @@ private struct CloneSheet: View {
         @Bindable var app = app
         VStack(alignment: .leading, spacing: 16) {
             Text("Clonar repositorio").font(.title2.bold())
+            if GitHubRepositories.isSignedIn { GitHubRepositoryPicker(address: $address).disabled(app.isWorking) }
             Form {
                 TextField("URL", text: $address, prompt: Text("https://… o git@…"))
                     .onChange(of: address) { name = Self.suggestedName(address) }
@@ -235,7 +236,7 @@ private struct CloneSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 480)
+        .frame(width: 520)
         .errorAlert($app.errorMessage)
         .interactiveDismissDisabled(app.isWorking)
     }
