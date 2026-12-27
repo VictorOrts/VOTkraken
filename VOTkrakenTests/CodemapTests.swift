@@ -136,6 +136,10 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         Self.requests.append((request, body))
         let path = request.url!.path
         let (status, json): (Int, String) = switch path {
+        case "/repos/o/r/pulls" where request.httpMethod == "POST": (422, """
+            {"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"custom","message":"No commits between main and rama"},
+             {"resource":"PullRequest","field":"head","code":"invalid"},"otro"],"documentation_url":"https://docs.github.com"}
+            """)
         case "/repos/o/r/pulls": (200, """
             [{"number":7,"title":"Mejora","body":null,"draft":true,"html_url":"https://github.com/o/r/pull/7",
               "updated_at":"2026-12-01T10:00:00Z","user":{"login":"ana"},"labels":[{"name":"bug","color":"f00"}],
@@ -167,6 +171,12 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
              {"id":2,"body":"hola","author":{"id":5,"username":"ana"},"created_at":"2026-12-02T11:00:00Z","system":false}]
             """)
         case "/api/v4/projects/o/r/issues/9/notes": (201, #"{"id":3}"#)
+        case "/api/v4/projects/o/r/merge_requests/1", "/api/v4/projects/o/r/merge_requests/2": (200, """
+            {"iid":1,"title":"x","description":null,"draft":false,"web_url":"https://gitlab.com/o/r/-/merge_requests/1",
+             "updated_at":"2026-12-01T10:00:00Z","author":null,"source_branch":"rama","target_branch":"main","state":"opened","sha":"abc","labels":[],
+             "diff_refs":{"base_sha":"\(path.hasSuffix("1") ? "abc" : "def")","head_sha":"abc","start_sha":"def"},
+             "detailed_merge_status":"\(path.hasSuffix("1") ? "commits_status" : "conflict")","has_conflicts":true}
+            """)
         case "/repos/o/r/pulls/7/merge": (200, #"{"merged":true,"sha":"x","message":"ok"}"#)
         case "/repos/o/r/commits/privado/check-runs": (403, #"{"message":"Resource not accessible by personal access token"}"#)
         case "/repos/o/r/actions/runs": (200, #"{"workflow_runs":[{"id":5}]}"#)
@@ -253,6 +263,23 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(request.httpMethod == "PUT")
         let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
         #expect(json == ["sha": "abc", "merge_method": "squash"])
+    }
+
+    @Test func saysWhyGitHubRejectsAPullRequest() async throws {
+        let error = await #expect(throws: ForgeError.self) {
+            try await client().createPullRequest(title: "x", body: "", head: "rama", base: "main", draft: false)
+        }
+        #expect(error?.message == "Validation Failed: No commits between main and rama, head invalid, otro")
+    }
+
+    /// GitLab answers `has_conflicts` for both.
+    @Test func tellsAnEmptyMergeRequestFromOneWithConflicts() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let gitLab = GitLabClient(repository: ForgeRepository(address: "git@gitlab.com:o/r.git", custom: [])!, token: "secreto",
+                                  session: URLSession(configuration: configuration))
+        #expect(try await gitLab.mergeState(1) == MergeState(mergeable: false, mergeableState: "empty", merged: false))
+        #expect(try await gitLab.mergeState(2) == MergeState(mergeable: false, mergeableState: "dirty", merged: false))
     }
 
     @Test func readsAndWritesCommentsOfIssues() async throws {

@@ -301,6 +301,7 @@ private struct MergeBar: View {
         if state.merged == true { return (tr("Ya está fusionada"), Theme.added) }
         return switch (state.mergeable, state.mergeableState) {
         case (nil, _): (tr("\(store.forgeName) todavía lo está calculando"), .secondary)
+        case (_, "empty"): (tr("No hay cambios que fusionar"), .secondary)
         case (false, _): (tr("Hay conflictos con la rama base"), Theme.removed)
         case (_, "blocked"): (tr("Faltan aprobaciones o checks obligatorios"), Theme.warning)
         case (_, "behind"): (tr("La rama va por detrás de la base"), Theme.warning)

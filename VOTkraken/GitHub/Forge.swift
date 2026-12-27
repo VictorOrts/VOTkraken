@@ -242,7 +242,14 @@ struct ForgeHTTP: Sendable {
     private static func message(_ data: Data) -> String? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if let error = json["error"] as? [String: Any] { return error["message"] as? String }
-        if let text = json["message"] as? String { return text }
+        if let text = json["message"] as? String {
+            // GitHub only says "Validation Failed" there; the reasons come apart, as text or as a field and a code.
+            let reasons = (json["errors"] as? [Any] ?? []).compactMap { error -> String? in
+                guard let error = error as? [String: Any] else { return error as? String }
+                return error["message"] as? String ?? (error["code"] as? String).map { "\(error["field"] as? String ?? "") \($0)".trimmingCharacters(in: .whitespaces) }
+            }
+            return reasons.isEmpty ? text : text + ": " + reasons.joined(separator: ", ")
+        }
         if let list = json["message"] as? [Any] { return list.map { "\($0)" }.joined(separator: " ") }
         // GitLab gives a list of problems for each field.
         return (json["message"] as? [String: Any])?.sorted { $0.key < $1.key }
