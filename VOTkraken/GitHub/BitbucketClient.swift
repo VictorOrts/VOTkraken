@@ -158,9 +158,10 @@ struct BitbucketClient: Forge {
             let parent: Parent?
             let resolution: Resolution?
         }
+        async let reviews = reviews(number)
         let comments: [Comment] = try await all("pullrequests/\(number)/comments")
         let parents = Dictionary(uniqueKeysWithValues: comments.map { ($0.id, $0.parent?.id) })
-        var result = Conversation()
+        var result = await Conversation(reviews: reviews)
         for comment in comments where comment.deleted != true {
             // Replies can be nested; here every one hangs from the first comment.
             var first = comment.id
@@ -173,6 +174,21 @@ struct BitbucketClient: Forge {
             if comment.inline == nil { result.comments.append(shared) } else { result.lineComments.append(shared) }
         }
         return result
+    }
+
+    /// Approvals and requested changes, which are not comments. Reading the rest does not depend on them.
+    private func reviews(_ number: Int) async -> [PublishedReview] {
+        struct Participant: Decodable { let user: User?; let state: String?; let participatedOn: Date? }
+        struct Detail: Decodable { let participants: [Participant] }
+        let detail: Detail? = try? await http.get("pullrequests/\(number)")
+        return (detail?.participants ?? []).enumerated().compactMap { index, item in
+            let state: String? = switch item.state {
+            case "approved": "APPROVED"
+            case "changes_requested": "CHANGES_REQUESTED"
+            default: nil
+            }
+            return state.map { PublishedReview(id: index, body: nil, user: item.user?.shared, state: $0, submittedAt: item.participatedOn) }
+        }
     }
 
     func comment(on number: Int, body: String) async throws {
@@ -192,7 +208,7 @@ struct BitbucketClient: Forge {
     /// Bitbucket does not say beforehand whether it can merge; it answers when asked to.
     func mergeState(_ number: Int) async throws -> MergeState {
         let pull: Pull = try await http.get("pullrequests/\(number)")
-        return MergeState(mergeable: pull.state == "OPEN", mergeableState: pull.draft == true ? "draft" : "clean", merged: pull.state == "MERGED")
+        return MergeState(mergeable: true, mergeableState: pull.draft == true ? "draft" : "unchecked", merged: pull.state == "MERGED", state: pull.shared.state)
     }
 
     func merge(_ number: Int, sha: String, method: MergeMethod) async throws {

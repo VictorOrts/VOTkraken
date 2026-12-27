@@ -51,6 +51,16 @@
         }
       }
     },
+    "%@ ha respondido algo que la app no entiende.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ answered something the app does not understand."
+          }
+        }
+      }
+    },
     "%@ líneas.": {
       "localizations": {
         "en": {
@@ -61,12 +71,22 @@
         }
       }
     },
-    "%@ no encuentra el repositorio. Si es privado, añade un token en Ajustes.": {
+    "%@ no lo encuentra: puede que ya no exista o que tu cuenta no tenga acceso. Si el repositorio es privado, revisa el token en Ajustes.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ cannot find the repository. If it is private, add a token in Settings."
+            "value": "%@ cannot find it: it may no longer exist, or your account may not have access. If the repository is private, check the token in Settings."
+          }
+        }
+      }
+    },
+    "%@ no permite fusionarla todavía: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ does not allow merging it yet: %2$@"
           }
         }
       }
@@ -397,6 +417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open"
+          }
+        }
+      }
+    },
+    "Abierta. %@ no avisa de los conflictos hasta que se fusiona": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open. %@ does not report conflicts until merging"
           }
         }
       }
@@ -858,6 +888,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Before / after"
+          }
+        }
+      }
+    },
+    "Antes de fusionar hay que hacer rebase sobre la base": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It must be rebased onto the base before merging"
           }
         }
       }
@@ -3151,6 +3191,16 @@
         }
       }
     },
+    "Depende de otra que aún no está fusionada": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It depends on another one that is not merged yet"
+          }
+        }
+      }
+    },
     "Dependencia circular": {
       "localizations": {
         "en": {
@@ -4525,6 +4575,16 @@
         }
       }
     },
+    "Está cerrada sin fusionar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was closed without merging"
+          }
+        }
+      }
+    },
     "Etiquetas": {
       "localizations": {
         "en": {
@@ -4625,12 +4685,32 @@
         }
       }
     },
+    "Faltan aprobaciones": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approvals are missing"
+          }
+        }
+      }
+    },
     "Faltan aprobaciones o checks obligatorios": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Required approvals or checks are missing"
+          }
+        }
+      }
+    },
+    "Faltan checks obligatorios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Required checks are missing"
           }
         }
       }
@@ -5260,6 +5340,16 @@
         }
       }
     },
+    "Hay cambios pedidos en una revisión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A review requested changes"
+          }
+        }
+      }
+    },
     "HEAD separado": {
       "localizations": {
         "en": {
@@ -5804,6 +5894,16 @@
         }
       }
     },
+    "La rama de origen no existe o no tiene commits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source branch does not exist or has no commits"
+          }
+        }
+      }
+    },
     "La rama desaparecerá del servidor para todo el equipo.": {
       "localizations": {
         "en": {
@@ -6051,6 +6151,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unstaged changes will be lost. This cannot be undone."
+          }
+        }
+      }
+    },
+    "Los checks obligatorios siguen en curso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Required checks are still running"
           }
         }
       }
@@ -6817,6 +6927,16 @@
         }
       }
     },
+    "no puedes aprobarla. Quizá ya lo hiciste, es tuya o te falta permiso.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you cannot approve it. You may have done it already, it may be yours, or you may lack permission."
+          }
+        }
+      }
+    },
     "No se ha podido comparar": {
       "localizations": {
         "en": {
@@ -6843,6 +6963,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not load"
+          }
+        }
+      }
+    },
+    "No se pudieron leer los checks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The checks could not be read"
           }
         }
       }
@@ -7925,6 +8055,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Public"
+          }
+        }
+      }
+    },
+    "Quedan conversaciones sin resolver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are unresolved conversations"
           }
         }
       }
@@ -9893,6 +10033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your file"
+          }
+        }
+      }
+    },
+    "tu cuenta no tiene permiso para fusionarla.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your account does not have permission to merge it."
           }
         }
       }
