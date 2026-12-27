@@ -71,6 +71,10 @@ private struct PullRequestRow: View {
                     if !pull.isOpen { ForgeTag(text: pull.state == "merged" ? tr("Fusionada") : tr("Cerrada"), color: stateColor) }
                     ForEach(pull.labels, id: \.self) { ForgeTag(text: $0.name, color: Theme.label($0.name)) }
                     checks(store.checks[pull.number] ?? [])
+                    if store.unreadChecks.contains(pull.number) {
+                        Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
+                            .help("No se pudieron leer los checks").accessibilityLabel("No se pudieron leer los checks")
+                    }
                 }
                 HStack(spacing: 6) {
                     Avatar(name: pull.user?.login ?? "?", size: 16)

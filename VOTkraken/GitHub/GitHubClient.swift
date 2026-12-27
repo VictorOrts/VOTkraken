@@ -86,15 +86,32 @@ struct GitHubClient: Forge {
     // MARK: Checks
 
     func checks(for pull: PullRequest) async throws -> [CheckRun] {
+        // Without a token there are few requests per hour, and this doubles them.
+        async let statuses = hasToken ? statuses(at: pull.head.sha) : []
+        return try await runs(at: pull.head.sha) + statuses
+    }
+
+    /// Some services still use the older API, which does not appear among the checks. The token may not reach it.
+    private func statuses(at sha: String) async -> [CheckRun] {
+        struct Status: Decodable { let context, state: String; let targetUrl: String? }
+        struct Response: Decodable { let statuses: [Status] }
+        let response: Response? = try? await http.get("commits/\(sha)/status", [("per_page", "100")])
+        return (response?.statuses ?? []).map {
+            CheckRun(name: $0.context, state: $0.state == "success" ? .passed : $0.state == "pending" ? .running : .failed,
+                     url: $0.targetUrl.flatMap { URL(string: $0) })
+        }
+    }
+
+    private func runs(at sha: String) async throws -> [CheckRun] {
         struct App: Decodable { let slug: String? }
         struct Run: Decodable { let id: Int?; let name, status: String; let conclusion: String?; let htmlUrl: URL?; let app: App? }
         struct Response: Decodable { let checkRuns: [Run] }
         let response: Response
         do {
-            response = try await http.get("commits/\(pull.head.sha)/check-runs", [("per_page", "100")])
+            response = try await http.get("commits/\(sha)/check-runs", [("per_page", "100")])
         } catch let error as ForgeError where error.status == 403 || error.status == 404 {
             // Fine-grained tokens cannot be given access to checks, only to Actions.
-            return try await actionsJobs(at: pull.head.sha)
+            return try await actionsJobs(at: sha)
         }
         return response.checkRuns.map { run in
             let state = Self.state(run.status, run.conclusion)

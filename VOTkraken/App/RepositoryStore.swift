@@ -215,6 +215,8 @@ final class RepositoryStore: Identifiable {
 
     var pullRequests: [PullRequest]?
     var checks: [Int: [CheckRun]] = [:]
+    /// Asking for them failed, which is not the same as having none.
+    var unreadChecks: Set<Int> = []
     var pullRequestError: String?
 
     var undoStack: [HeadChange] = []

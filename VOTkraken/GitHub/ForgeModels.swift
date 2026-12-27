@@ -74,8 +74,43 @@ struct Conversation: Equatable, Sendable {
 struct MergeState: Hashable, Decodable, Sendable {
     /// GitHub computes this in the background; `nil` means "not yet".
     let mergeable: Bool?
+    /// GitHub's names, or GitLab's own when GitHub has none for that reason.
     let mergeableState: String?
     let merged: Bool?
+    var state: String? = nil
+
+    enum Tone: Sendable { case good, warning, bad, neutral }
+
+    var isClosed: Bool { merged != true && state != nil && state != "open" }
+
+    var canMerge: Bool {
+        mergeable == true && merged != true && !isClosed
+            && ["clean", "unstable", "has_hooks", "behind", "unknown", "unchecked"].contains(mergeableState ?? "unknown")
+    }
+
+    func summary(_ service: String) -> (text: String, tone: Tone) {
+        if merged == true { return (tr("Ya está fusionada"), .good) }
+        if isClosed { return (tr("Está cerrada sin fusionar"), .neutral) }
+        return switch (mergeable, mergeableState) {
+        case (_, "empty"): (tr("No hay cambios que fusionar"), .neutral)
+        case (_, "commits_status"): (tr("La rama de origen no existe o no tiene commits"), .warning)
+        case (nil, _): (tr("\(service) todavía lo está calculando"), .neutral)
+        case (false, _): (tr("Hay conflictos con la rama base"), .bad)
+        case (_, "blocked"): (tr("Faltan aprobaciones o checks obligatorios"), .warning)
+        case (_, "not_approved"): (tr("Faltan aprobaciones"), .warning)
+        case (_, "requested_changes"): (tr("Hay cambios pedidos en una revisión"), .warning)
+        case (_, "discussions_not_resolved"): (tr("Quedan conversaciones sin resolver"), .warning)
+        case (_, "ci_must_pass"), (_, "status_checks_must_pass"): (tr("Faltan checks obligatorios"), .warning)
+        case (_, "ci_still_running"): (tr("Los checks obligatorios siguen en curso"), .warning)
+        case (_, "need_rebase"): (tr("Antes de fusionar hay que hacer rebase sobre la base"), .warning)
+        case (_, "merge_request_blocked"): (tr("Depende de otra que aún no está fusionada"), .warning)
+        case (_, "behind"): (tr("La rama va por detrás de la base"), .warning)
+        case (_, "draft"): (tr("Es un borrador"), .warning)
+        case (_, "unstable"): (tr("Se puede fusionar, pero fallan checks"), .warning)
+        case (_, "unchecked"): (tr("Abierta. \(service) no avisa de los conflictos hasta que se fusiona"), .neutral)
+        default: canMerge ? (tr("Lista para fusionar"), .good) : (tr("\(service) no permite fusionarla todavía: \(mergeableState ?? "")"), .warning)
+        }
+    }
 }
 
 enum MergeMethod: String, CaseIterable, Sendable {

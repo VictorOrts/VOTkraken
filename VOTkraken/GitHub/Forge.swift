@@ -153,7 +153,8 @@ struct ForgeError: LocalizedError {
         return switch status {
         case 401: tr("\(name) rechazó el token, o hace falta uno. Revísalo en Ajustes.")
         case 403, 429: tr("\(name) denegó la petición: \(message)")
-        case 404: tr("\(name) no encuentra el repositorio. Si es privado, añade un token en Ajustes.")
+        case 404: tr("\(name) no lo encuentra: puede que ya no exista o que tu cuenta no tenga acceso. Si el repositorio es privado, revisa el token en Ajustes.")
+        case 0: tr("\(name) ha respondido algo que la app no entiende.")
         case 405, 409: tr("\(name) no permite hacerlo ahora: \(message)")
         default: tr("\(name) respondió \(status): \(message)")
         }
@@ -269,6 +270,10 @@ struct ForgeHTTP: Sendable {
             }
             return date
         }
-        return try decoder.decode(T.self, from: data)
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch is DecodingError {
+            throw ForgeError(kind: kind, status: 0, message: "")
+        }
     }
 }

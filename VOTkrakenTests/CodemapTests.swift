@@ -177,6 +177,27 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
              "diff_refs":{"base_sha":"\(path.hasSuffix("1") ? "abc" : "def")","head_sha":"abc","start_sha":"def"},
              "detailed_merge_status":"\(path.hasSuffix("1") ? "commits_status" : "conflict")","has_conflicts":true}
             """)
+        case "/api/v4/projects/o/r/merge_requests/3/merge": (401, #"{"message":"401 Unauthorized"}"#)
+        case "/api/v4/user" where request.url?.host() == "gitlab.com": (200, #"{"id":5,"username":"ana"}"#)
+        case "/api/v4/user": (401, #"{"message":"401 Unauthorized"}"#)
+        case "/api/v4/projects/o/r/merge_requests/4/discussions": (200, "[]")
+        case "/api/v4/projects/o/r/merge_requests/4/approvals": (200, #"{"approved_by":[{"user":{"id":5,"username":"ana"}}]}"#)
+        case "/api/v4/projects/o/r/merge_requests/4/reviewers": (200, """
+            [{"user":{"id":5,"username":"ana"},"state":"approved"},{"user":{"id":6,"username":"luis"},"state":"requested_changes"}]
+            """)
+        case "/2.0/repositories/o/r/pullrequests/4/comments": (200, #"{"values":[]}"#)
+        case "/2.0/repositories/o/r/pullrequests/4": (200, """
+            {"id":4,"title":"x","state":"DECLINED","draft":false,"links":{},"updated_on":"2026-12-01T10:00:00.123456+00:00",
+             "source":{"branch":{"name":"rama"}},"destination":{"branch":{"name":"main"}},
+             "participants":[{"user":{"nickname":"ana"},"approved":true,"state":"approved","participated_on":"2026-12-21T02:17:38.858071+00:00"},
+              {"user":{"nickname":"luis"},"approved":false,"state":"changes_requested","participated_on":null},
+              {"user":{"nickname":"eva"},"approved":false,"state":null,"participated_on":null}]}
+            """)
+        case "/repos/o/r/commits/antiguo/check-runs": (200, #"{"check_runs":[{"name":"build","status":"completed","conclusion":"success"}]}"#)
+        case "/repos/o/r/commits/antiguo/status": (200, """
+            {"state":"failure","statuses":[{"context":"jenkins","state":"error","target_url":null},{"context":"cla","state":"pending","target_url":""}]}
+            """)
+        case "/repos/o/raro/issues": (200, "<html></html>")
         case "/repos/o/r/pulls/7/merge": (200, #"{"merged":true,"sha":"x","message":"ok"}"#)
         case "/repos/o/r/commits/privado/check-runs": (403, #"{"message":"Resource not accessible by personal access token"}"#)
         case "/repos/o/r/actions/runs": (200, #"{"workflow_runs":[{"id":5}]}"#)
@@ -278,8 +299,68 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         configuration.protocolClasses = [StubProtocol.self]
         let gitLab = GitLabClient(repository: ForgeRepository(address: "git@gitlab.com:o/r.git", custom: [])!, token: "secreto",
                                   session: URLSession(configuration: configuration))
-        #expect(try await gitLab.mergeState(1) == MergeState(mergeable: false, mergeableState: "empty", merged: false))
-        #expect(try await gitLab.mergeState(2) == MergeState(mergeable: false, mergeableState: "dirty", merged: false))
+        #expect(try await gitLab.mergeState(1) == MergeState(mergeable: false, mergeableState: "empty", merged: false, state: "open"))
+        #expect(try await gitLab.mergeState(2) == MergeState(mergeable: false, mergeableState: "dirty", merged: false, state: "open"))
+    }
+
+    @Test func saysWhyItCannotBeMerged() {
+        func bar(_ mergeable: Bool?, _ reason: String?, merged: Bool = false, state: String = "open") -> (MergeState.Tone, Bool) {
+            let state = MergeState(mergeable: mergeable, mergeableState: reason, merged: merged, state: state)
+            return (state.summary("X").tone, state.canMerge)
+        }
+        // A closed one is never ready nor in conflict, whatever the service says.
+        for mergeable in [true, false, nil] { #expect(bar(mergeable, "clean", state: "closed") == (.neutral, false)) }
+        #expect(bar(true, "not_open", state: "closed") == (.neutral, false))
+        #expect(bar(nil, nil, merged: true, state: "closed") == (.good, false))
+        #expect(bar(true, "clean") == (.good, true) && bar(true, nil) == (.good, true) && bar(true, "unstable") == (.warning, true))
+        #expect(bar(true, "unchecked") == (.neutral, true) && bar(nil, "unknown") == (.neutral, false))
+        #expect(bar(false, "dirty") == (.bad, false) && bar(false, "commits_status") == (.warning, false))
+        // Reasons of GitLab, also those that the app does not know.
+        let reasons = ["not_approved", "requested_changes", "discussions_not_resolved", "ci_must_pass", "ci_still_running", "need_rebase",
+                       "merge_request_blocked", "blocked", "draft", "algo_nuevo"]
+        for reason in reasons { #expect(bar(true, reason) == (.warning, false)) }
+        let texts = reasons.map { MergeState(mergeable: true, mergeableState: $0, merged: false).summary("GitLab").text }
+        #expect(Set(texts).count == reasons.count && texts.last?.contains("algo_nuevo") == true)
+    }
+
+    @Test func tellsLackOfPermissionFromABadToken() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        func gitLab(_ path: String) -> GitLabClient {
+            GitLabClient(repository: ForgeRepository(address: "git@\(path).git", custom: [ForgeHost(host: "caducado.com", kind: .gitLab)])!,
+                         token: "secreto", session: URLSession(configuration: configuration))
+        }
+        let denied = await #expect(throws: ForgeError.self) { try await gitLab("gitlab.com:o/r").merge(3, sha: "abc", method: .merge) }
+        #expect(denied?.status == 403)
+        let expired = await #expect(throws: ForgeError.self) { try await gitLab("caducado.com:o/r").merge(3, sha: "abc", method: .merge) }
+        #expect(expired?.status == 401)
+    }
+
+    @Test func readsApprovalsOfEveryService() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let session = URLSession(configuration: configuration)
+        for address in ["git@gitlab.com:o/r.git", "git@bitbucket.org:o/r.git"] {
+            let forge = ForgeRepository(address: address, custom: [])!.client(token: "secreto", session: session)
+            let reviews = try await forge.conversation(4).reviews
+            #expect(reviews.map(\.state) == ["APPROVED", "CHANGES_REQUESTED"] && reviews.map { $0.user?.login } == ["ana", "luis"])
+        }
+        let declined = try await ForgeRepository(address: "git@bitbucket.org:o/r.git", custom: [])!.client(token: "secreto", session: session).mergeState(4)
+        #expect(declined.isClosed && !declined.canMerge)
+    }
+
+    @Test func readsTheOlderStatusesOfGitHub() async throws {
+        let json = #"{"number":8,"title":"x","html_url":"https://github.com/o/r/pull/8","updated_at":"2026-12-01T10:00:00Z","user":null,"labels":[],"head":{"ref":"rama","sha":"antiguo"},"base":{"ref":"main","sha":"def"}}"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .iso8601
+        let checks = try await client().checks(for: decoder.decode(PullRequest.self, from: Data(json.utf8)))
+        #expect(checks.map(\.name) == ["build", "jenkins", "cla"] && checks.map(\.state) == [.passed, .failed, .running])
+    }
+
+    @Test func explainsAnAnswerItCannotRead() async throws {
+        let error = await #expect(throws: ForgeError.self) { try await client("raro").issues(ItemQuery()) }
+        #expect(error?.status == 0)
     }
 
     @Test func readsAndWritesCommentsOfIssues() async throws {

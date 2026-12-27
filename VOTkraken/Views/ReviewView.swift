@@ -297,24 +297,16 @@ private struct MergeBar: View {
     let store: RepositoryStore
 
     private var message: (text: String, color: Color) {
-        guard let state = store.mergeState else { return (tr("Comprobando…"), .secondary) }
-        if state.merged == true { return (tr("Ya está fusionada"), Theme.added) }
-        return switch (state.mergeable, state.mergeableState) {
-        case (nil, _): (tr("\(store.forgeName) todavía lo está calculando"), .secondary)
-        case (_, "empty"): (tr("No hay cambios que fusionar"), .secondary)
-        case (false, _): (tr("Hay conflictos con la rama base"), Theme.removed)
-        case (_, "blocked"): (tr("Faltan aprobaciones o checks obligatorios"), Theme.warning)
-        case (_, "behind"): (tr("La rama va por detrás de la base"), Theme.warning)
-        case (_, "draft"): (tr("Es un borrador"), Theme.warning)
-        case (_, "unstable"): (tr("Se puede fusionar, pero fallan checks"), Theme.warning)
-        default: (tr("Lista para fusionar"), Theme.added)
+        guard let (text, tone) = store.mergeState?.summary(store.forgeName) else { return (tr("Comprobando…"), .secondary) }
+        return switch tone {
+        case .good: (text, Theme.added)
+        case .warning: (text, Theme.warning)
+        case .bad: (text, Theme.removed)
+        case .neutral: (text, .secondary)
         }
     }
 
-    private var canMerge: Bool {
-        guard let state = store.mergeState else { return false }
-        return state.mergeable == true && state.merged != true && !["blocked", "draft"].contains(state.mergeableState)
-    }
+    private var canMerge: Bool { store.mergeState?.canMerge == true }
 
     var body: some View {
         HStack {

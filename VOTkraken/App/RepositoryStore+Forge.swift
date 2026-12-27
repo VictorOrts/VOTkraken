@@ -65,12 +65,16 @@ extension RepositoryStore {
                 // The ones on screen stay until the new ones arrive.
                 let numbers = Set(new.prefix(15).map(\.number))
                 checks = checks.filter { numbers.contains($0.key) }
+                unreadChecks.formIntersection(numbers)
             }
             await withTaskGroup(of: (Int, [CheckRun]?).self) { group in
                 for pull in new.prefix(15) where pull.isOpen {
                     group.addTask { (pull.number, try? await forge.checks(for: pull)) }
                 }
-                for await (number, runs) in group { checks[number] = runs }
+                for await (number, runs) in group {
+                    checks[number] = runs
+                    if runs == nil, !Task.isCancelled { unreadChecks.insert(number) } else { unreadChecks.remove(number) }
+                }
             }
         } catch is CancellationError {
         } catch {
@@ -147,7 +151,7 @@ extension RepositoryStore {
     func waitForMergeState() async {
         for _ in 0..<8 {
             guard let forge, let target = review, let number = target.pullRequest?.number,
-                  let mergeState, mergeState.mergeable == nil, mergeState.merged != true else { return }
+                  let mergeState, mergeState.mergeable == nil, mergeState.merged != true, !mergeState.isClosed else { return }
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let state = try? await forge.mergeState(number), review == target else { return }
             self.mergeState = state

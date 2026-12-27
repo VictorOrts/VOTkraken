@@ -161,7 +161,11 @@ struct GitLabClient: Forge {
                 await published(comment.id)
             }
         }
-        if verdict == .approve { try await http.send("POST", "merge_requests/\(pull.number)/approve", ["sha": commit]) }
+        if verdict == .approve {
+            try await explainingRefusal(tr("no puedes aprobarla. Quizá ya lo hiciste, es tuya o te falta permiso.")) {
+                try await http.send("POST", "merge_requests/\(pull.number)/approve", ["sha": commit])
+            }
+        }
         if !body.isEmpty { try await comment(on: pull.number, body: body) }
     }
 
@@ -177,8 +181,9 @@ struct GitLabClient: Forge {
             let position: Position?
         }
         struct Discussion: Decodable { let id: String; let notes: [Note] }
+        async let reviews = reviews(number)
         let discussions: [Discussion] = try await http.getAll("merge_requests/\(number)/discussions")
-        var result = Conversation()
+        var result = await Conversation(reviews: reviews)
         for discussion in discussions {
             let notes = discussion.notes.filter { !$0.system }
             guard let first = notes.first else { continue }
@@ -217,15 +222,42 @@ struct GitLabClient: Forge {
         case "checking", "unchecked", "preparing", "approvals_syncing": (nil, "unknown")
         case "conflict", "broken_status": (false, "dirty")
         case "draft_status": (true, "draft")
-        case "need_rebase": (true, "behind")
-        default: (current.hasConflicts != true, "blocked")
+        // Older servers do not send it.
+        case "": (current.hasConflicts != true, "unknown")
+        case let reason: (current.hasConflicts != true, reason)
         }
-        return MergeState(mergeable: state.0, mergeableState: state.1, merged: current.state == "merged")
+        return MergeState(mergeable: state.0, mergeableState: state.1, merged: current.state == "merged", state: current.shared.state)
     }
 
     func merge(_ number: Int, sha: String, method: MergeMethod) async throws {
         struct Payload: Encodable { let sha: String; let squash: Bool }
-        try await http.send("PUT", "merge_requests/\(number)/merge", Payload(sha: sha, squash: method == .squash))
+        try await explainingRefusal(tr("tu cuenta no tiene permiso para fusionarla.")) {
+            try await http.send("PUT", "merge_requests/\(number)/merge", Payload(sha: sha, squash: method == .squash))
+        }
+    }
+
+    /// GitLab answers 401 both to a bad token and to someone without permission to merge or approve.
+    private func explainingRefusal(_ reason: String, _ work: () async throws -> Void) async throws {
+        do {
+            try await work()
+        } catch let error as ForgeError where error.status == 401 {
+            guard (try? await currentUser()) != nil else { throw error }
+            throw ForgeError(kind: .gitLab, status: 403, message: reason)
+        }
+    }
+
+    /// Approvals and requested changes, which are not comments. Reading the rest does not depend on them.
+    private func reviews(_ number: Int) async -> [PublishedReview] {
+        struct Approval: Decodable { let user: User; let approvedAt: Date? }
+        struct Approvals: Decodable { let approvedBy: [Approval] }
+        struct Reviewer: Decodable { let user: User; let state: String }
+        async let approvals: Approvals? = try? http.get("merge_requests/\(number)/approvals")
+        async let reviewers: [Reviewer]? = try? http.get("merge_requests/\(number)/reviewers")
+        return await (approvals?.approvedBy ?? []).map {
+            PublishedReview(id: $0.user.id, body: nil, user: $0.user.shared, state: "APPROVED", submittedAt: $0.approvedAt)
+        } + (reviewers ?? []).filter { $0.state == "requested_changes" }.map {
+            PublishedReview(id: -$0.user.id, body: nil, user: $0.user.shared, state: "CHANGES_REQUESTED", submittedAt: nil)
+        }
     }
 
     // MARK: Issues and editing
