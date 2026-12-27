@@ -27,6 +27,8 @@ enum GitCredentialHelper {
 
     /// Options for git before a command that may need the network. Empty when the user's own credentials work, which go first.
     static func options(for arguments: [String], in directory: URL) async -> [String] {
+        // `look` asks for the user's own credentials: with these options, the app would answer and pass for them.
+        if arguments.first == "credential" { return [] }
         // Any command may ask for missing contents in a repository downloaded on demand.
         guard let command = arguments.first, commands.contains(command) else { return known.withLock { $0 } }
         let found = await look(in: directory)
@@ -35,7 +37,7 @@ enum GitCredentialHelper {
     }
 
     /// What the last command that used the network needed.
-    private static let known = Mutex<[String]>([])
+    static let known = Mutex<[String]>([])
 
     /// For a repository downloaded on demand, before its first command that uses the network.
     static func prepare(in directory: URL) async {

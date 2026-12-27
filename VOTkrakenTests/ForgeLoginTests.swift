@@ -26,6 +26,15 @@ struct GitCredentialHelperTests {
         #expect(output.contains("username=ana") && output.contains("password=clave"))
     }
 
+    /// Otherwise the app would take its own answer for the user's, and every other push would go without credentials.
+    @Test func looksForTheUsersCredentialsWithoutItsOwn() async {
+        let options = GitCredentialHelper.options(program: "/usr/bin/false", host: "example.com")
+        let before = GitCredentialHelper.known.withLock { known in defer { known = options }; return known }
+        defer { GitCredentialHelper.known.withLock { $0 = before } }
+        let folder = FileManager.default.temporaryDirectory
+        #expect(await GitCredentialHelper.options(for: ["credential", "fill"], in: folder).isEmpty)
+    }
+
     /// The app itself, called as git does, answers and leaves without opening a window.
     @Test(.timeLimit(.minutes(1))) func theAppAnswersAndLeaves() async throws {
         let output = try await GitRunner.run([GitCredentialHelper.flag, "get"], in: FileManager.default.temporaryDirectory,
