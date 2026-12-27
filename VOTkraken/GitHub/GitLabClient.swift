@@ -209,7 +209,10 @@ struct GitLabClient: Forge {
 
     func mergeState(_ number: Int) async throws -> MergeState {
         let current: MergeRequest = try await http.get("merge_requests/\(number)")
+        // Without commits of its own, GitLab says that it has conflicts.
+        let isEmpty = current.diffRefs.map { $0.baseSha == $0.headSha } ?? false
         let state: (Bool?, String) = switch current.detailedMergeStatus ?? "" {
+        case _ where isEmpty: (false, "empty")
         case "mergeable": (true, "clean")
         case "checking", "unchecked", "preparing", "approvals_syncing": (nil, "unknown")
         case "conflict", "broken_status": (false, "dirty")

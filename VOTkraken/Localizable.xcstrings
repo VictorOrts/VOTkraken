@@ -6707,6 +6707,16 @@
         }
       }
     },
+    "No hay cambios que fusionar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no changes to merge"
+          }
+        }
+      }
+    },
     "No hay cambios sin commit.": {
       "localizations": {
         "en": {
