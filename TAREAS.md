@@ -101,7 +101,7 @@ GitHub
 - [x] Marcar hilos como resueltos (probado en GitHub con una cuenta real) y aplicar sugerencias de código (con test)
 - [~] Ver los registros de los checks que fallan
 - [~] GitHub Enterprise
-- [~] Notificaciones de revisiones pedidas y checks terminados
+- [~] Notificaciones de revisiones pedidas y checks terminados (la de checks, probada con una cuenta real; falta la de revisión pedida, que necesita una segunda cuenta)
 
 Rendimiento y calidad
 - [x] No refrescar por cambios en carpetas ignoradas, como `build/` o `node_modules/`
