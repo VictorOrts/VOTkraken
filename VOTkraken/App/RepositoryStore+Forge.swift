@@ -91,6 +91,17 @@ extension RepositoryStore {
         await loadPullRequests(query)
     }
 
+    /// Stays on the list when it is no longer there.
+    func openPullRequest(_ number: Int) async {
+        if !hasLoaded { await refresh() }
+        // The window may be loading it too, and only the last one to start finishes.
+        for _ in 0..<200 where !hasLoaded { try? await Task.sleep(for: .milliseconds(50)) }
+        await setWorkspace(.pullRequests)
+        if pullRequests?.contains(where: { $0.number == number }) != true { await loadPullRequests(ItemQuery()) }
+        guard workspace == .pullRequests, let pull = pullRequests?.first(where: { $0.number == number }) else { return }
+        await review(pull)
+    }
+
     func review(_ pull: PullRequest) async {
         guard let (remote, repository) = forgeRemote else { return }
         let ref = switch repository.kind {

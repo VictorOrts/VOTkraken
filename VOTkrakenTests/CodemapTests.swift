@@ -263,6 +263,13 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         await #expect(throws: ForgeError.self) { try await client("otro").pullRequests(ItemQuery()) }
     }
 
+    @Test func watchesTheCommitOfEachPullRequest() async throws {
+        let now = try await ForgeWatch(client(), user: "ana")
+        #expect(now.checks == [7: .failed] && now.heads == [7: "abc"] && now.unread.isEmpty)
+        #expect(now.events(since: ForgeWatch(), repository: "o/r").map(\.body) == ["#7 Mejora"])
+        #expect(try await ForgeWatch(client(), user: "luis").checks.isEmpty)
+    }
+
     @Test func readsActionsWhenTheTokenCannotSeeChecks() async throws {
         let json = #"{"number":8,"title":"x","html_url":"https://github.com/o/r/pull/8","updated_at":"2026-12-01T10:00:00Z","user":null,"labels":[],"head":{"ref":"rama","sha":"privado"},"base":{"ref":"main","sha":"def"}}"#
         let decoder = JSONDecoder()

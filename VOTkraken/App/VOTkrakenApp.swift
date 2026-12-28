@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 enum Main {
@@ -123,10 +124,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let folders = waiting
             waiting = []
             open(folders)
+            if let pull = waitingPull {
+                waitingPull = nil
+                openPullRequest(pull.number, in: pull.folder)
+            }
         }
     }
     /// Folders that arrived before the window.
     private var waiting: [URL] = []
+    /// The alert that opened the app.
+    private var waitingPull: (folder: URL, number: Int)?
 
     /// From the Dock, Finder or the `votkraken` command.
     func application(_ application: NSApplication, open urls: [URL]) { open(urls.filter(\.isFileURL)) }
@@ -137,8 +144,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { for folder in folders { await app.openFromOutside(folder) } }
     }
 
+    private func openPullRequest(_ number: Int, in folder: URL) {
+        guard let app else { waitingPull = (folder, number); return }
+        Task { await app.openPullRequest(number, in: folder) }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = AppLanguage.atLaunch
+        UNUserNotificationCenter.current().delegate = self
         // Curly quotes and long dashes would break the code written in the app.
         for key in ["NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticDashSubstitutionEnabled", "NSAutomaticTextReplacementEnabled"] {
             UserDefaults.standard.set(false, forKey: key)
@@ -157,5 +170,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: tr("Esperar"))
         alert.addButton(withTitle: tr("Salir")).hasDestructiveAction = true
         return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+    }
+}
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    /// Without this, macOS hides the alerts while the app is in front.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let target = Notifier.target(of: response.notification.request.content.userInfo) else { return }
+        await openPullRequest(target.number, in: target.folder)
     }
 }

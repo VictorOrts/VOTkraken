@@ -1,0 +1,29 @@
+name: Tests
+
+# Only on pull requests, and on demand: not on every push, to save minutes and emails.
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push replaces the run of the previous one.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests unitarios
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compilar y probar
+        run: |
+          set -o pipefail
+          xcodebuild -project VOTkraken.xcodeproj -scheme VOTkraken -destination 'platform=macOS' -quiet test
