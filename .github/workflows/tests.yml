@@ -25,5 +25,13 @@ jobs:
       - uses: actions/checkout@v7
       - name: Compilar y probar
         run: |
-          set -o pipefail
-          xcodebuild -project VOTkraken.xcodeproj -scheme VOTkraken -destination 'platform=macOS' -quiet test
+          xcodebuild -project VOTkraken.xcodeproj -scheme VOTkraken -destination 'platform=macOS' \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" -quiet test
+      # With -quiet, xcodebuild names the tests that fail but not why.
+      - name: Motivo de los fallos
+        if: failure()
+        run: |
+          if [ -d "$RUNNER_TEMP/tests.xcresult" ]; then
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult" |
+              jq -r '.testFailures[]? | "\(.testIdentifierString)\n\(.failureText)\n"'
+          fi

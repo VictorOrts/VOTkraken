@@ -521,8 +521,9 @@ import Testing
         let hash = try await commit("uno\n\ncuerpo")
         #expect(try await client.recentMessages() == ["uno\n\ncuerpo"])
         #expect(try await client.signature(of: hash) == .none)
-        let output = try await client.runScript("echo \"$BRANCH:$(git rev-parse --is-inside-work-tree)\"", variables: ["BRANCH": "a; echo mal"])
-        #expect(output == "a; echo mal:true\n")
+        // Without git: a login shell may find another one, which depends on each Mac.
+        let output = try await client.runScript("echo \"$BRANCH:${PWD:t}\"", variables: ["BRANCH": "a; echo mal"])
+        #expect(output == "a; echo mal:repo\n")
         await #expect(throws: GitError.self) { try await self.client.runScript("echo fallo >&2; exit 3", variables: [:]) }
     }
 
