@@ -12,12 +12,15 @@ struct Suggestion: Equatable, Sendable {
         guard let start = rows.firstIndex(where: { $0.hasPrefix("```suggestion") }),
               let end = rows[(start + 1)...].firstIndex(where: { $0.hasPrefix("```") }) else { return nil }
         // GitLab writes the range as "suggestion:-1+2", around the commented line.
-        if let match = rows[start].firstMatch(of: /suggestion:-(\d+)\+(\d+)/), let before = Int(match.output.1), let after = Int(match.output.2) {
-            guard line - before >= 1 else { return nil }
-            lines = (line - before)...(line + after)
+        if let match = rows[start].firstMatch(of: /suggestion:-(\d+)\+(\d+)/) {
+            // Anyone can write these numbers, so they may be too big to read or to add.
+            guard let before = Int(match.output.1), let after = Int(match.output.2), before < line,
+                  case let (last, overflows) = line.addingReportingOverflow(after), !overflows else { return nil }
+            lines = (line - before)...last
         } else {
             lines = min(comment.startLine ?? line, line)...line
         }
+        guard lines.lowerBound >= 1 else { return nil }
         replacement = Array(rows[(start + 1)..<end])
     }
 

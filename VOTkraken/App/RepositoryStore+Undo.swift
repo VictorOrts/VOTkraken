@@ -21,7 +21,7 @@ extension RepositoryStore {
 
     func undo() async {
         guard !isBusy, undoTitle != nil, let change = undoStack.last else { return }
-        if !change.switchedBranch, !change.cameFromRemote, let hash = change.after.headHash,
+        if !change.switchedBranch || change.movedFrom != nil, !change.cameFromRemote, let hash = change.after.headHash,
            (try? await client.isOnRemote(hash)) == true {
             confirmation = Confirmation(
                 title: tr("¿Deshacer «\(change.title)»?"),
@@ -35,7 +35,7 @@ extension RepositoryStore {
 
     private func undo(_ change: HeadChange) async {
         guard undoTitle != nil else { return }
-        if await move(to: change.before, change, title: tr("Deshaciendo")) {
+        if await move(change, isUndoing: true, title: tr("Deshaciendo")) {
             undoStack.removeLast()
             redoStack.append(change)
         }
@@ -43,13 +43,14 @@ extension RepositoryStore {
 
     func redo() async {
         guard !isBusy, redoTitle != nil, let change = redoStack.last else { return }
-        if await move(to: change.after, change, title: tr("Rehaciendo")) {
+        if await move(change, isUndoing: false, title: tr("Rehaciendo")) {
             redoStack.removeLast()
             undoStack.append(change)
         }
     }
 
-    private func move(to state: WorkingTreeStatus, _ change: HeadChange, title: String) async -> Bool {
+    private func move(_ change: HeadChange, isUndoing: Bool, title: String) async -> Bool {
+        let state = isUndoing ? change.before : change.after
         guard let hash = state.headHash else { return false }
         let soft = change.isCommit, switched = change.switchedBranch
         return await perform(title, recordsUndo: false) { client in
@@ -59,6 +60,15 @@ extension RepositoryStore {
                 try await client.switchTo(branch: branch)
             } else {
                 try await client.switchDetached(hash)
+            }
+            // The action also moved the branch it switched to.
+            guard switched, let old = change.movedFrom, let branch = change.after.branch, let new = change.after.headHash else { return }
+            if isUndoing {
+                try await client.moveBranch(branch, to: old, from: new)
+            } else if try await client.resolve("HEAD") == old {
+                try await client.moveHead(to: new, keepingIndex: false)
+            } else {
+                throw GitError(command: "", message: tr("La rama «\(branch)» ha cambiado desde entonces, así que se queda como está."))
             }
         }
     }

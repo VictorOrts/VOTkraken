@@ -11,6 +11,16 @@ extension RepositoryStore {
         return nil
     }
 
+    /// Where a branch was pushed, when it is not the repository of the pull requests.
+    func fork(of branch: Branch) -> ForgeRepository? {
+        // A remote may have slashes in its name, and be the beginning of another's.
+        guard let target = forgeRemote?.repository, let upstream = branch.upstream,
+              let remote = remotes.filter({ upstream.hasPrefix($0.name + "/") }).max(by: { $0.name.count < $1.name.count }),
+              let source = ForgeRepository(address: remote.address),
+              source.kind == target.kind, source.host == target.host, !source.isSame(as: target) else { return nil }
+        return source
+    }
+
     var forge: (any Forge)? {
         if let testForge { return testForge }
         return forgeRemote?.repository.signedInClient()
@@ -129,7 +139,7 @@ extension RepositoryStore {
         guard let forge, let branch = currentBranch else { return nil }
         var pull: PullRequest?
         _ = await attempt {
-            pull = try await forge.createPullRequest(title: title, body: body, head: branch.name, base: base, draft: draft)
+            pull = try await forge.createPullRequest(title: title, body: body, head: branch.name, fork: fork(of: branch), base: base, draft: draft)
             await loadPullRequests()
         }
         return pull
@@ -204,11 +214,7 @@ extension RepositoryStore {
                   let new = suggestion.apply(to: text, reviewed: old) else {
                 throw GitError(command: "", message: tr("El archivo ha cambiado y ya no se sabe dónde va la sugerencia."))
             }
-            // In place, to keep the file's permissions.
-            let handle = try FileHandle(forWritingTo: client.root.appendingPathComponent(path))
-            try handle.truncate(atOffset: 0)
-            try handle.write(contentsOf: Data(new.utf8))
-            try handle.close()
+            try client.overwrite(path, with: Data(new.utf8))
         }
     }
 
@@ -358,7 +364,8 @@ extension RepositoryStore {
         var base = remote.map { String(target.dropFirst($0.count + 1)) } ?? target
         return tips.map { branch, subject in
             defer { base = branch.name }
-            let pull = pullRequests?.first { $0.isOpen && $0.head.ref == branch.name && $0.isFrom(repository) }
+            let fork = fork(of: branch)
+            let pull = pullRequests?.first { $0.isOpen && $0.head.ref == branch.name && (fork.map($0.isFrom(fork:)) ?? $0.isFrom(repository)) }
             return StackEntry(branch: branch, base: base, subject: subject, pull: pull)
         }
     }
@@ -377,7 +384,7 @@ extension RepositoryStore {
                 if let pull = entry.pull {
                     if pull.base.ref != entry.base { try await forge.edit(.pullRequest(pull), ItemEdit(base: entry.base)) }
                 } else {
-                    _ = try await forge.createPullRequest(title: entry.subject, body: "", head: entry.branch.name, base: entry.base, draft: false)
+                    _ = try await forge.createPullRequest(title: entry.subject, body: "", head: entry.branch.name, fork: fork(of: entry.branch), base: entry.base, draft: false)
                 }
             }
             await loadPullRequests(ItemQuery())
@@ -398,6 +405,6 @@ extension GitClient {
 
     /// All or none, and never over commits we have not seen.
     func pushStack(_ branches: [String], to remote: String) async throws {
-        try await GitRunner.run(["push", "--progress", "--atomic", "--force-with-lease", "-u", remote] + branches, in: root, onProgress: onProgress)
+        try await GitRunner.run(["push", "--progress", "--atomic", "--force-with-lease", "--force-if-includes", "-u", remote] + branches, in: root, onProgress: onProgress)
     }
 }

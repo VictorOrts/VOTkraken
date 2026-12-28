@@ -295,7 +295,7 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
 
     @Test func saysWhyGitHubRejectsAPullRequest() async throws {
         let error = await #expect(throws: ForgeError.self) {
-            try await client().createPullRequest(title: "x", body: "", head: "rama", base: "main", draft: false)
+            try await client().createPullRequest(title: "x", body: "", head: "rama", fork: nil, base: "main", draft: false)
         }
         #expect(error?.message == "Validation Failed: No commits between main and rama, head invalid, otro")
     }

@@ -35,7 +35,16 @@ struct PullRequest: Identifiable, Hashable, Decodable, Sendable {
 
     /// Whether its branch lives in this repository and not in a fork.
     func isFrom(_ repository: ForgeRepository) -> Bool {
-        sourceAddress == nil && (head.label.map { $0.hasPrefix(repository.owner + ":") } ?? true)
+        sourceAddress == nil && (head.label.map { $0.lowercased().hasPrefix(repository.owner.lowercased() + ":") } ?? true)
+    }
+
+    /// Whether its branch lives in this fork. GitLab only says that it comes from some fork, and that is not enough.
+    func isFrom(fork: ForgeRepository) -> Bool {
+        switch fork.kind {
+        case .gitHub: head.label?.lowercased() == "\(fork.owner):\(head.ref)".lowercased()
+        case .gitLab: false
+        case .bitbucket: sourceAddress.flatMap { ForgeRepository(address: $0) }?.isSame(as: fork) == true
+        }
     }
 }
 

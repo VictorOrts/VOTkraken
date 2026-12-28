@@ -152,9 +152,12 @@ struct GitHubClient: Forge {
 
     // MARK: Pull requests
 
-    func createPullRequest(title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
-        struct Payload: Encodable { let title, body, head, base: String; let draft: Bool }
-        return try await http.post("pulls", Payload(title: title, body: body, head: head, base: base, draft: draft))
+    func createPullRequest(title: String, body: String, head: String, fork: ForgeRepository?, base: String, draft: Bool) async throws -> PullRequest {
+        struct Payload: Encodable { let title, body, head: String; let headRepo: String?; let base: String; let draft: Bool }
+        // Two repositories of one owner need the name too.
+        let name = fork.flatMap { $0.owner.lowercased() == repository.owner.lowercased() ? String($0.path.dropFirst($0.owner.count + 1)) : nil }
+        return try await http.post("pulls", Payload(title: title, body: body, head: fork.map { "\($0.owner):\(head)" } ?? head, headRepo: name,
+                                                    base: base, draft: draft))
     }
 
     func submitReview(_ pull: PullRequest, commit: String, verdict: ReviewVerdict, body: String, comments: [ReviewComment],

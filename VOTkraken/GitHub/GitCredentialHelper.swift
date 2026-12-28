@@ -3,6 +3,8 @@ import Synchronization
 
 /// Lets git use the session of the app for github.com or gitlab.com when the Mac has no other credentials for it.
 /// Git asks this same program, which reads the keychain: the token is never in arguments, variables or files.
+/// Like `gh auth token`, it answers to any program of the same user. That is not a barrier it could hold: such a program
+/// can also choose which git the app runs.
 enum GitCredentialHelper {
     static let flag = "--git-credential"
     private static let commands: Set<String> = ["fetch", "pull", "push", "clone", "submodule", "lfs"]

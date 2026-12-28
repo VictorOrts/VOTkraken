@@ -42,9 +42,13 @@ enum TokenStore {
 
     @discardableResult
     static func save(_ token: String, for host: String) -> Bool {
-        SecItemDelete(query(host) as CFDictionary)
-        guard !token.isEmpty else { return true }
-        let item = query(host).merging([kSecValueData as String: Data(token.utf8)]) { $1 }
-        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+        guard !token.isEmpty else {
+            return [errSecSuccess, errSecItemNotFound].contains(SecItemDelete(query(host) as CFDictionary))
+        }
+        // Changed in place: deleting it first would lose the old one if the new one cannot be added.
+        let value = [kSecValueData as String: Data(token.utf8)]
+        let status = SecItemUpdate(query(host) as CFDictionary, value as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
+        return SecItemAdd(query(host).merging(value) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 }

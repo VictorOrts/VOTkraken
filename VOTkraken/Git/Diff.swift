@@ -69,26 +69,47 @@ struct FileDiff: Equatable, Sendable {
     /// A patch with only the chosen lines. Skipped changes must match the side the patch is applied to:
     /// the old one when applying forwards, the new one when reversing.
     func patch(for hunk: DiffHunk, lines selected: Set<DiffLine.ID>, reverse: Bool) -> Data {
-        var body = Data(), old = 0, new = 0, keptPrevious = true
+        struct Row {
+            let kind: DiffLine.Kind
+            let content: Data
+            /// What git says after a line without a line break.
+            var note: Data?
+        }
+        var rows: [Row] = [], keptPrevious = true
         for line in hunk.lines {
-            var raw = line.raw
             switch line.kind {
             case .note:
-                if keptPrevious { body += raw + [0x0a] }
+                if keptPrevious, !rows.isEmpty { rows[rows.count - 1].note = line.raw }
                 continue
-            case .context:
-                old += 1; new += 1
-            case .added where selected.contains(line.id):
-                new += 1
-            case .removed where selected.contains(line.id):
-                old += 1
             case .added, .removed:
-                guard (line.kind == .added) == reverse else { keptPrevious = false; continue }
-                raw = [UInt8(ascii: " ")] + raw.dropFirst()
-                old += 1; new += 1
+                let isSelected = selected.contains(line.id)
+                keptPrevious = isSelected || (line.kind == .added) == reverse
+                if keptPrevious { rows.append(Row(kind: isSelected ? line.kind : .context, content: line.raw.dropFirst())) }
+            case .context:
+                keptPrevious = true
+                rows.append(Row(kind: .context, content: line.raw.dropFirst()))
             }
-            keptPrevious = true
-            body += raw + [0x0a]
+        }
+
+        // The side that comes out. Only its last line may lack a line break; git would join any other with the next one.
+        let result = reverse ? DiffLine.Kind.removed : .added
+        let last = rows.lastIndex { $0.kind == .context || $0.kind == result }
+        var body = Data(), old = 0, new = 0
+        func write(_ kind: DiffLine.Kind, _ content: Data, _ note: Data?) {
+            if kind != .added { old += 1 }
+            if kind != .removed { new += 1 }
+            body += [UInt8(ascii: kind == .added ? "+" : kind == .removed ? "-" : " ")] + content + [0x0a]
+            if let note { body += note + [0x0a] }
+        }
+        for (index, row) in rows.enumerated() {
+            guard row.note != nil, index != last, row.kind == .context || row.kind == result else {
+                write(row.kind, row.content, row.note)
+                continue
+            }
+            // The same line on both sides, now with its line break on the one that comes out.
+            if row.kind == .context, !reverse { write(.removed, row.content, row.note) }
+            write(result, row.content, nil)
+            if row.kind == .context, reverse { write(.added, row.content, row.note) }
         }
         let start = Self.hunkRange(hunk.header) ?? (1, 0, 1, 0)
         return header + Data("@@ -\(start.0),\(old) +\(start.2),\(new) @@\n".utf8) + body

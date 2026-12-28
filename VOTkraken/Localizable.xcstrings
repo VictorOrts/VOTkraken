@@ -8610,12 +8610,12 @@
         }
       }
     },
-    "Reescribe la historia remota. Git lo rechazará si alguien envió commits que aún no has visto.": {
+    "Reescribe la historia remota. Git lo rechazará si allí hay commits que tu rama nunca ha tenido.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rewrites the remote history. Git will refuse if someone pushed commits you have not seen."
+            "value": "Rewrites the remote history. Git will reject it if there are commits there that your branch never had."
           }
         }
       }
@@ -11253,6 +11253,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Useful with stacked branches (--update-refs)"
+          }
+        }
+      }
+    },
+    "«%@» pasa por un enlace simbólico, así que no se escribe en él.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” goes through a symbolic link, so it is not written to."
+          }
+        }
+      }
+    },
+    "¿Confías en «%@»?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do you trust “%@”?"
+          }
+        }
+      }
+    },
+    "Este repositorio trae programas propios, y git los ejecuta en tu Mac al usarlo, incluso solo con abrirlo. Ábrelo únicamente si sabes de dónde viene.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This repository brings its own programs, and git runs them on your Mac when you use it, even just by opening it. Open it only if you know where it comes from."
+          }
+        }
+      }
+    },
+    "No abrir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t open"
+          }
+        }
+      }
+    },
+    "Confiar y abrir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trust and open"
+          }
+        }
+      }
+    },
+    "La rama «%@» ha cambiado desde entonces, así que se queda como está.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branch “%@” has changed since then, so it stays as it is."
           }
         }
       }

@@ -37,6 +37,11 @@ import Testing
         #expect(Suggestion(comment("```swift\nx\n```", line: 3)) == nil)
         #expect(Suggestion(comment("```suggestion\nx\n```", line: nil)) == nil)
         #expect(Suggestion(comment("```suggestion\nx\n```", line: 3, side: "LEFT")) == nil)
+        // Anyone can write these, and they must not stop the app.
+        for range in ["-0+9223372036854775807", "-9223372036854775807+0", "-3+0", "-99999999999999999999+0"] {
+            #expect(Suggestion(comment("```suggestion:\(range)\nx\n```", line: 3)) == nil, "\(range)")
+        }
+        #expect(Suggestion(comment("```suggestion\nx\n```", line: 0)) == nil)
     }
 
     @Test func appliesOnlyWhereItBelongs() throws {

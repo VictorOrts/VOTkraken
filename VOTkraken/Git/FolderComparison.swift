@@ -77,7 +77,8 @@ struct FolderComparison: Equatable, Sendable {
 
     /// Without what git ignores, when it is a repository.
     private static func files(in folder: URL) async throws -> Set<String> {
-        if let output = try? await GitRunner.run(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: folder) {
+        // Any folder can be compared, trusted or not, so its settings run nothing.
+        if let output = try? await GitRunner.run(["-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: folder) {
             let paths = output.fields(separatedBy: 0).filter { !$0.isEmpty && size(folder.appendingPathComponent($0)) != nil }
             if !paths.isEmpty { return Set(paths) }
         }

@@ -351,12 +351,4 @@ extension GitClient {
             return comparison
         }.value)
     }
-
-    /// In place, to keep the file's permissions.
-    func overwrite(_ path: String, with data: Data) throws {
-        let handle = try FileHandle(forWritingTo: url(path))
-        try handle.truncate(atOffset: 0)
-        try handle.write(contentsOf: data)
-        try handle.close()
-    }
 }
