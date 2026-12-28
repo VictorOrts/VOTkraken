@@ -50,11 +50,34 @@ import Testing
 
 @Suite struct WatchTests {
     @Test func announcesOnlyNews() {
-        let old = ForgeWatch(reviews: [1: "uno"], checks: [5: .running, 6: .failed, 7: .running], titles: [5: "cinco", 6: "seis", 7: "siete"])
-        let new = ForgeWatch(reviews: [1: "uno", 2: "dos"], checks: [5: .passed, 6: .failed, 7: .running, 8: .failed], titles: old.titles)
+        let old = ForgeWatch(reviews: [1: "uno"], checks: [5: .running, 6: .failed, 7: .running],
+                             titles: [5: "cinco", 6: "seis", 7: "siete"], heads: [5: "a", 6: "b", 7: "c"])
+        let new = ForgeWatch(reviews: [1: "uno", 2: "dos"], checks: [5: .passed, 6: .failed, 7: .running], titles: old.titles, heads: old.heads)
         let events = new.events(since: old, repository: "o/r")
         #expect(events.map(\.body) == ["#2 dos", "#5 cinco"])
+        #expect(events.map(\.number) == [2, 5])
         #expect(new.events(since: new, repository: "o/r").isEmpty)
+    }
+
+    @Test func announcesChecksThatFinishBetweenTwoLooks() {
+        func numbers(_ new: ForgeWatch, since old: ForgeWatch) -> [Int] { new.events(since: old, repository: "o/r").map(\.number) }
+        let old = ForgeWatch(checks: [1: .passed], heads: [1: "a", 2: "b"], unread: [3])
+        // Another commit with the same result, the first checks of a commit, and a new pull request.
+        #expect(numbers(ForgeWatch(checks: [1: .passed], heads: [1: "z"]), since: old) == [1])
+        #expect(numbers(ForgeWatch(checks: [2: .failed], heads: [2: "b"]), since: old) == [2])
+        #expect(numbers(ForgeWatch(checks: [4: .passed], heads: [4: "d"]), since: old) == [4])
+        // Run again on the same commit.
+        #expect(numbers(ForgeWatch(checks: [1: .failed], heads: [1: "a"]), since: old) == [1])
+        // They could not be read before, so they may be old.
+        #expect(numbers(ForgeWatch(checks: [3: .passed], heads: [3: "c"]), since: old).isEmpty)
+        #expect(numbers(ForgeWatch(checks: [4: .running], heads: [4: "d"]), since: old).isEmpty)
+    }
+
+    @Test func alertsRememberWhatToOpen() throws {
+        let folder = URL(fileURLWithPath: "/tmp/mi repo")
+        let target = try #require(Notifier.target(of: Notifier.info(folder: folder, number: 7)))
+        #expect(target.folder == folder && target.number == 7)
+        #expect(Notifier.target(of: [:]) == nil)
     }
 }
 

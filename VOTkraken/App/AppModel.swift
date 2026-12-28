@@ -112,6 +112,14 @@ final class AppModel {
         NSApp.activate()
     }
 
+    /// From an alert.
+    func openPullRequest(_ number: Int, in folder: URL) async {
+        NSApp.activate()
+        await open(folder)
+        guard let store = repositories.first(where: { $0.id.path == folder.path }) else { return }
+        await store.openPullRequest(number)
+    }
+
     func chooseRepository() {
         guard let folder = Self.chooseFolder(prompt: tr("Abrir")) else { return }
         Task { await open(folder) }
@@ -196,10 +204,12 @@ final class AppModel {
         var known: [URL: ForgeWatch] = [:]
         while !Task.isCancelled {
             for store in repositories {
+                // A tab that has not been shown yet does not know its remotes.
+                if !store.hasLoaded { await store.refresh(reportingErrors: false) }
                 guard let forge = store.forge, let name = store.forgeRemote?.repository.path,
-                      let user = try? await forge.currentUser(), let now = try? await ForgeWatch(forge, user: user) else { continue }
+                      let user = try? await forge.currentUser(), let now = try? await ForgeWatch(forge, user: user, after: known[store.id]) else { continue }
                 if let old = known[store.id] {
-                    for event in now.events(since: old, repository: name) { await Notifier.send(event) }
+                    for event in now.events(since: old, repository: name) { await Notifier.send(event, folder: store.id) }
                 }
                 known[store.id] = now
             }

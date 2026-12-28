@@ -61,10 +61,10 @@
 - [x] Ocultar y aislar ramas en el grafo
 - [x] Aviso de conflictos antes de fusionar con la rama principal
 - [x] Revisión de una rama con comentarios por línea, archivos vistos y exportación a Markdown
-- [~] Pull requests de GitHub: lista, checks, revisión y creación (creación y fusión probadas con una cuenta real; el resto, con respuestas simuladas)
-- [~] Ver y responder los comentarios que ya tiene una pull request (falta con un token real)
-- [~] Fusionar una pull request: merge, squash o rebase (merge y squash probados con una cuenta real)
-- [~] Issues de GitHub: lista, creación y rama desde una issue (falta con un token real)
+- [~] Pull requests de GitHub: lista, checks, revisión y creación (probadas con una cuenta real; falta ver checks reales, y aprobar o pedir cambios desde una segunda cuenta)
+- [x] Ver y responder los comentarios que ya tiene una pull request (probado en GitHub con una cuenta real)
+- [x] Fusionar una pull request: merge, squash o rebase (probado en GitHub con una cuenta real)
+- [x] Issues de GitHub: lista, creación y rama desde una issue (probado con una cuenta real)
 - [~] GitLab y Bitbucket (lectura comprobada con repositorios públicos; falta escribir con un token real)
 - [x] Grafo: columnas configurables y búsqueda por mensaje, autor, archivo o contenido
 - [~] Pull requests apiladas (ramas y push con test; falta crear las pull requests con un token real)
@@ -97,8 +97,8 @@ Uso diario
 
 GitHub
 - [x] Buscar y paginar más allá de 100 pull requests e issues
-- [~] Editar etiquetas, revisores y asignados; cerrar y reabrir issues
-- [~] Marcar hilos como resueltos (falta con un token real) y aplicar sugerencias de código (con test)
+- [~] Editar etiquetas, revisores y asignados; cerrar y reabrir issues (probado en GitHub; faltan los revisores, que piden una segunda cuenta)
+- [x] Marcar hilos como resueltos (probado en GitHub con una cuenta real) y aplicar sugerencias de código (con test)
 - [~] Ver los registros de los checks que fallan
 - [~] GitHub Enterprise
 - [~] Notificaciones de revisiones pedidas y checks terminados
@@ -161,7 +161,7 @@ Rendimiento y calidad
 - [x] Una fusión con conflictos abre la pantalla para resolverlos, en vez de un error
 - [x] Aviso al preparar un archivo que aún tiene marcas de conflicto
 - [x] Acciones del rebase interactivo explicadas en español
-- [~] Tras fusionar una pull request: volver a la rama base, actualizarla y eliminar la rama local
+- [x] Tras fusionar una pull request: volver a la rama base, actualizarla y eliminar la rama local
 - [x] Instalador que deja la app en Aplicaciones y borra la versión anterior y lo compilado
 - [x] Idioma de la app (español o inglés) desde Ajustes, sin depender del idioma del Mac
 - [x] App instalada firmada con el certificado de desarrollo
