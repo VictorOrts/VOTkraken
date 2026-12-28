@@ -101,10 +101,14 @@ import Testing
         #expect(try await subjects() == ["local", "tres", "dos", "uno"])
         try await client.push()
 
-        // The lease protects commits this clone has not seen.
+        // Commits this branch never had are protected, also once fetched.
         try await other.commit(message: "reescrito", amend: true)
         await #expect(throws: GitError.self) { try await other.forcePush() }
         try await other.fetch()
+        await #expect(throws: GitError.self) { try await other.forcePush() }
+        // After bringing them, rewriting them is a choice.
+        try await other.pull(.rebase)
+        try await other.commit(message: "reescrito otra vez", amend: true)
         try await other.forcePush()
 
         try await client.createBranch("temporal", at: nil)
@@ -245,6 +249,77 @@ import Testing
         #expect(store.undoTitle == nil)
     }
 
+    /// Merging into another branch switches to it and moves it: undoing takes back both.
+    @Test func undoAndRedoMoveTheBranchThatWasNotCurrent() async throws {
+        let base = try await commit("base", ["f.txt": "1\n"])
+        try await client.createBranch("rama", at: nil)
+        try await commit("dos", ["g.txt": "2\n"])
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.merge("rama", into: "main", mode: .commit)
+        let merge = try #require(store.status.headHash)
+        #expect(store.status.branch == "main" && merge != base)
+        func main() async throws -> String { try await client.resolve("refs/heads/main") }
+
+        await store.undo()
+        #expect(store.status.branch == "rama")
+        #expect(try await main() == base)
+        await store.redo()
+        #expect(store.status.branch == "main" && store.status.isClean)
+        #expect(try await main() == merge)
+        #expect(FileManager.default.fileExists(atPath: client.root.appendingPathComponent("g.txt").path))
+
+        // Moved elsewhere after undoing: it stays where it is.
+        await store.undo()
+        try await GitRunner.run(["update-ref", "refs/heads/main", "rama"], in: client.root)
+        let moved = try await main()
+        await store.redo()
+        #expect(store.errorMessage != nil)
+        #expect(try await main() == moved)
+    }
+
+    /// Someone else's commit that a fetch brought must survive, and our own rewritten ones must not get in the way.
+    @Test func forcePushRespectsWhatWasOnlyFetched() async throws {
+        try await commit("base", ["f.txt": "1\n"])
+        let server = folder.appendingPathComponent("servidor.git"), other = folder.appendingPathComponent("otro")
+        try await GitRunner.run(["init", "--bare", "-b", "main", server.path], in: folder)
+        try await client.addRemote(Remote(name: "origin", address: server.path))
+        try await client.push(branch: "main", settingUpstreamOn: "origin")
+        try await client.commit(message: "base, otra vez", amend: true)
+        try await client.forcePush()
+        try await client.commit(message: "base, y otra", amend: true)
+        try await client.pushStack(["main"], to: "origin")
+
+        try await GitRunner.run(["clone", server.path, other.path], in: folder)
+        try await Self.configure(other)
+        try await commit("ajeno", ["g.txt": "2\n"], in: try await GitClient.open(other))
+        try await GitRunner.run(["push"], in: other)
+        try await GitRunner.run(["fetch"], in: client.root)
+        try await client.commit(message: "mío", amend: true)
+        await #expect(throws: GitError.self) { try await client.forcePush() }
+        await #expect(throws: GitError.self) { try await client.pushStack(["main"], to: "origin") }
+        #expect(try await GitRunner.run(["log", "-1", "--format=%s", "main"], in: server).trimmedString == "ajeno")
+    }
+
+    @Test func keepsWhatIsWrittenWhileCommitting() async throws {
+        try await commit("base", ["f.txt": "1\n"])
+        let hook = client.root.appendingPathComponent(".git/hooks/pre-commit")
+        try Data("#!/bin/sh\nsleep 1\n".utf8).write(to: hook)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+        try Data("2\n".utf8).write(to: client.root.appendingPathComponent("f.txt"))
+        let store = RepositoryStore(client: client)
+        await store.refresh()
+        await store.stage(store.status.unstaged)
+        store.commitMessage = "dos"
+        let commit = Task { await store.commit() }
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(store.isBusy)
+        store.commitMessage = "lo siguiente"
+        await commit.value
+        #expect(try await subjects() == ["dos", "base"])
+        #expect(store.commitMessage == "lo siguiente")
+    }
+
     // MARK: Files
 
     @Test func historyFollowsRenamesAndBlameSeesLocalEdits() async throws {
@@ -297,6 +372,38 @@ import Testing
         current = try await diff(.unstaged)
         try await client.discardFromWorkingTree(current.patch(for: current.hunks[0]))
         #expect(try read("f.txt") == "a\nB\nc\n")
+    }
+
+    /// Every choice of lines, both ways, compared with joining them by hand.
+    @Test(arguments: [("a\nb", "a\nc"), ("a\nb", "a\nb\nc\n"), ("a\nb\nc", "a\nB"), ("a\r\nb", "a\r\nb\r\nc"), ("a\nb\n", "a\nb"), ("a", "b\nc\nd"),
+                      ("a\nb\nc\n", "x\nb\ny")])
+    func partialPatchesNeverJoinLines(old: String, new: String) async throws {
+        try await commit("base", ["f.txt": old])
+        try Data(new.utf8).write(to: client.root.appendingPathComponent("f.txt"))
+        let file = try #require(try await client.status().unstaged.first)
+        let diff = try await client.diff(FileSelection(file: file, source: .unstaged))
+        let hunk = try #require(diff.hunks.first), changed = hunk.lines.filter { $0.kind == .added || $0.kind == .removed }.map(\.id)
+        #expect(diff.hunks.count == 1)
+        func index() async throws -> String { String(decoding: try await GitRunner.run(["show", ":f.txt"], in: client.root), as: UTF8.self) }
+
+        for choice in 1..<(1 << changed.count) {
+            let chosen = Set(changed.enumerated().filter { choice >> $0.offset & 1 == 1 }.map(\.element))
+            for reverse in [false, true] {
+                var kept: [(text: Data, endsFile: Bool)] = [], keptPrevious = false
+                for line in hunk.lines {
+                    if line.kind == .note {
+                        if keptPrevious { kept[kept.count - 1].endsFile = true }
+                        continue
+                    }
+                    keptPrevious = line.kind == .context || chosen.contains(line.id) == ((line.kind == .added) != reverse)
+                    if keptPrevious { kept.append((line.raw.dropFirst(), false)) }
+                }
+                let expected = kept.enumerated().map { String(decoding: $1.text, as: UTF8.self) + ($1.endsFile && $0 == kept.count - 1 ? "" : "\n") }.joined()
+                if reverse { try await GitRunner.run(["add", "f.txt"], in: client.root) } else { try await GitRunner.run(["reset", "-q", "f.txt"], in: client.root) }
+                try await client.applyToIndex(diff.patch(for: hunk, lines: chosen, reverse: reverse), reverse: reverse)
+                #expect(try await index() == expected, "\(chosen) \(reverse)")
+            }
+        }
     }
 
     // MARK: Conflicts

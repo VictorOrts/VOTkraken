@@ -33,6 +33,7 @@ final class AppModel {
 
     private static let groupsKey = "repositoryGroups"
     private var closed: [URL] = []
+    private let trust = RepositoryTrust()
     /// What git is doing in any tab, to warn before quitting.
     var workInProgress: String? {
         isWorking ? tr("Clonar repositorio") : repositories.lazy.compactMap { store in store.activity.map { "\($0) (\(store.name))" } }.first
@@ -46,6 +47,9 @@ final class AppModel {
     init() {
         recents = UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? []
         groups = UserDefaults.standard.data(forKey: Self.groupsKey).flatMap { try? JSONDecoder().decode([RepositoryGroup].self, from: $0) } ?? []
+        // The unit test host shares the user's preferences.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        trust.start(with: recents + groups.flatMap(\.paths) + (UserDefaults.standard.stringArray(forKey: Self.openKey) ?? []))
     }
 
     /// Creates the group if there is none with that name.
@@ -88,10 +92,13 @@ final class AppModel {
         }
     }
 
-    func open(_ folder: URL) async {
+    /// `isOurs` when the app has just cloned or created it.
+    func open(_ folder: URL, isOurs: Bool = false) async {
         do {
             let client = try await GitClient.open(folder)
             if !repositories.contains(where: { $0.id == client.root }) {
+                // Before anything else: even asking for the status may run what the repository says.
+                guard try await trust.allows(client, isOurs: isOurs) else { return }
                 if try await client.partialState().isOnDemand { await GitCredentialHelper.prepare(in: client.root) }
                 repositories.append(RepositoryStore(client: client))
                 saveOpenRepositories()
@@ -144,7 +151,7 @@ final class AppModel {
         var failure: String?
         do { try await new.create() } catch { failure = error.localizedDescription }
         // Without a name or an email git makes the repository but not the commit: open it all the same.
-        if await NewRepository.existing(in: new.folder).isRepository { await open(new.folder) }
+        if await NewRepository.existing(in: new.folder).isRepository { await open(new.folder, isOurs: true) }
         if let failure { errorMessage = failure }
     }
 
@@ -162,7 +169,7 @@ final class AppModel {
             cloneProgress = nil
         }
         do {
-            await open(try await task.value)
+            await open(try await task.value, isOurs: true)
             if options.choosesFolders {
                 // Two sheets cannot swap in the same update.
                 Task { try? await Task.sleep(for: .milliseconds(600)); selected?.sheet = .partial }

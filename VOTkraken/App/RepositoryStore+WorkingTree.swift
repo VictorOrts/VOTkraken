@@ -76,7 +76,8 @@ extension RepositoryStore {
         let shouldPush = pushing && canPushAfterCommit
         let message = commitMessage, amend = isAmending
         if await perform(tr("Creando commit"), isCommit: true, { try await $0.commit(message: message, amend: amend) }) {
-            commitMessage = ""
+            // Hooks may take a while: what was written meanwhile is for the next commit.
+            if commitMessage == message { commitMessage = "" }
             replacedMessage = nil
             isAmending = false
             if shouldPush { await push() }
@@ -158,7 +159,7 @@ extension RepositoryStore {
         }
         confirmation = Confirmation(
             title: tr("¿Forzar el push a «\(upstream)»?"),
-            message: tr("Reescribe la historia remota. Git lo rechazará si alguien envió commits que aún no has visto."),
+            message: tr("Reescribe la historia remota. Git lo rechazará si allí hay commits que tu rama nunca ha tenido."),
             button: tr("Forzar push")
         ) { await self.perform(tr("Force push")) { try await $0.forcePush() } }
     }

@@ -168,11 +168,17 @@ private struct IssueComments: View {
 struct MarkdownText: View {
     let text: String
 
-    private var styled: AttributedString {
+    /// Anyone can write a comment, and a link may also point to a file, a program or another app. Only those of the web and mail stay.
+    static func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        func inline(_ text: String) -> AttributedString {
-            (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        guard var result = try? AttributedString(markdown: text, options: options) else { return AttributedString(text) }
+        for (link, range) in result.runs[\.link] {
+            if let link, !link.isWeb, link.scheme?.lowercased() != "mailto" { result[range].link = nil }
         }
+        return result
+    }
+
+    private var styled: AttributedString {
         var result = AttributedString(), isCode = false
         for (index, line) in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").enumerated() {
             if index > 0 { result += AttributedString("\n") }
@@ -183,13 +189,13 @@ struct MarkdownText: View {
                 code.font = .body.monospaced()
                 result += code
             } else if let heading = line.wholeMatch(of: /#{1,6} +(.+)/) {
-                var title = inline(String(heading.output.1))
+                var title = Self.inline(String(heading.output.1))
                 title.font = .headline
                 result += title
             } else if let bullet = line.wholeMatch(of: /(\s*)[-*] +(.+)/) {
-                result += AttributedString(bullet.output.1 + "• ") + inline(String(bullet.output.2))
+                result += AttributedString(bullet.output.1 + "• ") + Self.inline(String(bullet.output.2))
             } else {
-                result += inline(line)
+                result += Self.inline(line)
             }
         }
         return result

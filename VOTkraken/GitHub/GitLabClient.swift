@@ -11,11 +11,14 @@ struct GitLabClient: Forge {
          freshToken: (@Sendable () async throws -> String?)? = nil) {
         self.repository = repository
         root = "https://\(repository.host)/api/v4/"
-        let project = repository.path.replacingOccurrences(of: "/", with: "%2F")
+        let project = Self.id(of: repository)
         // Unlike PRIVATE-TOKEN, it takes both the tokens typed by hand and those of signing in.
         let headers = token.flatMap { $0.isEmpty ? nil : ["Authorization": "Bearer \($0)"] } ?? [:]
         http = ForgeHTTP(kind: .gitLab, base: "\(root)projects/\(project)/", headers: headers, session: session, freshToken: freshToken)
     }
+
+    /// The path works as an identifier, in a single piece.
+    private static func id(of repository: ForgeRepository) -> String { repository.path.replacingOccurrences(of: "/", with: "%2F") }
 
     private struct User: Decodable {
         let id: Int
@@ -135,10 +138,18 @@ struct GitLabClient: Forge {
 
     // MARK: Merge requests
 
-    func createPullRequest(title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
-        let created: MergeRequest = try await http.post("merge_requests", [
-            "title": draft ? "Draft: \(title)" : title, "description": body, "source_branch": head, "target_branch": base,
-        ])
+    func createPullRequest(title: String, body: String, head: String, fork: ForgeRepository?, base: String, draft: Bool) async throws -> PullRequest {
+        struct Project: Decodable { let id: Int }
+        struct Payload: Encodable { let title, description, sourceBranch, targetBranch: String; let targetProjectId: Int? }
+        // GitLab takes it in the project of the branch, which says where it goes.
+        var address = "merge_requests", target: Int?
+        if let fork {
+            let project: Project = try await http.get("\(root)projects/\(Self.id(of: repository))")
+            target = project.id
+            address = "\(root)projects/\(Self.id(of: fork))/merge_requests"
+        }
+        let created: MergeRequest = try await http.post(address, Payload(title: draft ? "Draft: \(title)" : title, description: body,
+                                                                         sourceBranch: head, targetBranch: base, targetProjectId: target))
         return created.shared
     }
 

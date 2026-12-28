@@ -117,7 +117,7 @@ private struct PullRequestRow: View {
                                     if run.logID != nil {
                                         Button("Ver registro") { showsChecks = false; Task { await store.showLog(of: run) } }.controlSize(.small)
                                     }
-                                    if let url = run.url { Link("Abrir", destination: url) }
+                                    if let url = run.url, url.isWeb { Link("Abrir", destination: url) }
                                 }
                             }
                         }

@@ -114,12 +114,13 @@ struct BitbucketClient: Forge {
 
     func log(of check: CheckRun) async throws -> String { "" }
 
-    func createPullRequest(title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest {
+    func createPullRequest(title: String, body: String, head: String, fork: ForgeRepository?, base: String, draft: Bool) async throws -> PullRequest {
         struct Name: Encodable { let name: String }
-        struct Side: Encodable { let branch: Name }
+        struct Repository: Encodable { let fullName: String }
+        struct Side: Encodable { let branch: Name; var repository: Repository? }
         struct Payload: Encodable { let title, description: String; let source, destination: Side; let draft: Bool }
         let created: Pull = try await http.post("pullrequests", Payload(
-            title: title, description: body, source: Side(branch: Name(name: head)), destination: Side(branch: Name(name: base)), draft: draft))
+            title: title, description: body, source: Side(branch: Name(name: head), repository: fork.map { Repository(fullName: $0.path) }), destination: Side(branch: Name(name: base)), draft: draft))
         return created.shared
     }
 
@@ -159,13 +160,15 @@ struct BitbucketClient: Forge {
             let resolution: Resolution?
         }
         async let reviews = reviews(number)
-        let comments: [Comment] = try await all("pullrequests/\(number)/comments")
-        let parents = Dictionary(uniqueKeysWithValues: comments.map { ($0.id, $0.parent?.id) })
+        // One written while the pages are read moves the rest, and the last of a page comes again in the next.
+        var seen: Set<Int> = []
+        let comments = try await (all("pullrequests/\(number)/comments") as [Comment]).filter { seen.insert($0.id).inserted }
+        let parents = Dictionary(comments.map { ($0.id, $0.parent?.id) }) { first, _ in first }
         var result = await Conversation(reviews: reviews)
         for comment in comments where comment.deleted != true {
             // Replies can be nested; here every one hangs from the first comment.
-            var first = comment.id
-            while let parent = parents[first] ?? nil { first = parent }
+            var first = comment.id, visited: Set<Int> = [comment.id]
+            while let parent = parents[first] ?? nil, visited.insert(parent).inserted { first = parent }
             let isOld = comment.inline?.to == nil
             let shared = PublishedComment(
                 id: comment.id, body: comment.content.raw, user: comment.user?.shared, createdAt: comment.createdOn,

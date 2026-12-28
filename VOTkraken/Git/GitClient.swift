@@ -237,12 +237,29 @@ struct GitClient: Sendable {
     /// Files outside the repository have the whole path.
     func url(_ path: String) -> URL { path.hasPrefix("/") ? URL(fileURLWithPath: path) : root.appendingPathComponent(path) }
 
-    /// Writes in place to keep the file's permissions.
-    func writeResolved(_ data: Data, to path: String) async throws {
-        let handle = try FileHandle(forWritingTo: root.appendingPathComponent(path))
+    /// In place, to keep the file's permissions. Never through a symbolic link of the repository, which may lead to any file of the user.
+    func overwrite(_ path: String, with data: Data) throws {
+        let file = url(path)
+        if !path.hasPrefix("/") {
+            let folder = file.deletingLastPathComponent().resolvingSymlinksInPath().path, top = root.resolvingSymlinksInPath().path
+            guard folder == top || folder.hasPrefix(top + "/") else { throw Self.linkError(path) }
+        }
+        let descriptor = Darwin.open(file.path, O_WRONLY | O_NOFOLLOW)
+        guard descriptor >= 0 else {
+            throw errno == ELOOP ? Self.linkError(path) : POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         try handle.truncate(atOffset: 0)
         try handle.write(contentsOf: data)
         try handle.close()
+    }
+
+    private static func linkError(_ path: String) -> GitError {
+        GitError(command: "", message: tr("«\(path)» pasa por un enlace simbólico, así que no se escribe en él."))
+    }
+
+    func writeResolved(_ data: Data, to path: String) async throws {
+        try overwrite(path, with: data)
         try await git("add", "--", path)
     }
 
@@ -270,6 +287,11 @@ struct GitClient: Sendable {
     /// Moves the current branch without touching uncommitted work; git refuses if it would.
     func moveHead(to hash: String, keepingIndex: Bool) async throws {
         try await git("reset", keepingIndex ? "--soft" : "--keep", hash)
+    }
+
+    /// Moves a branch that is not checked out. Git refuses if it is no longer at `current`.
+    func moveBranch(_ name: String, to hash: String, from current: String) async throws {
+        try await git("update-ref", "-m", "votkraken: undo", "refs/heads/\(name)", hash, current)
     }
 
     /// Commits from HEAD back to `hash`, oldest first. Fails when a merge makes the range non-linear.
@@ -379,8 +401,9 @@ struct GitClient: Sendable {
 
     func push() async throws { try await git("push", "--progress") }
 
-    /// Overwrites the remote branch only if nobody else has pushed since the last fetch.
-    func forcePush() async throws { try await git("push", "--progress", "--force-with-lease") }
+    /// Overwrites the remote branch only if it has nothing that this one never had. The lease alone would accept
+    /// other people's commits as soon as a fetch, even an automatic one, brings them.
+    func forcePush() async throws { try await git("push", "--progress", "--force-with-lease", "--force-if-includes") }
     func push(_ tag: Tag, to remote: String) async throws {
         try await git("push", "--progress", remote, "refs/tags/\(tag.name)")
     }

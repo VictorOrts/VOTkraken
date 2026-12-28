@@ -1075,14 +1075,15 @@ import XCTest
     }
 
     func testWarnsBeforeQuittingWhileGitWorks() throws {
-        // Git runs this as a shell command every time it reads a file to stage, so nothing has to be executable.
-        try git("config", "filter.lento.clean", "sleep 8; cat")
         try write("*.txt filter=lento\n", ".gitattributes")
         try git("add", ".gitattributes")
         try git("commit", "-m", "Filtro lento")
         let app = launch()
         let changes = app.buttons["Cambios"].firstMatch
         wait(for: changes)
+        // Git runs this as a shell command every time it reads a file to stage, so nothing has to be executable.
+        // Once open, because the app asks before opening a repository that brings programs.
+        try git("config", "filter.lento.clean", "sleep 8; cat")
         changes.click()
         try write("dos\n", "b.txt")
         let stage = app.buttons["Preparar todo"].firstMatch

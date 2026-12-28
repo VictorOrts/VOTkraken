@@ -29,6 +29,11 @@ struct ForgeRepository: Hashable, Sendable {
     var owner: String { String(path.prefix { $0 != "/" }) }
     var webURL: URL { URL(string: "https://\(host)/\(path)")! }
 
+    /// Services do not tell capital letters apart, and each remote may be written in its own way.
+    func isSame(as other: ForgeRepository) -> Bool {
+        kind == other.kind && host == other.host && path.lowercased() == other.path.lowercased()
+    }
+
     /// Only for servers we know, so a token never goes anywhere else.
     init?(address: String, custom: [ForgeHost] = ForgeHost.custom) {
         guard let web = WebRemote(address: address)?.base, let host = web.host()?.lowercased() else { return nil }
@@ -38,6 +43,11 @@ struct ForgeRepository: Hashable, Sendable {
               path.wholeMatch(of: kind == .gitLab ? /[\w.-]+(?:\/[\w.-]+)+/ : /[\w.-]+\/[\w.-]+/) != nil else { return nil }
         (self.kind, self.host, self.path) = (kind, host, path)
     }
+}
+
+extension URL {
+    /// Safe to open when others wrote it.
+    var isWeb: Bool { ["http", "https"].contains(scheme?.lowercased()) }
 }
 
 /// What a service lets us do through its API.
@@ -112,7 +122,8 @@ protocol Forge: Sendable {
     func pullRequests(_ query: ItemQuery) async throws -> Page<PullRequest>
     func checks(for pull: PullRequest) async throws -> [CheckRun]
     func log(of check: CheckRun) async throws -> String
-    func createPullRequest(title: String, body: String, head: String, base: String, draft: Bool) async throws -> PullRequest
+    /// `fork` is where the branch is, when it is not in `repository`.
+    func createPullRequest(title: String, body: String, head: String, fork: ForgeRepository?, base: String, draft: Bool) async throws -> PullRequest
     /// Calls `published` for each comment already sent, so a retry does not repeat it.
     func submitReview(_ pull: PullRequest, commit: String, verdict: ReviewVerdict, body: String, comments: [ReviewComment],
                       published: @Sendable (UUID) async -> Void) async throws

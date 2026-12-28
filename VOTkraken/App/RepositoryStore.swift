@@ -65,6 +65,8 @@ struct HeadChange {
     let isCommit: Bool
     /// The result already came from a remote, as after a pull, so undoing it hides nothing published here.
     let cameFromRemote: Bool
+    /// Where the branch switched to was, when the action also moved it: merging into a branch that was not the current one.
+    var movedFrom: String?
 
     var switchedBranch: Bool { before.branch != after.branch }
 }
@@ -544,7 +546,7 @@ final class RepositoryStore: Identifiable {
                          _ work: @escaping @Sendable (GitClient) async throws -> Void) async -> Bool {
         guard activity == nil else { return false }
         activity = title
-        let before = status, operationBefore = operation
+        let before = status, operationBefore = operation, branchesBefore = references.branches
         var client = client
         client.onProgress = { [weak self] line in
             Task { @MainActor in if self?.activity != nil { self?.progress = line } }
@@ -570,8 +572,10 @@ final class RepositoryStore: Identifiable {
         }
         if recordsUndo, operationBefore == nil, operation == nil, before.headHash != nil,
            before.headHash != status.headHash || before.branch != status.branch {
+            let target = before.branch == status.branch ? nil : branchesBefore.first { $0.name == status.branch }?.hash
             undoStack.append(HeadChange(title: title, before: before, after: status, isCommit: isCommit,
-                                         cameFromRemote: references.remoteBranches.contains { $0.hash == status.headHash }))
+                                         cameFromRemote: references.remoteBranches.contains { $0.hash == status.headHash },
+                                         movedFrom: target == status.headHash ? nil : target))
             redoStack = []
         }
         activity = nil

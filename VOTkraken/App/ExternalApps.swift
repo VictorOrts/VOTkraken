@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// Editors and terminals installed on this Mac.
 struct ExternalApp: Identifiable, Hashable {
@@ -36,11 +37,45 @@ struct ExternalApp: Identifiable, Hashable {
 
     @MainActor static func openInEditor(_ url: URL) {
         let id = UserDefaults.standard.string(forKey: editorKey) ?? ""
-        guard let app = editors.first(where: { $0.id == id })?.url else {
-            NSWorkspace.shared.open(url)
+        if let app = editors.first(where: { $0.id == id })?.url {
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
             return
         }
-        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        switch wayToOpen(url) {
+        case .app(let app): NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        case .text: openText(url)
+        case .finder: NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+    }
+
+    enum WayToOpen: Equatable { case app(URL), text, finder }
+
+    /// The app of its type only when that shows the file. For others opening means running or installing it, and
+    /// files of a repository may come from anyone: scripts for Terminal, installers, profiles, Java programs…
+    static func wayToOpen(_ url: URL) -> WayToOpen {
+        let file = url.resolvingSymlinksInPath()
+        let values = try? file.resourceValues(forKeys: [.contentTypeKey, .isRegularFileKey])
+        guard values?.isRegularFile == true else { return .finder }
+        if let app = NSWorkspace.shared.urlForApplication(toOpen: file), !isTerminal(app) {
+            let documents: [UTType] = [.image, .pdf, .audiovisualContent, .spreadsheet, .presentation, .rtf]
+                + ["org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc"].compactMap { UTType($0) }
+            if let type = values?.contentType, documents.contains(where: type.conforms) { return .app(app) }
+            if NSWorkspace.shared.urlsForApplications(toOpen: .plainText).contains(app) { return .app(app) }
+        }
+        return isText(file) ? .text : .finder
+    }
+
+    /// Terminals say in their description that they run the documents they open.
+    private static func isTerminal(_ app: URL) -> Bool {
+        let types = Bundle(url: app)?.infoDictionary?["CFBundleDocumentTypes"] as? [[String: Any]] ?? []
+        return types.contains { $0["CFBundleTypeRole"] as? String == "Shell" }
+    }
+
+    /// As git decides it: without a zero byte at the beginning.
+    private static func isText(_ file: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 8000))?.contains(0) != true
     }
 
     /// For files without extension, which macOS may not know how to open: falls back to TextEdit.
