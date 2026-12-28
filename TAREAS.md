@@ -61,13 +61,13 @@
 - [x] Ocultar y aislar ramas en el grafo
 - [x] Aviso de conflictos antes de fusionar con la rama principal
 - [x] Revisión de una rama con comentarios por línea, archivos vistos y exportación a Markdown
-- [~] Pull requests de GitHub: lista, checks, revisión y creación (probadas con una cuenta real; falta ver checks reales, y aprobar o pedir cambios desde una segunda cuenta)
+- [~] Pull requests de GitHub: lista, checks, revisión y creación (probadas con una cuenta real; falta aprobar o pedir cambios desde una segunda cuenta)
 - [x] Ver y responder los comentarios que ya tiene una pull request (probado en GitHub con una cuenta real)
 - [x] Fusionar una pull request: merge, squash o rebase (probado en GitHub con una cuenta real)
 - [x] Issues de GitHub: lista, creación y rama desde una issue (probado con una cuenta real)
 - [~] GitLab y Bitbucket (lectura comprobada con repositorios públicos; falta escribir con un token real)
 - [x] Grafo: columnas configurables y búsqueda por mensaje, autor, archivo o contenido
-- [~] Pull requests apiladas (ramas y push con test; falta crear las pull requests con un token real)
+- [x] Pull requests apiladas (probado en GitHub con una cuenta real)
 
 ## 8. Necesitan una decisión o cuenta tuya
 - [x] Iniciar sesión en GitHub desde el navegador, con renovación automática (probado con una cuenta real; la renovación, solo con test)
@@ -99,7 +99,7 @@ GitHub
 - [x] Buscar y paginar más allá de 100 pull requests e issues
 - [~] Editar etiquetas, revisores y asignados; cerrar y reabrir issues (probado en GitHub; faltan los revisores, que piden una segunda cuenta)
 - [x] Marcar hilos como resueltos (probado en GitHub con una cuenta real) y aplicar sugerencias de código (con test)
-- [~] Ver los registros de los checks que fallan
+- [x] Ver los registros de los checks que fallan (probado en GitHub con una cuenta real)
 - [~] GitHub Enterprise
 - [~] Notificaciones de revisiones pedidas y checks terminados (la de checks, probada con una cuenta real; falta la de revisión pedida, que necesita una segunda cuenta)
 
@@ -169,10 +169,10 @@ Rendimiento y calidad
 - [x] Abrir repositorios desde Finder, el Dock y la terminal (`votkraken .`)
 - [x] Añadir lo preparado a un commit antiguo; si choca con los posteriores, todo queda como estaba
 - [x] Cherry-pick sin crear el commit, exportar como `.zip` y eliminar etiquetas también del remoto
-- [~] Publicar un repositorio en GitHub o GitLab y clonar desde la lista de los tuyos (falta con una cuenta real)
-- [~] Al clonar, repositorios de GitHub, GitLab y Bitbucket con filtro por cuenta (Bitbucket, solo con respuestas simuladas)
+- [~] Publicar un repositorio en GitHub o GitLab y clonar desde la lista de los tuyos (probado en GitHub con una cuenta real; falta en GitLab)
+- [~] Al clonar, repositorios de GitHub, GitLab y Bitbucket con filtro por cuenta (probado en GitHub con una cuenta real; falta en GitLab, y Bitbucket solo tiene respuestas simuladas)
 - [ ] Terminal integrada
-- [~] La sesión de GitHub de la app sirve también para push, pull y clonar (falta en un Mac sin otras credenciales)
+- [x] La sesión de GitHub de la app sirve también para push, pull y clonar (probado con una cuenta real)
 - [x] La versión de la app sale de la última etiqueta
 - [x] Explicar un commit o una rama con el modelo de Apple, sin enviar nada fuera del Mac
 - [x] Clonar solo la historia reciente, los archivos a demanda o algunas carpetas, y cambiarlo después
