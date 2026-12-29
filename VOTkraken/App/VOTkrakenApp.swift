@@ -43,6 +43,7 @@ struct VOTkrakenApp: App {
                     .keyboardShortcut("t", modifiers: [.command, .shift])
                     .disabled(!app.canReopen)
                 Button("Inicializar una carpeta…") { app.initializeRepository() }
+                    .keyboardShortcut("n")
                 Button("Clonar repositorio…") { app.isCloning = true }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("Cerrar pestaña") { app.closeSelected() }

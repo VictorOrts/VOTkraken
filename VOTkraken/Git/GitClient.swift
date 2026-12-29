@@ -29,6 +29,11 @@ struct GitClient: Sendable {
         GitParser.status(try await git("status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"))
     }
 
+    /// Branch and whether there are changes. New folders count as one, which is quicker in big repositories.
+    func quickStatus() async throws -> WorkingTreeStatus {
+        GitParser.status(try await git("status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal"))
+    }
+
     func remotes() async throws -> [Remote] { GitParser.remotes(try await git("remote", "-v")) }
 
     func gitDirectory() async throws -> URL {
