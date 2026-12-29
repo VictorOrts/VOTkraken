@@ -1,9 +1,15 @@
 import Foundation
 
+// Los cálculos de Tentáculo. La explicación general está al principio de Views/ComparisonView.swift.
+//
+//   Comparison        Las líneas de cada lado, los bloques que cambian y las líneas movidas.
+//   MergeChoice       Qué se coge de cada bloque. `result` lo enseña y `merged` lo convierte en los bytes a guardar.
+//   ComparisonLayout  A qué altura va cada línea para que lo igual quede enfrentado.
 /// Two whole versions of a file, line by line, and what differs between them.
 struct Comparison: Equatable, Sendable {
     enum Kind: Sendable { case added, removed, changed, moved, conflict }
 
+    /// Una línea de un lado. Las que son iguales en los dos llevan el mismo `id`, y así se encuentra su pareja.
     struct Line: Equatable, Sendable {
         let id: DiffLine.ID
         let text: String
@@ -15,6 +21,8 @@ struct Comparison: Equatable, Sendable {
         var movedTo: Int?
     }
 
+    /// Un trozo seguido que cambia, con las líneas que ocupa en cada lado. Si solo se añade, `left` está vacío, pero su
+    /// posición sigue diciendo dónde iría. Si solo se quita, el vacío es `right`.
     struct Block: Identifiable, Equatable, Sendable {
         let id: Int
         var left: Range<Int>
@@ -34,6 +42,8 @@ struct Comparison: Equatable, Sendable {
     private(set) var moves: [Move] = []
 
     /// Needs a diff with the whole file as context.
+    ///
+    /// Recorre el diff una vez. Lo igual va a los dos lados; lo quitado, a la izquierda; lo añadido, a la derecha.
     init(_ diff: FileDiff) {
         for line in diff.hunks.lazy.flatMap(\.lines) {
             switch line.kind {
@@ -42,6 +52,7 @@ struct Comparison: Equatable, Sendable {
                 left.append(Line(id: line.id, text: line.text))
                 right.append(Line(id: line.id, text: line.text))
             case .added, .removed:
+                // Si el último bloque acaba justo aquí, la línea es suya. Si no, hubo líneas iguales en medio y empieza otro.
                 if blocks.last.map({ $0.left.upperBound == left.count && $0.right.upperBound == right.count }) != true {
                     blocks.append(Block(id: blocks.count, left: left.count..<left.count, right: right.count..<right.count, kind: .changed))
                 }
@@ -56,6 +67,7 @@ struct Comparison: Equatable, Sendable {
     }
 
     /// Both sides of an unfinished merge. What git joined on its own is the same in both.
+    /// Aquí no hay diff: los bloques son los conflictos que marca el archivo, «actual» a la izquierda y «entrante» a la derecha.
     init(_ file: ConflictFile) {
         var next = 0
         func lines(_ data: Data, block: Int?) -> [Line] {
@@ -83,6 +95,7 @@ struct Comparison: Equatable, Sendable {
     }
 
     /// Git takes the lines that only differ in spaces from the new version; the left has its own.
+    /// Solo hace falta con «Ignorar espacios»: sin esto, la izquierda enseñaría los espacios de la derecha.
     mutating func showOwnSpaces(of old: Data) {
         var texts = String(decoding: old, as: UTF8.self).split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
         if texts.last?.isEmpty == true { texts.removeLast() }
@@ -92,6 +105,7 @@ struct Comparison: Equatable, Sendable {
         }
     }
 
+    /// Las líneas de los dos lados de un bloque, para pedirle a git que aplique solo esas.
     func lines(of block: Block) -> Set<DiffLine.ID> { Set(left[block.left].map(\.id) + right[block.right].map(\.id)) }
 
     struct Place: Hashable, Sendable {
@@ -134,6 +148,7 @@ struct Comparison: Equatable, Sendable {
 
     func count(_ kind: Kind) -> Int { blocks.count { $0.kind == kind } }
 
+    /// Decide de qué tipo es un bloque. Nace como modificado, y aquí pasa a movido, añadido o eliminado si toca.
     private mutating func describe(_ index: Int) {
         let block = blocks[index]
         let lines = left[block.left] + right[block.right]
@@ -147,6 +162,7 @@ struct Comparison: Equatable, Sendable {
         markWords(index)
     }
 
+    /// Marca las palabras que cambian. Compara la primera línea de la izquierda con la primera de la derecha, y así sucesivamente.
     private mutating func markWords(_ index: Int) {
         let block = blocks[index]
         // In a rewrite of thousands of lines, comparing words says nothing and takes long.
@@ -160,6 +176,10 @@ struct Comparison: Equatable, Sendable {
 
     /// Looks for removed lines that appear, in the same order, in another place. As in git, a run needs
     /// 20 letters or digits, because loose braces and short lines are everywhere.
+    ///
+    /// Primero apunta dónde está cada línea nueva de la derecha. Después recorre las quitadas de la izquierda: busca
+    /// dónde aparece cada una y cuántas de las siguientes coinciden también, y se queda con la racha más larga.
+    /// No cuenta el sangrado, porque al mover código suele cambiar.
     private mutating func findMoves() {
         func key(_ line: Line) -> String { line.text.trimmingCharacters(in: .whitespaces) }
         var places: [String: [Int]] = [:]
@@ -172,6 +192,7 @@ struct Comparison: Equatable, Sendable {
         while old < left.count {
             guard left[old].block != nil, let candidates = places[key(left[old])] else { old += 1; continue }
             var best = (start: 0, length: 0, letters: 0)
+            // Como mucho 64 sitios: una línea muy repetida haría esto lentísimo.
             for start in candidates.prefix(64) where right[start].movedTo == nil && right[start].block != left[old].block {
                 var length = 0, letters = 0
                 while old + length < left.count, start + length < right.count,
@@ -204,6 +225,7 @@ struct MergeChoice: Equatable, Sendable {
 }
 
 extension Comparison {
+    /// Una línea del archivo combinado, y de qué lado viene.
     struct ResultLine: Identifiable, Equatable, Sendable {
         let id: DiffLine.ID
         let text: String
@@ -233,10 +255,15 @@ extension Comparison {
     }
 
     /// The same, with the exact bytes of each version.
+    ///
+    /// No usa el texto que se ve, sino los bytes del diff. Así se conservan los finales de línea de Windows, los
+    /// caracteres que no son UTF-8 y si el archivo acababa o no con un salto de línea.
     func merged(_ diff: FileDiff, _ choices: [Block.ID: MergeChoice]) -> Data {
         let kept = Set(result(choices).map(\.id))
         var data = Data(), keptPrevious = false, owesNewline = false
         for line in diff.hunks.lazy.flatMap(\.lines) {
+            // Es el aviso de git «No newline at end of file», y se refiere a la línea anterior: se le quita el salto.
+            // Si después viene otra línea, hay que devolvérselo, o quedarían las dos pegadas.
             if line.kind == .note {
                 if keptPrevious { owesNewline = true; data.removeLast() }
                 continue
@@ -244,6 +271,7 @@ extension Comparison {
             keptPrevious = kept.contains(line.id)
             guard keptPrevious else { continue }
             if owesNewline { data.append(0x0a); owesNewline = false }
+            // El primer carácter es la marca del diff (espacio, + o -), no parte del archivo.
             data += line.raw.dropFirst()
             data.append(0x0a)
         }
@@ -253,6 +281,7 @@ extension Comparison {
 
 extension ConflictFile {
     /// With what was chosen for each block, in order.
+    /// Devuelve `nil` si queda algún conflicto sin elegir.
     func resolved(_ choices: [Comparison.Block.ID: MergeChoice]) -> Data? {
         var file = self
         for (index, conflict) in conflicts.enumerated() {
@@ -265,9 +294,14 @@ extension ConflictFile {
 
 /// Where each line goes on screen. Both versions share one scroll: what is equal moves together, and where they
 /// differ in length the longer one sets the pace, so what follows is always face to face.
+///
+/// Ejemplo: un bloque tiene 2 líneas a la izquierda y 10 a la derecha. En el scroll ocupa 10. Mientras se recorre, la
+/// derecha avanza a su ritmo y la izquierda cinco veces más despacio, y las dos llegan a la vez al final del bloque.
 struct ComparisonLayout: Equatable, Sendable {
     static let lineHeight = 18.0
 
+    /// Un tramo del archivo, igual o cambiado. `start` y `length` son su sitio en el scroll común; los demás, su sitio en
+    /// cada versión. Todo en puntos, no en líneas.
     private struct Segment: Equatable { let start, length, left, leftLength, right, rightLength: Double }
     private var segments: [Segment] = []
     private(set) var height = 0.0
@@ -297,8 +331,12 @@ struct ComparisonLayout: Equatable, Sendable {
     }
 
     /// How far down each version is drawn when `position` is the point being read.
+    ///
+    /// Busca el tramo que contiene ese punto y qué parte de él se ha recorrido (`part`, de 0 a 1). Con eso sabe qué altura
+    /// de cada versión toca leer, y devuelve lo que falta para que las dos queden en el mismo punto de la pantalla.
     func offsets(at position: Double) -> (left: Double, right: Double) {
         guard let last = segments.last, position > 0 else { return (0, 0) }
+        // Búsqueda por mitades, porque esto se calcula en cada movimiento del scroll.
         var low = 0, high = segments.count - 1
         while low < high {
             let middle = (low + high + 1) / 2
@@ -320,6 +358,7 @@ struct ComparisonLayout: Equatable, Sendable {
     }
 
     /// The opposite: where to scroll to read a point.
+    /// No hay una fórmula directa, así que prueba por mitades hasta dar con el sitio; 40 pasos sobran para acertar.
     func scroll(toRead position: Double, visible: Double, total: Double) -> Double {
         var low = 0.0, high = max(total - visible, 0)
         for _ in 0..<40 {
@@ -342,6 +381,7 @@ struct ComparisonLayout: Equatable, Sendable {
 }
 
 extension GitClient {
+    /// Pide a git el archivo entero, no solo los cambios, y lo prepara para enseñarlo cara a cara.
     func wholeDiff(_ selection: FileSelection, ignoresWhitespace: Bool) async throws -> (FileDiff, Comparison) {
         let diff = try await diff(selection, options: DiffOptions(ignoresWhitespace: ignoresWhitespace, contextLines: DiffOptions.wholeFile))
         let old = ignoresWhitespace && !diff.hunks.isEmpty ? await versions(of: selection).old : nil
