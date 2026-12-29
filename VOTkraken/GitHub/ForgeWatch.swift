@@ -67,6 +67,11 @@ enum Notifier {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
+    /// Whether macOS hides them; it can change in System Settings at any moment.
+    static func isDenied() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+    }
+
     private static let folderKey = "folder", numberKey = "number"
 
     /// What to open when the alert is clicked.

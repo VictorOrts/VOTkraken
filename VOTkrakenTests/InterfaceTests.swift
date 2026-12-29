@@ -46,6 +46,13 @@ struct InterfaceTests {
         #expect(counts.map(\.count) == [2, 2, 1])
     }
 
+    @Test func onlyOffersTheDiffToolsOfThisMac() {
+        #expect(ExternalApp.diffTools(chosen: "") { _ in false }.map(\.id) == [ExternalApp.ownDiffTool, ""])
+        #expect(ExternalApp.diffTools(chosen: "bc") { $0 == "opendiff" }.map(\.id) == [ExternalApp.ownDiffTool, "opendiff", "bc", ""])
+        #expect(ExternalApp.diffTools(chosen: "bc") { _ in true }.count == 6)
+        #expect(!ExternalApp.hasDiffTool("otra"))
+    }
+
     @Test func recentDatesAreRelative() {
         let old = Date(timeIntervalSince1970: 1_600_000_000)
         #expect(ShortDate.text(old).contains("2020") && !ShortDate.text(old).contains(":"))
