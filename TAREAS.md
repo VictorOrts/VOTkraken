@@ -211,3 +211,5 @@ Rendimiento y calidad
 - [x] Versión 1.6 etiquetada y subida a GitHub
 - [x] Código de Tentáculo comentado en español, con una explicación general al principio de `ComparisonView.swift`
 - [~] Ventana de inicio: rama, cambios y última apertura de cada repositorio, buscador, atajos y arrastrar una carpeta (falta probar a mano arrastrar)
+- [x] Rediseño de Ajustes: explicaciones a la vista, cuentas por servicio, solo las apps de comparar que hay en el Mac y deshacer al quitar un comando (revisado a mano)
+- [~] Ajustes: aviso cuando macOS bloquea las notificaciones y botón para elegir el ejecutable de git (falta probarlos a mano)
