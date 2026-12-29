@@ -73,7 +73,7 @@ A diagram of folders and files with arrows for who uses whom, circular dependenc
 | Issues | Yes | Yes | No |
 | Self-hosted server, with a token | Yes | Yes | No |
 
-GitHub and GitLab have been tested with real accounts. For Bitbucket, reading has been checked with public repositories; writing has only been tested with simulated answers. If something fails, [open an issue](https://github.com/VictorOrts/VOTkraken/issues).
+GitHub, GitLab and Bitbucket have been tested with real accounts. If something fails, [open an issue](https://github.com/VictorOrts/VOTkraken/issues).
 
 ### Commit workshop
 

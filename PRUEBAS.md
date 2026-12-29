@@ -117,18 +117,18 @@ Antes: C crea en la web un repositorio privado vacío, porque la app no publica 
 
 | Id | Pasos | Esperado | Resultado |
 | --- | --- | --- | --- |
-| BB-01 | Ajustes: comprobar la cuenta | Muestra el usuario de BB-A | |
-| BB-02 | App: clonar desde la lista, con el filtro por cuenta | El repositorio aparece como privado y se clona | |
-| BB-03 | App: crear una pull request normal y otra como **Borrador** | Las dos en la web, con su estado | |
-| BB-04 | App: comentario general y respuesta | Aparecen en la web, la respuesta en su hilo | |
-| BB-05 | App: revisión con comentarios en una línea añadida y otra eliminada | Cada uno en su línea y lado | |
-| BB-06 | App: resolver un hilo y reabrirlo | La web refleja los dos pasos | |
-| BB-07 | App: fusionar tres pull requests, con merge, squash y rebase | La historia corresponde a cada método | |
-| BB-08 | Abrir una pull request en la app, subir otro commit desde la web y fusionar sin recargar | La app se niega: «la rama tiene commits nuevos» | |
-| BB-09 | BB-B crea una pull request. App: **Pedir cambios** y después **Aprobar** | La web muestra cada veredicto de BB-A | |
-| BB-10 | Dos ramas apiladas, y una pull request con descripción de la de arriba hacia `main`. App: **Pila… > Crear y ordenar las pull requests** | Se crea la de abajo, la base de la de arriba cambia y se conservan el título y la descripción | |
+| BB-01 | Ajustes: comprobar la cuenta | Muestra el usuario de BB-A | OK (2026-12-29): «Conectado como ortsto» |
+| BB-02 | App: clonar desde la lista, con el filtro por cuenta | El repositorio aparece como privado y se clona | OK (2026-12-29): con candado, el filtro enseña solo los de Bitbucket, y clonado |
+| BB-03 | App: crear una pull request normal y otra como **Borrador** | Las dos en la web, con su estado | OK (2026-12-29): #6 normal y #7 en borrador |
+| BB-04 | App: comentario general y respuesta | Aparecen en la web, la respuesta en su hilo | OK (2026-12-29): en la #6. La app solo ofrece responder a los comentarios de línea, no a los generales |
+| BB-05 | App: revisión con comentarios en una línea añadida y otra eliminada | Cada uno en su línea y lado | OK (2026-12-29): eliminada (10) y añadida (15) |
+| BB-06 | App: resolver un hilo y reabrirlo | La web refleja los dos pasos | OK (2026-12-29) |
+| BB-07 | App: fusionar tres pull requests, con merge, squash y rebase | La historia corresponde a cada método | OK (2026-12-29): #1 con squash, #2 con merge y #3 con rebase |
+| BB-08 | Abrir una pull request en la app, subir otro commit desde la web y fusionar sin recargar | La app se niega: «la rama tiene commits nuevos» | OK (2026-12-29): «Bitbucket no permite hacerlo ahora: la rama tiene commits nuevos», y la #4 sigue abierta |
+| BB-09 | BB-B crea una pull request. App: **Pedir cambios** y después **Aprobar** | La web muestra cada veredicto de BB-A | OK (2026-12-29): en la #1 |
+| BB-10 | Dos ramas apiladas, y una pull request con descripción de la de arriba hacia `main`. App: **Pila… > Crear y ordenar las pull requests** | Se crea la de abajo, la base de la de arriba cambia y se conservan el título y la descripción | OK (2026-12-29): creada la #8; la #5 apunta a `pila-abajo` y conserva título y descripción |
 
-- En BB-10, la app envía el título y la base, pero no la descripción. Hay que mirar si Bitbucket la borra.
+- En BB-10, la app envía el título y la base, pero no la descripción. Bitbucket la conserva.
 - La app no ofrece issues, etiquetas, revisores ni registros en Bitbucket. No es un fallo.
 
 ## 4. Cierre

@@ -65,7 +65,7 @@
 - [x] Ver y responder los comentarios que ya tiene una pull request (probado en GitHub con una cuenta real)
 - [x] Fusionar una pull request: merge, squash o rebase (probado en GitHub con una cuenta real)
 - [x] Issues de GitHub: lista, creación y rama desde una issue (probado con una cuenta real)
-- [~] GitLab y Bitbucket (GitLab probado con una cuenta real; en Bitbucket, lectura comprobada con repositorios públicos y falta escribir con un token real)
+- [x] GitLab y Bitbucket (probados con cuentas reales)
 - [x] Grafo: columnas configurables y búsqueda por mensaje, autor, archivo o contenido
 - [x] Pull requests apiladas (probado en GitHub con una cuenta real)
 
@@ -170,7 +170,7 @@ Rendimiento y calidad
 - [x] Añadir lo preparado a un commit antiguo; si choca con los posteriores, todo queda como estaba
 - [x] Cherry-pick sin crear el commit, exportar como `.zip` y eliminar etiquetas también del remoto
 - [x] Publicar un repositorio en GitHub o GitLab y clonar desde la lista de los tuyos (probado en los dos con una cuenta real)
-- [~] Al clonar, repositorios de GitHub, GitLab y Bitbucket con filtro por cuenta (probado en GitHub y GitLab con una cuenta real; Bitbucket solo tiene respuestas simuladas)
+- [x] Al clonar, repositorios de GitHub, GitLab y Bitbucket con filtro por cuenta (probado en los tres con cuentas reales)
 - [ ] Terminal integrada
 - [x] La sesión de GitHub de la app sirve también para push, pull y clonar (probado con una cuenta real)
 - [x] La versión de la app sale de la última etiqueta

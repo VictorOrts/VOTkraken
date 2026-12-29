@@ -73,7 +73,7 @@ Un diagrama de carpetas y archivos con flechas de quién usa a quién, las depen
 | Issues | Sí | Sí | No |
 | Servidor propio, con token | Sí | Sí | No |
 
-GitHub y GitLab están probados con cuentas reales. En Bitbucket se ha comprobado la lectura con repositorios públicos; escribir en él solo se ha probado con respuestas simuladas. Si algo falla, [abre una issue](https://github.com/VictorOrts/VOTkraken/issues).
+GitHub, GitLab y Bitbucket están probados con cuentas reales. Si algo falla, [abre una issue](https://github.com/VictorOrts/VOTkraken/issues).
 
 ### Taller de commits
 
