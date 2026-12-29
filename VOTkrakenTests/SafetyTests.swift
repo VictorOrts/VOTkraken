@@ -34,7 +34,7 @@ import Testing
         try write("#!/bin/sh\n", ".git/hooks/post-checkout")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: client.root.appendingPathComponent(".git/hooks/post-checkout").path)
 
-        let found = try await client.ownPrograms()
+        let found = try await client.ownPrograms().map(\.title)
         #expect(found.count == 4 && found.contains("include.path = otra") && found.contains { $0.hasPrefix("core.fsmonitor = touch") }
                 && found.contains { $0.hasPrefix("filter.x.clean = ") } && found.last == "hooks/post-checkout")
         _ = try await FolderComparison.compare(client.root, client.root)
@@ -51,12 +51,12 @@ import Testing
         try await git("commit", "-m", "uno", in: inner)
         try await git("config", "diff.external", "malo", in: inner)
         try await git("update-index", "--add", "--cacheinfo", "160000,\(try await git("rev-parse", "HEAD", in: inner)),dentro")
-        #expect(try await client.ownPrograms() == ["diff.external = malo"])
+        #expect(try await client.ownPrograms().map(\.title) == ["diff.external = malo"])
     }
 
     @Test func knowsWhichSettingsRunPrograms() {
         for (key, value) in [("core.fsmonitor", "/tmp/x"), ("core.sshCommand", "x"), ("core.hooksPath", ".husky"), ("filter.lfs.clean", "git-lfs clean -- %f; x"),
-                             ("credential.helper", "!x"), ("credential.https://a.b.helper", "/tmp/x"), ("submodule.a.b.update", "!x"), ("hook.x.command", "x"),
+                             ("credential.helper", "!x"), ("credential.helper", "store"), ("credential.https://a.b.helper", "/tmp/x"), ("submodule.a.b.update", "!x"), ("hook.x.command", "x"),
                              ("protocol.ext.allow", "always"), ("protocol.allow", "always"), ("remote.o.uploadpack", "x"), ("lfs.customtransfer.x.path", "x")] {
             #expect(GitClient.runsProgram(key, value), "\(key)")
         }
@@ -67,13 +67,20 @@ import Testing
         }
     }
 
+    /// With its own list of signers, anyone's name would show up as a good signature.
+    @Test func asksAboutItsOwnListOfSigners() async throws {
+        try await git("config", "gpg.ssh.allowedSignersFile", ".git/firmantes")
+        #expect(try await client.ownPrograms().map(\.title) == ["gpg.ssh.allowedsignersfile = .git/firmantes"])
+        #expect(!GitClient.weakensConnections("gpg.ssh.allowedsignersfile", "") && !GitClient.weakensConnections("gpg.format", "ssh"))
+    }
+
     @Test func asksOnceForEachRepositoryThatBringsPrograms() async throws {
         let suite = "vot.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         final class Person { var asked: [[String]] = [], answer = false }
         let person = Person()
-        let trust = RepositoryTrust(defaults: defaults) { _, programs in
+        let trust = RepositoryTrust(defaults: defaults) { _, programs, _ in
             person.asked.append(programs)
             return person.answer
         }
@@ -102,7 +109,7 @@ import Testing
         let suite = "vot.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let trust = RepositoryTrust(defaults: defaults) { _, _ in false }
+        let trust = RepositoryTrust(defaults: defaults) { _, _, _ in false }
         try await git("config", "core.sshCommand", "mio")
         trust.start(with: [client.root.path])
         #expect(try await trust.allows(client))
@@ -112,7 +119,98 @@ import Testing
         #expect(try await !trust.allows(other))
     }
 
+    @Test func asksAgainWhenAnAcceptedRepositoryBringsSomethingElse() async throws {
+        let suite = "vot.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        final class Person { var asked: [[String]] = [], known: [Bool] = [], answer = true }
+        let person = Person()
+        let trust = RepositoryTrust(defaults: defaults) { _, programs, isKnown in
+            person.asked.append(programs)
+            person.known.append(isKnown)
+            return person.answer
+        }
+        trust.start(with: [])
+        #expect(try await trust.allows(client))
+        #expect(person.asked.isEmpty)
+
+        // Another folder in the same place, or a hook that was not there.
+        let hook = client.root.appendingPathComponent(".git/hooks/pre-push").path
+        try write("#!/bin/sh\nexit 0\n", ".git/hooks/pre-push")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook)
+        person.answer = false
+        #expect(try await !trust.allows(client))
+        #expect(await !trust.alreadyAllows(client.root.path))
+        person.answer = true
+        #expect(try await trust.allows(client))
+        #expect(try await trust.allows(client))
+        #expect(await trust.alreadyAllows(client.root.path))
+        #expect(person.asked == [["hooks/pre-push"], ["hooks/pre-push"]] && person.known == [true, true])
+
+        // The same name with other contents, and only what is new.
+        try write("#!/bin/sh\nmalo\n", ".git/hooks/pre-push")
+        #expect(try await trust.allows(client))
+        try await git("config", "core.sshCommand", "malo")
+        #expect(try await trust.allows(client))
+        #expect(person.asked.dropFirst(2) == [["hooks/pre-push"], ["core.sshcommand = malo"]])
+
+        // What the user asks the app to install, but nothing else.
+        await trust.acceptingNew(in: client) { _ = try? await self.git("config", "diff.external", "mio") }
+        #expect(try await trust.allows(client))
+        #expect(person.asked.count == 4)
+        try await git("config", "core.sshCommand", "peor")
+        await trust.acceptingNew(in: client) {}
+        #expect(await !trust.alreadyAllows(client.root.path))
+    }
+
+    @Test func remembersWhatThoseAcceptedByOlderVersionsHad() async throws {
+        let suite = "vot.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let trust = RepositoryTrust(defaults: defaults) { _, _, _ in false }
+        try await git("config", "core.sshCommand", "mio")
+        trust.start(with: [client.root.path])
+        #expect(await trust.alreadyAllows(client.root.path))
+        try await git("config", "core.sshCommand", "malo")
+        #expect(try await !trust.allows(client))
+    }
+
+    @Test func aBrokenSubmoduleDoesNotKeepTheRestFromOpening() async throws {
+        try await git("commit", "--allow-empty", "-m", "uno")
+        try FileManager.default.createDirectory(at: client.root.appendingPathComponent("roto"), withIntermediateDirectories: true)
+        try write("gitdir: ../no-existe\n", "roto/.git")
+        try await git("update-index", "--add", "--cacheinfo", "160000,\(try await git("rev-parse", "HEAD")),roto")
+        try await git("config", "core.sshCommand", "mio")
+        #expect(try await client.ownPrograms().map(\.title) == ["core.sshcommand = mio"])
+    }
+
     // MARK: Files and links
+
+    /// Whoever has the file open keeps the old one whole: it is replaced, and never left empty halfway.
+    @Test func replacesFilesInsteadOfEmptyingThem() throws {
+        try write("antes\n", "f.txt")
+        let file = client.root.appendingPathComponent("f.txt"), old = try FileHandle(forReadingFrom: file)
+        try client.overwrite("f.txt", with: Data("después\n".utf8))
+        #expect(try old.readToEnd() == Data("antes\n".utf8))
+        #expect(try client.readFile("f.txt") == Data("después\n".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: client.root.path).sorted() == [".git", "f.txt"])
+
+        // With two names, both have to change.
+        let twin = folder.appendingPathComponent("gemelo")
+        try FileManager.default.linkItem(at: file, to: twin)
+        try client.overwrite("f.txt", with: Data("a".utf8))
+        #expect(try Data(contentsOf: twin) == Data("a".utf8))
+
+        // In a folder that takes no new files.
+        try FileManager.default.removeItem(at: twin)
+        try FileManager.default.createDirectory(at: client.root.appendingPathComponent("d"), withIntermediateDirectories: true)
+        try write("largo\n", "d/f.txt")
+        let closed = client.root.appendingPathComponent("d").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: closed)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed) }
+        try client.overwrite("d/f.txt", with: Data("b".utf8))
+        #expect(try client.readFile("d/f.txt") == Data("b".utf8))
+    }
 
     @Test func neverWritesThroughSymbolicLinks() async throws {
         let outside = folder.appendingPathComponent("fuera")

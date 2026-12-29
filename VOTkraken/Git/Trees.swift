@@ -32,13 +32,15 @@ struct PathNode: Identifiable, Hashable, Sendable {
 struct WebRemote: Equatable, Sendable {
     let base: URL
 
+    /// The port only counts over HTTPS: the one of SSH says nothing about the web page.
     /// Accepts `https://host/a/b.git`, `ssh://git@host/a/b` and `git@host:a/b.git`.
     init?(address: String) {
-        let host: Substring, path: Substring
-        if let match = address.wholeMatch(of: /(?:https?|ssh|git):\/\/(?:[^@\/]*@)?([^\/:]+)(?::\d+)?\/(.+)/) {
-            (host, path) = (match.output.1, match.output.2)
+        var host: String, path: Substring
+        if let match = address.wholeMatch(of: /(https?|ssh|git):\/\/(?:[^@\/]*@)?([^\/:]+)(?::(\d+))?\/(.+)/) {
+            (host, path) = (String(match.output.2), match.output.4)
+            if match.output.1 == "https", let port = match.output.3, port != "443" { host += ":\(port)" }
         } else if let match = address.wholeMatch(of: /(?:[^@\/]+@)?([^\/:]+\.[^\/:]+):([^\/].*)/) {
-            (host, path) = (match.output.1, match.output.2)
+            (host, path) = (String(match.output.1), match.output.2)
         } else {
             return nil
         }

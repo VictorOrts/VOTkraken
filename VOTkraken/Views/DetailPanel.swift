@@ -334,6 +334,14 @@ struct FileRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            // The button on the right only shows up with the mouse.
+            .accessibilityActions {
+                switch selection.source {
+                case .unstaged: Button("Preparar") { Task { await store.stage([file]) } }
+                case .staged: Button("Quitar de preparados") { Task { await store.unstage([file]) } }
+                case .commit, .range, .files: EmptyView()
+                }
+            }
             if isHovering, !store.isBusy {
                 switch selection.source {
                 case .unstaged: Button("Preparar") { Task { await store.stage([file]) } }.controlSize(.small)

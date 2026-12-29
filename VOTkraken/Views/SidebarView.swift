@@ -247,6 +247,9 @@ struct SidebarView: View {
         .contentShape(.rect)
         .help(worktree.path)
         .onTapGesture(count: 2) { open(worktree.path) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { if !worktree.isMissing { open(worktree.path) } }
         .contextMenu {
             Button("Abrir en una pestaña") { open(worktree.path) }.disabled(isCurrent || worktree.isMissing)
             Button("Mostrar en Finder") { reveal(worktree.path) }.disabled(worktree.isMissing)
@@ -268,6 +271,12 @@ struct SidebarView: View {
             .lineLimit(1).truncationMode(.head)
             .foregroundStyle(submodule.state == .current ? .primary : Theme.warning)
             .help("\(hint) · \(submodule.hash.prefix(7))")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .onTapGesture(count: 2) { if submodule.state != .notInitialized { open(path) } }
+            .accessibilityValue(hint)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if submodule.state != .notInitialized { open(path) } }
             .contextMenu {
                 Button("Actualizar") { Task { await store.updateSubmodules(submodule.path) } }
                 Button("Abrir en una pestaña") { open(path) }.disabled(submodule.state == .notInitialized)

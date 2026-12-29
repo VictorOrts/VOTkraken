@@ -9,6 +9,7 @@ struct RepositoryView: View {
     @AppStorage(PanelLayout.keepsGraphKey) private var keepsGraph = true
     @AppStorage("autoFetchMinutes") private var autoFetchMinutes = 0
     @AppStorage(PullMode.defaultsKey) private var pullMode = PullMode.merge
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         NavigationSplitView {
@@ -42,7 +43,7 @@ struct RepositoryView: View {
                 }
             }
             .background(Theme.background)
-            .overlay(alignment: .bottom) { RevertedBar(store: store).animation(.snappy, value: store.reverted) }
+            .overlay(alignment: .bottom) { RevertedBar(store: store).animation(reducesMotion ? nil : .snappy, value: store.reverted) }
         }
         .navigationTitle(store.name)
         .searchable(text: $search, prompt: "Buscar commits")

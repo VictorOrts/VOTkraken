@@ -197,7 +197,7 @@ extension RepositoryStore {
     // MARK: Web and scripts
 
     var webRemote: WebRemote? {
-        (remotes.first { $0.name == preferredRemote }).flatMap { WebRemote(address: $0.address) }
+        (remotes.first { $0.name == preferredRemote }).flatMap { WebRemote(address: ForgeRepository(address: $0.address)?.webURL.absoluteString ?? $0.address) }
     }
 
     func run(_ command: CustomCommand) async {

@@ -25,6 +25,14 @@ extension RepositoryStore {
         await perform(tr("Quitando archivos")) { try await $0.unstage(files, hasHead: hasHead) }
     }
 
+    var canToggleStaging: Bool { !isBusy && [.unstaged, .staged].contains(selectedFile?.source) }
+
+    /// The file on screen, whole.
+    func toggleStagingOfSelectedFile() async {
+        guard canToggleStaging, let selectedFile else { return }
+        if selectedFile.source == .staged { await unstage([selectedFile.file]) } else { await stage([selectedFile.file]) }
+    }
+
     /// Stages or unstages a hunk, or only some of its lines.
     func toggleStaging(of hunk: DiffHunk, lines: Set<DiffLine.ID> = []) async {
         guard let diff, let source = selectedFile?.source else { return }
@@ -34,10 +42,10 @@ extension RepositoryStore {
     }
 
     func confirmDiscard(_ hunk: DiffHunk) {
-        guard let patch = diff?.patch(for: hunk) else { return }
+        guard let patch = diff?.patch(for: hunk), let path = selectedFile?.file.path else { return }
         confirmation = Confirmation(title: tr("¿Descartar este fragmento?"),
-                                    message: tr("Los cambios se perderán. No se puede deshacer."), button: tr("Descartar")) {
-            await self.perform(tr("Descartando fragmento")) { try await $0.discardFromWorkingTree(patch) }
+                                    message: discardMessage(path), button: tr("Descartar")) {
+            await self.discard(path, tr("Descartando fragmento")) { try await $0.discardFromWorkingTree(patch) }
         }
     }
 
@@ -63,9 +71,27 @@ extension RepositoryStore {
         confirmation = Confirmation(
             title: tr("¿Descartar «\(file.fileName)»?"),
             message: isUntracked ? tr("El archivo irá a la Papelera.")
-                : tr("Los cambios sin preparar se perderán. No se puede deshacer."),
+                : discardMessage(file.path),
             button: isUntracked ? tr("Mover a la Papelera") : tr("Descartar")
-        ) { await self.perform(tr("Descartando cambios")) { try await $0.discard(file) } }
+        ) { await self.discard(file.path, tr("Descartando cambios")) { try await $0.discard(file) } }
+    }
+
+    private func discardMessage(_ path: String) -> String {
+        canPutBack(path) ? tr("Los cambios sin preparar se quitarán. Podrás recuperarlos mientras siga el aviso.")
+            : tr("Los cambios sin preparar se perderán. No se puede deshacer.")
+    }
+
+    /// Neither links nor files too big to keep in memory.
+    private func canPutBack(_ path: String) -> Bool {
+        guard let details = try? FileManager.default.attributesOfItem(atPath: client.url(path).path) else { return false }
+        return details[.type] as? FileAttributeType == .typeRegular && details[.size] as? Int ?? .max <= 50_000_000
+    }
+
+    /// Not one of git's changes, so its undo knows nothing about it: the window offers to put it back.
+    func discard(_ path: String, _ title: String, _ work: @escaping @Sendable (GitClient) async throws -> Void) async {
+        let before = canPutBack(path) ? try? client.readFile(path) : nil
+        guard await perform(title, work), let before, let after = try? client.readFile(path), after != before else { return }
+        reverted = RevertedChange(path: path, before: before, after: after)
     }
 
     /// Amending rewrites a commit that may already be on the remote, where a plain push would be rejected.

@@ -44,6 +44,8 @@ struct ConflictFile: Sendable {
     }
 
     let original: Data
+    /// What is written by hand is saved in UTF-8, and would mix with any other encoding.
+    let isUTF8: Bool
     private(set) var segments: [Segment] = []
 
     var conflicts: [Conflict] {
@@ -66,6 +68,7 @@ struct ConflictFile: Sendable {
     }
 
     mutating func resolve(_ id: Int, with resolution: Resolution?) {
+        if case .custom = resolution, !isUTF8 { return }
         guard let index = segments.firstIndex(where: { $0.id == id }),
               case .conflict(var conflict) = segments[index] else { return }
         conflict.resolution = resolution
@@ -83,6 +86,7 @@ struct ConflictFile: Sendable {
     init?(_ data: Data) {
         enum Part { case common, ours, base, theirs }
         original = data
+        isUTF8 = String(data: data, encoding: .utf8) != nil
         var part = Part.common
         var common = Data(), oursLabel = "", ours = Data(), theirs = Data()
 

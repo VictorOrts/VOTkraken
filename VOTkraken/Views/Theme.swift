@@ -8,27 +8,28 @@ enum Theme {
     static let ink = Color(dark: 0xFFFFFF, light: 0x16181D)
     static let sidebar = Color(dark: 0x191C2D, light: 0xF4F5F8)
     static let border = ink.opacity(0.1)
-    static let accent = Color(dark: 0x22CBDC, light: 0x0A8796)
+    // These can be read as small text on any of the backgrounds above, and on a light coat of themselves (4.5 to 1).
+    static let accent = Color(dark: 0x22CBDC, light: 0x086874)
     /// Behind white text; the accent is too bright for that.
     static let button = Color(dark: 0x0E7F90, light: 0x087583)
     /// Behind white text, for what cannot be undone easily.
     static let destructive = Color(dark: 0xB83A48, light: 0xC9303D)
-    static let added = Color(dark: 0x4FD694, light: 0x1B8A52)
-    static let removed = Color(dark: 0xFF7582, light: 0xC9303D)
-    static let warning = Color(dark: 0xFFBE55, light: 0xA86400)
-    static let neutral = Color(dark: 0x7480A0, light: 0x9AA2B0)
+    static let added = Color(dark: 0x4FD694, light: 0x156C40)
+    static let removed = Color(dark: 0xFF7582, light: 0xAF2A35)
+    static let warning = Color(dark: 0xFFBE55, light: 0x895200)
+    static let neutral = Color(dark: 0x959EB7, light: 0x57606F)
     // Only to tell things apart; they do not mean that something is right or wrong.
-    static let blue = Color(dark: 0x6AA6FF, light: 0x2563C9)
-    static let violet = Color(dark: 0xB592FF, light: 0x6A48D0)
-    static let pink = Color(dark: 0xFF7EB8, light: 0xB8327A)
-    static let orange = Color(dark: 0xFF9D66, light: 0xB4500F)
-    static let yellow = Color(dark: 0xF5D04E, light: 0x8A6A00)
+    static let blue = Color(dark: 0x6AA6FF, light: 0x225BB9)
+    static let violet = Color(dark: 0xB592FF, light: 0x6542CF)
+    static let pink = Color(dark: 0xFF7EB8, light: 0xA62D6E)
+    static let orange = Color(dark: 0xFF9D66, light: 0x9B450D)
+    static let yellow = Color(dark: 0xF5D04E, light: 0x775B00)
 
     enum Code {
-        static let comment = Color(dark: 0x7F8A9A, light: 0x6A7382)
-        static let string = Color(dark: 0xE8A66B, light: 0xA5480B)
-        static let keyword = Color(dark: 0xE57FC0, light: 0xA8238A)
-        static let type = Color(dark: 0x7CC7E8, light: 0x1A6A94)
+        static let comment = Color(dark: 0x969FAC, light: 0x59606D)
+        static let string = Color(dark: 0xE8A66B, light: 0x9B440A)
+        static let keyword = Color(dark: 0xE57FC0, light: 0xA52287)
+        static let type = Color(dark: 0x7CC7E8, light: 0x19648C)
         static let number = Color(dark: 0xB9A5F5, light: 0x5A3FC0)
     }
 

@@ -72,6 +72,9 @@ struct VOTkrakenApp: App {
                     Button("Push") { run { await $0.push() } }.keyboardShortcut("p", modifiers: [.command, .shift])
                     Button("Force push…") { run { await $0.confirmForcePush() } }
                     Divider()
+                    Button("Preparar o quitar el archivo abierto") { run { await $0.toggleStagingOfSelectedFile() } }
+                        .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(app.selected?.canToggleStaging != true)
+                    Divider()
                     Button("Deshacer acción de git") { run { await $0.undo() } }
                         .keyboardShortcut("z", modifiers: [.command, .option])
                     Button("Rehacer acción de git") { run { await $0.redo() } }

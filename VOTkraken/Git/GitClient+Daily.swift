@@ -97,7 +97,7 @@ extension GitClient {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return risks }
         if size > StagingRisk.sizeLimit {
             risks.append(StagingRisk(path: file.path, reason: tr("pesa \(size.formatted(.byteCount(style: .file)))")))
-        } else if file.kind == .untracked, size < 1_000_000, let data = try? Data(contentsOf: url),
+        } else if file.kind == .untracked, let data = try? Data(contentsOf: url),
                   let reason = StagingRisk.secret(in: data) {
             risks.append(StagingRisk(path: file.path, reason: reason))
         }
@@ -149,7 +149,11 @@ extension GitClient {
         // Fails before touching anything when the range has merges.
         _ = try await rebaseSteps(from: hash)
         let head = try await run("rev-parse", "HEAD").trimmedString
-        try await GitRunner.run(["commit", "--fixup=\(hash)"], in: root)
+        do { try await GitRunner.run(["commit", "--fixup=\(hash)"], in: root) } catch {
+            // Cancelled at the last moment, the commit may be there.
+            _ = try? await Self.evenIfCancelled { try await dropFixup(over: head) }
+            throw error
+        }
         do {
             // Moved by hand: `--autosquash` would also join every other `fixup!` the user is keeping for later.
             var steps = try await rebaseSteps(from: hash)
@@ -159,12 +163,25 @@ extension GitClient {
             try await rebaseInteractively(steps, originalFirst: steps[0].commit, autostash: true)
         } catch {
             // Back to how it was, with the changes still staged: resolving this halfway would rewrite every later commit.
-            _ = try? await GitRunner.run(["rebase", "--abort"], in: root)
-            guard try await run("log", "-1", "--format=%P").trimmedString == head else { throw error }
-            try await GitRunner.run(["reset", "--soft", head], in: root)
-            if error is CancellationError { throw error }
+            let isBack = try await Self.evenIfCancelled {
+                _ = try? await GitRunner.run(["rebase", "--abort"], in: root)
+                return try await dropFixup(over: head)
+            }
+            if error is CancellationError || !isBack { throw error }
             throw GitError(command: "git rebase", message: tr("Estos cambios chocan con los commits posteriores, así que no se han añadido. Siguen preparados."))
         }
+    }
+
+    /// Leaves its changes staged. Returns false when the last commit is not the one made over `head`.
+    private func dropFixup(over head: String) async throws -> Bool {
+        guard try await run("log", "-1", "--format=%P").trimmedString == head else { return false }
+        try await GitRunner.run(["reset", "--soft", head], in: root)
+        return true
+    }
+
+    /// For putting things back: in a cancelled task git would not even start.
+    private static func evenIfCancelled<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await Task { try await work() }.value
     }
 
     /// Everything the commit contains, in a file.

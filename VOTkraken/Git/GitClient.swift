@@ -273,7 +273,8 @@ struct GitClient: Sendable {
     /// Files outside the repository have the whole path.
     func url(_ path: String) -> URL { path.hasPrefix("/") ? URL(fileURLWithPath: path) : root.appendingPathComponent(path) }
 
-    /// In place, to keep the file's permissions. Never through a symbolic link of the repository, which may lead to any file of the user.
+    /// All or nothing: with the disk full, the file stays as it was. Keeps its permissions.
+    /// Never through a symbolic link of the repository, which may lead to any file of the user.
     func overwrite(_ path: String, with data: Data) throws {
         let file = url(path)
         if !path.hasPrefix("/") {
@@ -285,9 +286,45 @@ struct GitClient: Sendable {
             throw errno == ELOOP ? Self.linkError(path) : POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        // Another name of the same file would be left with the old contents.
+        if info.st_nlink == 1, try replace(file, keepingDetailsOf: descriptor, mode: info.st_mode & 0o7777, with: data) { return }
+        let before = try readFile(path)
+        do { try Self.write(data, to: handle) } catch {
+            try? Self.write(before, to: handle)
+            throw error
+        }
+        try handle.close()
+    }
+
+    /// Writes a new file next to it and puts it in its place. Returns false when the folder takes no new files.
+    private func replace(_ file: URL, keepingDetailsOf original: Int32, mode: mode_t, with data: Data) throws -> Bool {
+        let new = file.deletingLastPathComponent().appendingPathComponent(".votkraken-\(UUID().uuidString)")
+        let descriptor = Darwin.open(new.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard descriptor >= 0 else {
+            if [EACCES, EPERM].contains(errno) { return false }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            // Some network disks keep nothing but the permissions.
+            if fcopyfile(original, descriptor, nil, copyfile_flags_t(COPYFILE_METADATA)) != 0 { fchmod(descriptor, mode) }
+            try Self.write(data, to: handle)
+            // On disk before it takes the place of the other, or a power cut could leave neither.
+            try handle.synchronize()
+            try handle.close()
+            guard rename(new.path, file.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        } catch {
+            unlink(new.path)
+            throw error
+        }
+        return true
+    }
+
+    private static func write(_ data: Data, to handle: FileHandle) throws {
         try handle.truncate(atOffset: 0)
         try handle.write(contentsOf: data)
-        try handle.close()
     }
 
     private static func linkError(_ path: String) -> GitError {

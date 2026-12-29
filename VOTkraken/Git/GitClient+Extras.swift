@@ -84,9 +84,10 @@ extension GitClient {
         try await GitRunner.run(["worktree", "add"] + arguments, in: root, onProgress: onProgress)
     }
 
-    /// Git refuses when the worktree has uncommitted work.
+    /// Git refuses when the worktree has uncommitted work. When its folder is missing, only forgets this one: `prune` would forget them all,
+    /// and another may be in a disk that is not connected.
     func removeWorktree(_ worktree: Worktree) async throws {
-        try await GitRunner.run(worktree.isMissing ? ["worktree", "prune"] : ["worktree", "remove", worktree.path], in: root)
+        try await GitRunner.run(["worktree", "remove", worktree.path], in: root)
     }
 
     // MARK: Submodules

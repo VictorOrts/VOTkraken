@@ -39,6 +39,8 @@ struct ComparisonView: View {
         /// Wide enough for the longest line.
         let textWidth: Double
         let ignoresWhitespace: Bool
+        /// Whether the result can be written by hand.
+        let isUTF8: Bool
         var conflict: ConflictFile?
         /// What both branches started from.
         var base: ConflictBase?
@@ -54,6 +56,9 @@ struct ComparisonView: View {
     }
 
     @State private var loaded: Loaded?
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    /// `nil` goes straight to the place.
+    private var movement: Animation? { reducesMotion ? nil : .snappy(duration: 0.3) }
     @State private var failure: String?
     /// Cuánto se ha desplazado la pantalla. `position` es lo contrario: sirve para pedirle al scroll que se mueva.
     @State private var scroll = CGPoint.zero
@@ -129,7 +134,8 @@ struct ComparisonView: View {
                 let highlighter = SyntaxHighlighter(fileName: selection.file.fileName)
                 func states(_ lines: [Comparison.Line]) -> [DiffLine.ID: SyntaxHighlighter.State] { highlighter?.states(lines.map { ($0.id, $0.text) }) ?? [:] }
                 return Loaded(selection: selection, diff: diff, comparison: comparison, layout: ComparisonLayout(comparison),
-                              textWidth: Double(columns) * advance + 24, ignoresWhitespace: ignores, conflict: conflict, base: base,
+                              textWidth: Double(columns) * advance + 24, ignoresWhitespace: ignores,
+                              isUTF8: conflict?.isUTF8 ?? diff.hunks.allSatisfy { $0.lines.allSatisfy { String(data: Data($0.raw), encoding: .utf8) != nil } }, conflict: conflict, base: base,
                               leftStates: states(comparison.left), rightStates: states(comparison.right))
             }.value
             guard !Task.isCancelled else { return }
@@ -166,7 +172,7 @@ struct ComparisonView: View {
         // What is in sight from the top needs no scrolling.
         let y = start < viewport.height * 0.35 ? 0 : loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded))
         if animated {
-            withAnimation(.snappy(duration: 0.3)) { scrollTo(y) }
+            withAnimation(movement) { scrollTo(y) }
         } else {
             scrollTo(y)
         }
@@ -206,7 +212,7 @@ struct ComparisonView: View {
         place = next
         let start = loaded.layout.position(ofLine: places[next].line, isLeft: places[next].isLeft)
         current = loaded.layout.block(at: start) ?? 0
-        withAnimation(.snappy(duration: 0.3)) {
+        withAnimation(movement) {
             scrollTo(loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded)))
         }
     }
@@ -352,7 +358,7 @@ struct ComparisonView: View {
                                         .frame(minWidth: 240, idealWidth: 380, maxWidth: 460)
                                 }
                                 MergeResult(store: store, comparison: loaded.comparison, fileName: selection.file.fileName,
-                                            states: (loaded.leftStates, loaded.rightStates), sides: sides, isConflict: loaded.conflict != nil, current: current, choices: $choices, edited: $edited,
+                                            states: (loaded.leftStates, loaded.rightStates), sides: sides, isConflict: loaded.conflict != nil, isUTF8: loaded.isUTF8, current: current, choices: $choices, edited: $edited,
                                             output: { output(loaded) }, save: { await save(loaded) })
                                     .frame(minWidth: 460, maxWidth: .infinity)
                             }
@@ -550,7 +556,7 @@ struct ComparisonView: View {
         guard (place.isLeft ? loaded.comparison.left : loaded.comparison.right).indices.contains(place.line) else { return }
         let start = loaded.layout.position(ofLine: place.line, isLeft: place.isLeft)
         current = loaded.layout.block(at: start) ?? 0
-        withAnimation(.snappy(duration: 0.3)) { scrollTo(loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded))) }
+        withAnimation(movement) { scrollTo(loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded))) }
     }
 
     /// Una línea comentada, con todo lo que se ha dicho de ella.
@@ -810,6 +816,7 @@ private struct MergeResult: View {
     let states: (left: [DiffLine.ID: SyntaxHighlighter.State], right: [DiffLine.ID: SyntaxHighlighter.State])
     let sides: (left: String, right: String)
     let isConflict: Bool
+    let isUTF8: Bool
     let current: Int?
     @Binding var choices: [Int: MergeChoice]
     @Binding var edited: String?
@@ -847,7 +854,8 @@ private struct MergeResult: View {
                         Menu("Coger todo") { takeAll }.fixedSize()
                     }
                     Button("Escribir en el resultado") { edited = output().flatMap { String(data: $0, encoding: .utf8) } }
-                        .disabled(pending > 0).help("Cambiar el resultado a mano antes de guardarlo").fixedSize()
+                        .disabled(pending > 0 || !isUTF8).fixedSize()
+                        .help(isUTF8 ? "Cambiar el resultado a mano antes de guardarlo" : "El archivo no está en UTF-8, y al escribir en él se estropearían las tildes")
                 } else {
                     Button("Descartar lo escrito") { edited = nil }
                 }
@@ -906,6 +914,7 @@ private struct OriginalPane: View {
     let base: ConflictBase?
     let current: Int?
     let highlighter: SyntaxHighlighter?
+    @State private var states = Memo<[String], [Int: SyntaxHighlighter.State]>()
 
     private var range: Range<Int>? { current.flatMap { index in base.flatMap { $0.ranges.indices.contains(index) ? $0.ranges[index] : nil } } }
 
@@ -918,7 +927,7 @@ private struct OriginalPane: View {
             }
             .lineLimit(1).padding(.horizontal, 12).frame(height: 34).background(Theme.raised)
             if let base {
-                let states = highlighter?.states(base.lines.enumerated().map { ($0.offset, $0.element) }) ?? [:]
+                let states = states(base.lines) { highlighter?.states(base.lines.enumerated().map { ($0.offset, $0.element) }) ?? [:] }
                 ScrollViewReader { proxy in
                     ScrollView([.vertical, .horizontal]) {
                         LazyVStack(alignment: .leading, spacing: 0) {

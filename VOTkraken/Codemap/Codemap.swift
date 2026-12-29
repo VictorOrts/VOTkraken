@@ -16,6 +16,8 @@ struct CodemapFile: Identifiable, Hashable, Sendable {
 /// The files of a repository with their weight, activity and relations.
 struct Codemap: Sendable {
     static let activityDays = 90
+    /// Another one each time it is analysed.
+    let id = UUID()
     let files: [String: CodemapFile]
     let maxActivity: Int
 

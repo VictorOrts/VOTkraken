@@ -74,7 +74,21 @@ final class AppModel {
         groups = defaults.data(forKey: Self.groupsKey).flatMap { try? JSONDecoder().decode([RepositoryGroup].self, from: $0) } ?? []
         // The unit test host shares the user's preferences.
         guard defaults != .standard || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        trust.start(with: recents + groups.flatMap(\.paths) + (defaults.stringArray(forKey: Self.openKey) ?? []))
+        let known = recents + groups.flatMap(\.paths) + (defaults.stringArray(forKey: Self.openKey) ?? [])
+        trust.start(with: known)
+        Self.forgetDeleted(in: defaults, keeping: Set(known))
+    }
+
+    /// Removes what was kept for repositories that are no longer there nor in any list.
+    static func forgetDeleted(in defaults: UserDefaults, keeping known: Set<String>) {
+        for key in defaults.dictionaryRepresentation().keys {
+            guard let path = ["draft:", "pins:", "visibility:"].lazy.compactMap({ key.dropping(prefix: $0) }).first,
+                  !known.contains(path), !FileManager.default.fileExists(atPath: path) else { continue }
+            // It may be on a disk that is not connected.
+            let parts = path.split(separator: "/")
+            if parts.first == "Volumes", parts.count > 1, !FileManager.default.fileExists(atPath: "/Volumes/\(parts[1])") { continue }
+            defaults.removeObject(forKey: key)
+        }
     }
 
     /// Creates the group if there is none with that name.
@@ -283,12 +297,15 @@ final class AppModel {
 
     /// Reads a few at a time, and shows each one as soon as it is known.
     func readSummaries() async {
-        // Asking git for the status may run what the repository says, so never in one the user has not accepted.
-        var pending = Set(recents + groups.flatMap(\.paths)).filter(trust.alreadyAllows).sorted()[...]
+        var pending = Set(recents + groups.flatMap(\.paths)).sorted()[...]
+        let trust = trust
         await withTaskGroup(of: (String, RepositorySummary?).self) { group in
             func next() {
                 guard let path = pending.popFirst() else { return }
-                group.addTask { (path, await RepositorySummary.read(path)) }
+                group.addTask {
+                    // Asking git for the status may run what the repository says, so never in one the user has not accepted.
+                    (path, await trust.alreadyAllows(path) ? await RepositorySummary.read(path) : nil)
+                }
             }
             for _ in 0..<4 { next() }
             for await (path, summary) in group {
