@@ -195,3 +195,15 @@ Rendimiento y calidad
 - [x] Comparar dos carpetas, ramas o etiquetas como un árbol
 - [x] Tinta: recorrer la vida de un archivo con una línea del tiempo, coloreado por autor o antigüedad
 - [x] Taller de commits: ver cómo quedará la rama, aviso de conflictos antes de empezar y partir un commit en dos
+
+## 14. Revisión completa antes de publicar
+
+- [x] Checks en directo en las pull requests: cuántos faltan, paso actual, tiempo y repetir los que fallan (con respuestas simuladas; falta probarlo con una cuenta real)
+- [x] Fusionar una pull request cuando pasen sus checks; se detiene si uno falla, hay conflictos o llegan commits nuevos (con respuestas simuladas; falta probarlo con una cuenta real)
+- [x] Preguntar también ante ajustes de git que dejan las credenciales al descubierto o que cargan otros archivos
+- [x] Push y force push solo de la rama actual, y nunca a una rama con otro nombre sin que git esté configurado para ello
+- [x] Deshacer comprueba dónde está la rama de verdad, por si se hizo un commit desde la terminal
+- [x] Ramas y etiquetas con el mismo nombre ya no se confunden
+- [x] Una pull request ya fusionada se puede revisar entera
+- [x] README en español e inglés, con capturas, y política de seguridad
+- [x] Licencia MIT
