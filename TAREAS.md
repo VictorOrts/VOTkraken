@@ -38,7 +38,7 @@
 ## 5. App
 - [~] Ajustes: ruta de git, pull por defecto y fetch automático
 - [~] Ajustes: abrir el gitignore y la configuración globales de git
-- [~] Icono
+- [x] Icono: un kraken con commits en los tentáculos (originales en `docs/icon`)
 - [x] Reabrir las pestañas de la sesión anterior
 - [x] Paleta de comandos
 - [x] Localización: español e inglés, según el idioma del sistema
