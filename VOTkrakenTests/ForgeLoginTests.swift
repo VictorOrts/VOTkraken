@@ -135,6 +135,31 @@ private final class Box<T: Sendable>: @unchecked Sendable {
         #expect(LoginStub.authorizations == ["Bearer new"])
     }
 
+    /// GitLab sends no address for its own jobs, only for the statuses of other systems.
+    @Test func gitLabJobsCanBeRepeatedAndRead() async throws {
+        let repository = try #require(ForgeRepository(address: "https://gitlab.com/g/s/r.git", custom: []))
+        let pull = PullRequest(number: 8, title: "", body: nil, draft: false, htmlUrl: repository.webURL, updatedAt: .now, user: nil,
+                               head: .init(ref: "tema", sha: "abc"), base: .init(ref: "main", sha: "def"), labels: [], state: "open")
+        let statuses = """
+            [{"id":50,"name":"falla","status":"failed","allow_failure":false,"target_url":null,
+              "started_at":"2026-12-29T11:05:29.220Z","finished_at":"2026-12-29T11:05:43.740Z"},
+             {"id":51,"name":"externo","status":"failed","allow_failure":false,"target_url":"https://ci.example.com/7"}]
+            """
+        let checks = try await repository.client(token: "t", session: LoginStub.session(statuses)).checks(for: pull)
+        #expect(checks.map(\.jobID) == [50, nil] && checks.map(\.logID) == [50, nil])
+        #expect(checks.map { $0.url?.absoluteString } == ["https://gitlab.com/g/s/r/-/jobs/50", "https://ci.example.com/7"])
+    }
+
+    @Test func gitLabLogsHaveNeitherTimesNorMarks() async throws {
+        let repository = try #require(ForgeRepository(address: "https://gitlab.com/o/r.git", custom: []))
+        let time = "2026-12-29T11:05:42.838590Z 0"
+        let trace = "\(time)1O \u{1B}[31mrojo\u{1B}[0m\n\(time)1E aviso\n\(time)0O section_end:1798542343:paso\r\u{1B}[0K\n"
+            + "\(time)0O+section_start:1798542343:limpieza\r\u{1B}[0K\n\(time)0O+\u{1B}[0K\u{1B}[36;1mLimpiando\u{1B}[0;m\nsin hora\n"
+        let check = CheckRun(name: "falla", state: .failed, url: nil, logID: 50, jobID: 50)
+        let log = try await repository.client(token: "t", session: LoginStub.session(trace)).log(of: check)
+        #expect(log == "rojo\naviso\nLimpiando\nsin hora\n")
+    }
+
     @Test func stopsWhenTheUserCancelsOrTheCodeExpires() async {
         let denied = ForgeLogin(service: .gitHub, session: LoginStub.session(#"{"error":"access_denied"}"#), sleep: { _ in })
         await #expect(throws: ForgeLogin.Failure(code: "access_denied")) { try await denied.wait(for: code) }
