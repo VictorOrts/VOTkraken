@@ -1009,6 +1009,25 @@ import XCTest
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    func testPutsBackARemovedCommand() throws {
+        let app = launch()
+        wait(for: app.buttons["Cambios"].firstMatch)
+        app.typeKey(",", modifierFlags: .command)
+        let commands = app.buttons["Comandos"].firstMatch
+        wait(for: commands)
+        commands.click()
+        let remove = app.buttons.matching(identifier: "Quitar")
+        wait(for: app.buttons["Añadir comando"].firstMatch)
+        while remove.count > 0 { remove.firstMatch.click() } // Left by a run that was cut short.
+        app.buttons["Añadir un ejemplo"].firstMatch.click()
+        wait(for: remove.firstMatch)
+        remove.firstMatch.click()
+        XCTAssertTrue(remove.firstMatch.waitForNonExistence(timeout: 5))
+        app.buttons["Deshacer"].firstMatch.click()
+        wait(for: app.textFields.matching(NSPredicate(format: "value == 'Últimos commits'")).firstMatch)
+        remove.firstMatch.click()
+    }
+
     func testKeepsOnlySomeFolders() throws {
         for name in ["app", "docs"] {
             try FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
