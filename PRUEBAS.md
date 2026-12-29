@@ -73,7 +73,7 @@ Antes: C publica el repositorio desde la app y V confirma la invitación a GH-B 
 | GH-07 | GH-B sube un commit. App: **Cargar los commits nuevos** y **Aprobar** | La web muestra la aprobación de GH-A | OK (2026-12-29): `segundo-commit.txt` cargado y la #2 aprobada |
 | GH-08 | App: intentar aprobar una pull request propia de GH-A | GitHub lo rechaza y la app explica el motivo | OK (2026-12-29): «GitHub respondió 422: Unprocessable Entity: Review Can not approve your own pull request» |
 
-En GH-08, la app enseña el motivo de GitHub tal cual, en inglés.
+En GH-08, la app enseñaba el motivo de GitHub tal cual, en inglés. Corregido con test: ahora lo explica en su idioma.
 
 La primera consulta de avisos solo toma nota de lo que ya había. Por eso GH-03 necesita un ciclo antes de pedir la revisión.
 
@@ -103,10 +103,10 @@ GL-A es la cuenta de la app y GL-B, la cuenta de prueba, que está en el navegad
 | GL-16 | Opcional: `.gitlab-ci.yml` con un trabajo que falla. App: **Ver registro** y **Repetir** | Registro sin códigos de color; el trabajo vuelve a empezar | OK (2026-12-29), tras corregirlo: antes no salían **Repetir**, **Ver registro** ni **Abrir**. El trabajo se repite y el registro sale limpio |
 
 - La app no ofrece «Pedir cambios» ni rebase en GitLab. No es un fallo.
-- Hallazgo en GL-08: al limpiar, la app dice «En GitLab la rama no se toca», pero GitLab la borró al fusionar (`force_remove_source_branch`, activado por defecto en el proyecto).
+- Hallazgo en GL-08: al limpiar, la app dice «En GitLab la rama no se toca», pero GitLab la borró al fusionar (`force_remove_source_branch`, activado por defecto en el proyecto). Corregido: el aviso dice que el servicio puede borrarla.
 - Causa de GL-16, ya corregida: en `GitLabClient.checks`, el trabajo se reconocía por `target_url`, y GitLab lo envía como `null` en los trabajos propios. Además, el registro trae ahora una marca de tiempo al principio de cada línea (`2026-12-29T11:05:42.838590Z 01O `) que la app no quitaba.
 - En GL-14, la app renovó la sesión en segundo plano, poco antes de que caducara, y no en el propio push. El push llama a la misma función de renovación, pero ese orden exacto solo está probado con test.
-- Hallazgo en GL-13: si la aprobación se rechaza por repetida, el resumen de la revisión no llega a enviarse.
+- Hallazgo en GL-13: si la aprobación se rechazaba por repetida, el resumen de la revisión no llegaba a enviarse. Corregido con test.
 - GL-16 depende de que la cuenta pueda usar los runners de GitLab, que quizá pidan verificar la identidad. Si lo piden, queda `NO PROBADO`.
 
 ## 3. Bitbucket

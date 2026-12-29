@@ -138,7 +138,7 @@ private struct CloneSheet: View {
 
 extension View {
     func errorAlert(_ message: Binding<String?>) -> some View {
-        alert("Git no pudo completar la acción", isPresented: Binding(
+        alert("No se pudo completar la acción", isPresented: Binding(
             get: { message.wrappedValue != nil }, set: { if !$0 { message.wrappedValue = nil } }
         )) {
             Button("Aceptar") {}
