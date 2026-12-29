@@ -8,11 +8,27 @@ struct RepositoryGroup: Codable, Identifiable, Hashable {
     var paths: [String] = []
 }
 
+/// What the start window says about a repository that is not open.
+enum RepositorySummary: Equatable, Sendable {
+    case missing
+    /// The branch, or the short hash of the commit when there is none.
+    case ready(head: String, hasChanges: Bool)
+
+    static func read(_ path: String) async -> RepositorySummary? {
+        guard FileManager.default.fileExists(atPath: path) else { return .missing }
+        guard let status = try? await GitClient(root: URL(fileURLWithPath: path, isDirectory: true)).quickStatus() else { return nil }
+        return .ready(head: status.branch ?? status.headHash.map { String($0.prefix(7)) } ?? "", hasChanges: !status.isClean)
+    }
+}
+
 /// Open repositories (tabs) and the list of recent ones.
 @MainActor @Observable
 final class AppModel {
     private(set) var repositories: [RepositoryStore] = []
     private(set) var recents: [String]
+    private(set) var summaries: [String: RepositorySummary] = [:]
+    /// When each one was last opened. Those from before the app kept it have none.
+    private(set) var lastOpened: [String: Date]
     var selectedID: URL?
     private(set) var isGitMissing = !GitSetup.isReady()
     var isCloning = false
@@ -48,11 +64,13 @@ final class AppModel {
 
     private static let recentsKey = "recentRepositories"
     private static let openKey = "openRepositories"
+    private static let lastOpenedKey = "lastOpenedRepositories"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         trust = RepositoryTrust(defaults: defaults)
         recents = defaults.stringArray(forKey: Self.recentsKey) ?? []
+        lastOpened = defaults.dictionary(forKey: Self.lastOpenedKey) as? [String: Date] ?? [:]
         groups = defaults.data(forKey: Self.groupsKey).flatMap { try? JSONDecoder().decode([RepositoryGroup].self, from: $0) } ?? []
         // The unit test host shares the user's preferences.
         guard defaults != .standard || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
@@ -112,6 +130,7 @@ final class AppModel {
             }
             selectedID = client.root
             let path = client.root.path
+            lastOpened[path] = .now
             setRecents([path] + recents.filter { $0 != path })
         } catch {
             errorMessage = error.localizedDescription
@@ -257,6 +276,27 @@ final class AppModel {
     private func setRecents(_ paths: [String]) {
         recents = Array(paths.prefix(12))
         defaults.set(recents, forKey: Self.recentsKey)
+        let known = Set(recents + groups.flatMap(\.paths))
+        lastOpened = lastOpened.filter { known.contains($0.key) }
+        defaults.set(lastOpened, forKey: Self.lastOpenedKey)
+    }
+
+    /// Reads a few at a time, and shows each one as soon as it is known.
+    func readSummaries() async {
+        // Asking git for the status may run what the repository says, so never in one the user has not accepted.
+        var pending = Set(recents + groups.flatMap(\.paths)).filter(trust.alreadyAllows).sorted()[...]
+        await withTaskGroup(of: (String, RepositorySummary?).self) { group in
+            func next() {
+                guard let path = pending.popFirst() else { return }
+                group.addTask { (path, await RepositorySummary.read(path)) }
+            }
+            for _ in 0..<4 { next() }
+            for await (path, summary) in group {
+                guard !Task.isCancelled else { return }
+                if summaries[path] != summary { summaries[path] = summary }
+                next()
+            }
+        }
     }
 
     static func chooseFolder(prompt: String) -> URL? {

@@ -210,3 +210,4 @@ Rendimiento y calidad
 - [x] Repositorio público, con `main` protegida contra borrado y force push, y avisos privados de seguridad activados
 - [x] Versión 1.6 etiquetada y subida a GitHub
 - [x] Código de Tentáculo comentado en español, con una explicación general al principio de `ComparisonView.swift`
+- [~] Ventana de inicio: rama, cambios y última apertura de cada repositorio, buscador, atajos y arrastrar una carpeta (falta probar a mano arrastrar)

@@ -27,6 +27,9 @@ struct RepositoryTrust {
         return true
     }
 
+    /// Without asking: for what the app reads by itself.
+    func alreadyAllows(_ path: String) -> Bool { trusted.contains(Self.name(path)) }
+
     private var trusted: Set<String> { Set(defaults.stringArray(forKey: Self.key) ?? []) }
 
     private static func name(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().path }

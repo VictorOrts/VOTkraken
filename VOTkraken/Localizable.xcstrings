@@ -11606,6 +11606,56 @@
           }
         }
       }
+    },
+    "También puedes arrastrar una carpeta a esta ventana.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can also drag a folder to this window."
+          }
+        }
+      }
+    },
+    "Ningún repositorio coincide.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No repository matches."
+          }
+        }
+      }
+    },
+    "Borrar búsqueda": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        }
+      }
+    },
+    "La carpeta ya no está": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder is gone"
+          }
+        }
+      }
+    },
+    "Última vez que lo abriste": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last time you opened it"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
