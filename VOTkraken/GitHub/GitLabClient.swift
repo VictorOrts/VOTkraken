@@ -123,9 +123,11 @@ struct GitLabClient: Forge {
             case "failed", "canceled": item.allowFailure == true ? .passed : .failed
             default: .running
             }
-            // Statuses sent by other systems have no log here.
-            let job = item.targetUrl?.path().contains("/-/jobs/") == true ? item.id : nil
-            return CheckRun(name: item.name, state: state, url: item.targetUrl, logID: state == .running ? nil : job, jobID: job,
+            // Statuses sent by other systems have no log here. They bring their address; GitLab's own jobs come without it.
+            let isJob = item.targetUrl?.path().contains("/-/jobs/") ?? true
+            let job = isJob ? item.id : nil
+            return CheckRun(name: item.name, state: state, url: item.targetUrl ?? repository.webURL.appending(path: "-/jobs/\(item.id)"),
+                            logID: state == .running ? nil : job, jobID: job,
                             isQueued: state == .running && item.status != "running", started: item.startedAt, finished: item.finishedAt)
         }
     }
@@ -137,8 +139,10 @@ struct GitLabClient: Forge {
 
     func log(of check: CheckRun) async throws -> String {
         guard let id = check.logID else { return "" }
-        // Colours, and markers of the sections that the web folds.
+        // The time of each line, where a plus sign continues the one before; colours, and markers of the sections that the web folds.
         return try await http.text("jobs/\(id)/trace")
+            .replacing(/\n\d{4}-\d\d-\d\dT[\d:.]+Z \d\d[OE]\+/, with: "")
+            .replacing(/(^|\n)\d{4}-\d\d-\d\dT[\d:.]+Z \d\d[OE][ ]/) { $0.output.1 }
             .replacing(/section_(?:start|end):\d+:[^\r\n]*\r/, with: "").replacing(/\x{1B}\[[\d;]*[A-Za-z]/, with: "")
     }
 
