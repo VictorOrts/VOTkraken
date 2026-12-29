@@ -1023,7 +1023,7 @@ import XCTest
         wait(for: remove.firstMatch)
         remove.firstMatch.click()
         XCTAssertTrue(remove.firstMatch.waitForNonExistence(timeout: 5))
-        app.buttons["Deshacer"].firstMatch.click()
+        app.buttons["restoreCommand"].firstMatch.click()
         wait(for: app.textFields.matching(NSPredicate(format: "value == 'Últimos commits'")).firstMatch)
         remove.firstMatch.click()
     }

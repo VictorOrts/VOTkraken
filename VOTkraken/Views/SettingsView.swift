@@ -157,6 +157,7 @@ private struct CommandSettings: View {
                         commands.insert(removed.command, at: min(removed.index, commands.count))
                         self.removed = nil
                     }
+                    .accessibilityIdentifier("restoreCommand")
                 }
             }
             HStack {
