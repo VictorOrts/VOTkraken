@@ -29,8 +29,25 @@ struct ExternalApp: Identifiable, Hashable {
 
     /// Names that `git difftool` understands. Empty means the user's git configuration.
     static let ownDiffTool = "votkraken"
-    static let diffTools = [(ownDiffTool, tr("Tentáculo")), ("opendiff", "FileMerge"), ("kaleidoscope", "Kaleidoscope"), ("bc", "Beyond Compare"),
-                            ("p4merge", "P4Merge"), ("", tr("La configurada en git"))]
+    private static let otherDiffTools = [("opendiff", "FileMerge"), ("kaleidoscope", "Kaleidoscope"), ("bc", "Beyond Compare"), ("p4merge", "P4Merge")]
+
+    /// Those that git can open on this Mac. The chosen one stays even if it is gone, so the setting never looks empty.
+    static func diffTools(chosen: String, isThere: (String) -> Bool = hasDiffTool) -> [(id: String, name: String)] {
+        let others = otherDiffTools.compactMap { id, name -> (id: String, name: String)? in
+            isThere(id) ? (id, name) : id == chosen ? (id, tr("\(name) (no está)")) : nil
+        }
+        return [(ownDiffTool, tr("Tentáculo"))] + others + [("", tr("La configurada en git"))]
+    }
+
+    /// Git runs their command, which some apps only install when asked to.
+    static func hasDiffTool(_ id: String) -> Bool {
+        // `/usr/bin/opendiff` is always there, but without Xcode it does nothing.
+        if id == "opendiff" { return ExternalApp(id: "com.apple.FileMerge", name: "FileMerge").isInstalled }
+        let commands = ["kaleidoscope": ["ksdiff"], "bc": ["bcomp", "bcompare"], "p4merge": ["p4merge"]][id] ?? []
+        return commands.contains { command in
+            ["/opt/homebrew/bin/", "/usr/local/bin/", "/usr/bin/"].contains { FileManager.default.isExecutableFile(atPath: $0 + command) }
+        }
+    }
 
     private var url: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) }
     private var isInstalled: Bool { url != nil }

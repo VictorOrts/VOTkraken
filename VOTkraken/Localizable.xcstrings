@@ -3745,16 +3745,6 @@
         }
       }
     },
-    "Ejecutable": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Executable"
-          }
-        }
-      }
-    },
     "Ejecutar %@": {
       "localizations": {
         "en": {
@@ -3861,16 +3851,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The language changes when the app is opened again."
-          }
-        }
-      }
-    },
-    "El menú de cada rama permite elegir otra forma para una fusión concreta": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Each branch's menu lets you choose another way for a single merge"
           }
         }
       }
@@ -5258,16 +5238,6 @@
         }
       }
     },
-    "GitHub: Pull requests, Issues y Contents (lectura y escritura) y Actions (lectura). GitLab: permiso «api». Bitbucket: correo:token, o el token del repositorio.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub: Pull requests, Issues and Contents (read and write) and Actions (read). GitLab: the “api” scope. Bitbucket: email:token, or the repository’s token."
-          }
-        }
-      }
-    },
     "GitLab": {
       "extractionState": "manual",
       "localizations": {
@@ -6311,16 +6281,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Required checks are still running"
-          }
-        }
-      }
-    },
-    "Los guarda en un stash y los recupera al terminar (--autostash)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saves them in a stash and restores them at the end (--autostash)"
           }
         }
       }
@@ -11547,16 +11507,6 @@
         }
       }
     },
-    "Útil con ramas apiladas (--update-refs)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Useful with stacked branches (--update-refs)"
-          }
-        }
-      }
-    },
     "«%@» pasa por un enlace simbólico, así que no se escribe en él.": {
       "localizations": {
         "en": {
@@ -11653,6 +11603,216 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last time you opened it"
+          }
+        }
+      }
+    },
+    "%@ (no está)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (missing)"
+          }
+        }
+      }
+    },
+    "Los cambios de un archivo, en dos columnas en vez de una.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The changes of a file, in two columns instead of one."
+          }
+        }
+      }
+    },
+    "Solo salen las que hay en este Mac. Kaleidoscope, Beyond Compare y P4Merge necesitan además su comando de terminal.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only those on this Mac are listed. Kaleidoscope, Beyond Compare and P4Merge also need their terminal command."
+          }
+        }
+      }
+    },
+    "Los guarda en un stash y los recupera al terminar (--autostash).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps them in a stash and brings them back at the end (--autostash)."
+          }
+        }
+      }
+    },
+    "El menú de cada rama permite elegir otra forma.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The menu of each branch lets you choose another way."
+          }
+        }
+      }
+    },
+    "Útil con ramas apiladas (--update-refs).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Useful with stacked branches (--update-refs)."
+          }
+        }
+      }
+    },
+    "Programa": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program"
+          }
+        }
+      }
+    },
+    "Ejecutable de git": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git executable"
+          }
+        }
+      }
+    },
+    "Usar el automático": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the default"
+          }
+        }
+      }
+    },
+    "Todavía no hay ninguno": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are none yet"
+          }
+        }
+      }
+    },
+    "Sirven para lanzar un script tuyo sin salir de la app: publicar, pasar los tests, limpiar…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They run a script of yours without leaving the app: publish, run the tests, clean up…"
+          }
+        }
+      }
+    },
+    "Has quitado «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You removed “%@”"
+          }
+        }
+      }
+    },
+    "Añadir un ejemplo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add an example"
+          }
+        }
+      }
+    },
+    "Últimos commits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest commits"
+          }
+        }
+      }
+    },
+    "Aparecen en el menú Repositorio > Comandos propios y en la paleta (⌘K).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They appear in the menu Repository > Custom commands and in the palette (⌘K)."
+          }
+        }
+      }
+    },
+    "Servidores propios": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own servers"
+          }
+        }
+      }
+    },
+    "Un GitHub Enterprise o un GitLab de tu empresa.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A GitHub Enterprise or a GitLab of your company."
+          }
+        }
+      }
+    },
+    "Abrir Ajustes del Sistema": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        }
+      }
+    },
+    "Si usas un token: Pull requests, Issues y Contents (lectura y escritura) y Actions (lectura).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you use a token: Pull requests, Issues and Contents (read and write) and Actions (read)."
+          }
+        }
+      }
+    },
+    "Si usas un token: permiso «api».": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you use a token: “api” scope."
+          }
+        }
+      }
+    },
+    "Escribe correo:token, o el token del repositorio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type email:token, or the token of the repository."
           }
         }
       }
