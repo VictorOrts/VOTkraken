@@ -1,5 +1,14 @@
 import Foundation
 
+// Lo que Tentáculo hace fuera de la pantalla. La explicación general está al principio de Views/ComparisonView.swift.
+//
+// Hay dos formas de cambiar algo:
+//
+//   Por bloques    `toggleStaging` y `revert` hacen un parche con las líneas del bloque y git lo aplica.
+//   Entero         `save` sustituye el archivo por el resultado de combinar.
+//
+// Lo que cambia tu archivo guarda antes una copia en `reverted`, para el aviso «Deshacer el cambio». Solo se guarda la
+// última y en memoria: se pierde al hacer otro cambio, al descartar el aviso o al cerrar la app.
 /// What a file was before the comparator changed it, kept so it can be put back.
 struct RevertedChange: Equatable, Sendable {
     let path: String
@@ -9,6 +18,7 @@ struct RevertedChange: Equatable, Sendable {
 
 /// Two versions of a file face to face, filling the window.
 extension RepositoryStore {
+    /// Abre Tentáculo. Si mientras se leía el archivo se eligió otro, no se abre.
     func compare(_ selection: FileSelection) async {
         if selectedFile != selection { await show(selection) }
         isComparing = selectedFile == selection
@@ -28,6 +38,7 @@ extension RepositoryStore {
         return files.filter { !$0.isDeleteConflict }.map { FileSelection(file: $0, source: source) }
     }
 
+    /// Pasa al archivo anterior (-1) o al siguiente (+1).
     func compareNext(_ offset: Int) async {
         let files = filesToCompare
         guard let selectedFile, let index = files.firstIndex(of: selectedFile), files.indices.contains(index + offset) else { return }
@@ -35,6 +46,7 @@ extension RepositoryStore {
     }
 
     /// Stages the block, or takes it out of what is staged.
+    /// Tu archivo no se toca, solo lo preparado para el commit. Hay un único `hunk` porque el diff es del archivo entero.
     func toggleStaging(_ lines: Set<DiffLine.ID>, of diff: FileDiff) async {
         guard let hunk = diff.hunks.first, let source = selectedFile?.source else { return }
         let reverse = source == .staged, patch = diff.patch(for: hunk, lines: lines, reverse: reverse)
@@ -52,6 +64,9 @@ extension RepositoryStore {
     }
 
     /// `right` is what the file on the right had when it was read.
+    ///
+    /// Si la derecha es tu archivo, se guarda directamente. Si es otra cosa (lo preparado o un commit), se pregunta
+    /// antes, porque se sustituiría un archivo distinto del que se ve.
     func save(_ data: Data, over right: Data) async {
         guard let selection = selectedFile else { return }
         let path = selection.file.path
@@ -66,6 +81,8 @@ extension RepositoryStore {
         }
     }
 
+    /// Escribe el archivo y guarda cómo era. Lo vuelve a leer justo antes de escribir: si otro programa lo ha cambiado,
+    /// no guarda nada y avisa. `expected` es `nil` cuando no hay una versión leída con la que comparar.
     private func write(_ data: Data, to path: String, expecting expected: Data?) async {
         guard let before = try? client.readFile(path) else {
             errorMessage = tr("El archivo ya no está en tu carpeta.")
@@ -84,6 +101,7 @@ extension RepositoryStore {
         await reloadFiles()
     }
 
+    /// Deja el archivo como estaba, pero solo si nadie lo ha tocado después.
     func undoRevert() async {
         guard let change = reverted else { return }
         reverted = nil
@@ -101,6 +119,7 @@ extension RepositoryStore {
         if case .files = selectedFile?.source { await reloadDiff(reportingErrors: true) }
     }
 
+    /// Compara dos archivos cualesquiera, estén o no en el repositorio.
     func compare(_ left: URL, with right: URL) async {
         await compare(FileSelection(file: FileChange(path: right.path, kind: .modified), source: .files(left: left, right: right)))
     }
@@ -114,6 +133,7 @@ extension RepositoryStore {
         }
     }
 
+    /// Vuelve a donde se estaba: a la comparación de carpetas, a la ventana normal o al diff del archivo.
     func closeComparison() {
         if folders != nil {
             closeDiff()

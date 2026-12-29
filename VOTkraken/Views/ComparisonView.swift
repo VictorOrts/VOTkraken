@@ -1,10 +1,36 @@
 import SwiftUI
 
+// CÓMO FUNCIONA TENTÁCULO
+//
+// Enseña las dos versiones de un archivo, enteras y cara a cara. Se reparte en tres archivos:
+//
+//   Git/Comparison.swift               Los cálculos: qué cambia, qué se ha movido, cómo se combina y a qué altura
+//                                      va cada línea. No dibuja nada, así que se prueba sin abrir la app.
+//   Views/ComparisonView.swift         La pantalla (este archivo).
+//   App/RepositoryStore+Compare.swift  Lo que toca el disco o git: preparar, recuperar, guardar y deshacer.
+//
+// El recorrido desde que se abre:
+//
+//   1. `RepositoryStore.compare` elige el archivo y pone `isComparing`; `RepositoryView` enseña esta vista.
+//   2. `load()` pide a git el diff con el archivo entero y lo convierte en una `Comparison`: las líneas de cada
+//      lado y los bloques que cambian. Si hay un conflicto, lee los marcadores del propio archivo.
+//   3. `ComparisonLayout` calcula a qué altura va cada línea para que lo igual quede siempre enfrentado.
+//   4. `panes` lo dibuja: izquierda, curvas, derecha y mapa. Encima va un scroll transparente que mueve todo.
+//
+// Tres palabras que se repiten en el código:
+//
+//   Bloque    Un trozo seguido que cambia. Se numeran desde 0; `current` es el que está resaltado.
+//   Elección  (`MergeChoice`) Qué lados se cogen de un bloque al combinar.
+//   Lugar     (`Comparison.Place`) Una línea concreta de un lado, contando desde 0.
+//
+// Hay tres modos: comparar (con flechas para copiar cambios, si se puede), combinar (⌘S guarda el resultado)
+// y resolver un conflicto, que es combinar con todos los bloques pendientes de elegir.
 /// Both versions of a file, whole and face to face, with curves that join what changed.
 struct ComparisonView: View {
     let store: RepositoryStore
     let selection: FileSelection
 
+    /// Todo lo calculado de un archivo. Se cambia de una vez, así la pantalla nunca mezcla datos de dos archivos.
     private struct Loaded {
         let selection: FileSelection
         let diff: FileDiff
@@ -20,6 +46,7 @@ struct ComparisonView: View {
         let leftStates, rightStates: [DiffLine.ID: SyntaxHighlighter.State]
     }
 
+    /// De qué depende la comparación. Si algo de esto cambia, SwiftUI cancela la carga en curso y llama otra vez a `load()`.
     private struct Source: Equatable {
         let selection: FileSelection
         let diff: FileDiff?
@@ -28,18 +55,24 @@ struct ComparisonView: View {
 
     @State private var loaded: Loaded?
     @State private var failure: String?
+    /// Cuánto se ha desplazado la pantalla. `position` es lo contrario: sirve para pedirle al scroll que se mueva.
     @State private var scroll = CGPoint.zero
     @State private var position = ScrollPosition()
     /// What the window's sidebar takes from the scroll, as `contentInsets`.
     @State private var insets = CGPoint.zero
+    /// Distingue el scroll de la persona del que hace la app al saltar a un cambio. Solo con el primero se recalcula `current`.
     @State private var isUserScrolling = false
+    /// El bloque resaltado.
     @State private var current: Int?
     @State private var viewport = CGSize.zero
+    /// Lo elegido en cada bloque al combinar. Un bloque que no está aquí se queda como en la derecha o, si es un
+    /// conflicto, sigue pendiente.
     @State private var choices: [Int: MergeChoice] = [:]
     /// The result once the user writes on it.
     @State private var edited: String?
     @State private var isFinding = false
     @State private var query = ""
+    /// Las líneas que encuentra la búsqueda, y por cuál de ellas se va.
     @State private var places: [Comparison.Place] = []
     @State private var place: Int?
     @AppStorage("compare.showsComments") private var showsComments = true
@@ -50,9 +83,11 @@ struct ComparisonView: View {
 
     private var isReview: Bool { store.review?.source == selection.source }
 
+    /// En puntos: el ancho de la franja de las curvas, del mapa y de los números de línea, y el hueco tras la última línea.
     private static let gutter = 64.0, map = 16.0, numbers = 66.0, bottom = 40.0
 
     private func total(_ loaded: Loaded) -> Double { max(loaded.layout.height + Self.bottom, viewport.height) }
+    /// Pasa de «cuánto se ha desplazado» a «qué punto del archivo se está leyendo». Lo explica `ComparisonLayout.reading`.
     private func reading(_ y: Double, _ loaded: Loaded) -> Double {
         loaded.layout.reading(scroll: y, visible: viewport.height, total: total(loaded))
     }
@@ -70,6 +105,8 @@ struct ComparisonView: View {
         .accessibilityIdentifier("comparador")
     }
 
+    /// Lee el archivo y prepara todo lo que se dibuja. Se llama al abrir, al cambiar de archivo y cuando el diff
+    /// cambia, por ejemplo después de preparar un bloque.
     private func load() async {
         guard store.diff != nil else { return } // The file is still being read.
         do {
@@ -85,7 +122,9 @@ struct ComparisonView: View {
             } else {
                 (diff, comparison) = try await store.client.wholeDiff(selection, ignoresWhitespace: ignores)
             }
+            // Medir y colorear un archivo largo tarda, así que se hace fuera del hilo de la interfaz.
             let result = await Task.detached { [conflict, base, diff, comparison] in
+                // La línea más larga decide cuánto se puede ir hacia la derecha. Un tabulador ocupa hasta 8 columnas.
                 let columns = (comparison.left + comparison.right).map { min($0.text.utf16.count + $0.text.count { $0 == "\t" } * 7, 2000) }.max() ?? 0
                 let highlighter = SyntaxHighlighter(fileName: selection.file.fileName)
                 func states(_ lines: [Comparison.Line]) -> [DiffLine.ID: SyntaxHighlighter.State] { highlighter?.states(lines.map { ($0.id, $0.text) }) ?? [:] }
@@ -94,6 +133,7 @@ struct ComparisonView: View {
                               leftStates: states(comparison.left), rightStates: states(comparison.right))
             }.value
             guard !Task.isCancelled else { return }
+            // Si es el mismo archivo recargado, se conserva el sitio. Si es otro, se empieza por su primer cambio.
             let isNew = loaded?.selection != selection
             loaded = result
             choices = [:] // Blocks are numbered again.
@@ -118,6 +158,7 @@ struct ComparisonView: View {
 
     // MARK: Moving around
 
+    /// Salta a un bloque y lo resalta.
     private func go(to index: Int, in loaded: Loaded, animated: Bool = true) {
         guard loaded.comparison.blocks.indices.contains(index) else { return }
         current = index
@@ -136,6 +177,7 @@ struct ComparisonView: View {
         position.scrollTo(point: CGPoint(x: max(scroll.x, 0) - insets.x, y: y - insets.y))
     }
 
+    /// El scroll avisa aquí de cada movimiento. Al bajar o subir a mano, el bloque resaltado es el que se está leyendo.
     private func scrolled(to point: CGPoint) {
         let movesDown = abs(point.y - scroll.y) > 0.5
         scroll = point
@@ -143,6 +185,7 @@ struct ComparisonView: View {
         current = loaded.layout.block(at: reading(point.y, loaded)) ?? 0
     }
 
+    /// Cambio anterior (-1) o siguiente (+1).
     private func jump(_ offset: Int) {
         guard let loaded, !loaded.comparison.blocks.isEmpty else { return }
         go(to: min(max((current ?? -1) + offset, 0), loaded.comparison.blocks.count - 1), in: loaded)
@@ -150,11 +193,13 @@ struct ComparisonView: View {
 
     // MARK: Searching
 
+    /// Busca otra vez desde cero: al escribir y al recargar el archivo.
     private func find() {
         places = loaded.map { $0.comparison.places(of: query, in: $0.layout) } ?? []
         place = nil
     }
 
+    /// Va al resultado siguiente o al anterior. Después del último vuelve al primero.
     private func findNext(_ offset: Int) {
         guard let loaded, !places.isEmpty else { return }
         let next = place.map { ($0 + offset + places.count) % places.count } ?? 0
@@ -229,6 +274,7 @@ struct ComparisonView: View {
 
     private func copy(_ lines: ArraySlice<Comparison.Line>) { ExternalApp.copy(lines.map(\.text).joined(separator: "\n")) }
 
+    /// Las flechas para pasar de un archivo a otro sin salir.
     @ViewBuilder
     private var files: some View {
         let all = store.filesToCompare
@@ -279,6 +325,8 @@ struct ComparisonView: View {
 
     // MARK: Content
 
+    /// Decide qué se enseña: un error, un aviso (binario, demasiado grande o sin cambios) o la comparación. Al combinar,
+    /// la ventana se parte en dos: arriba las versiones y abajo el resultado.
     @ViewBuilder
     private var content: some View {
         if let failure {
@@ -327,6 +375,7 @@ struct ComparisonView: View {
         }
     }
 
+    /// Cómo se llama cada lado, según de dónde sale la comparación.
     private var sides: (left: String, right: String) {
         if let first = loaded?.conflict?.conflicts.first { return (tr("Actual · \(first.oursLabel)"), tr("Entrante · \(first.theirsLabel)")) }
         return switch selection.source {
@@ -338,6 +387,7 @@ struct ComparisonView: View {
         }
     }
 
+    /// Lo que va junto al nombre: la carpeta al comparar dos archivos sueltos, o las rutas si el archivo cambió de nombre.
     private var details: (left: String?, right: String?) {
         if case .files(let left, let right) = selection.source {
             func folder(_ file: URL) -> String { (file.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
@@ -372,6 +422,14 @@ struct ComparisonView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// El corazón de la pantalla.
+    ///
+    /// Los dos lados no tienen scroll propio. Hay uno solo, transparente y encima de todo; con su posición se calcula
+    /// cuánto se mueve cada versión. Si a un lado le faltan líneas, ese lado espera mientras el otro avanza, y así lo
+    /// que viene después vuelve a quedar enfrentado.
+    ///
+    /// `left` y `right` son la altura en pantalla a la que empieza cada versión. Suelen ser negativas, porque el
+    /// principio del archivo queda por encima de lo que se ve. Todo lo demás se coloca a partir de ellas.
     private func panes(_ loaded: Loaded) -> some View {
         GeometryReader { geometry in
             let size = geometry.size
@@ -423,6 +481,8 @@ struct ComparisonView: View {
         .onChange(of: viewport.height == 0) { if let current { go(to: current, in: loaded, animated: false) } }
     }
 
+    /// Uno de los lados. Solo construye las filas que se ven y unas pocas más, para que un archivo largo no vaya lento.
+    /// Son dos capas: los fondos y números, que no se mueven hacia los lados, y el texto, que sí.
     private func side(_ loaded: Loaded, _ lines: [Comparison.Line], isLeft: Bool, y: Double, size: CGSize) -> some View {
         let height = ComparisonLayout.lineHeight, step = 24
         // In steps, so scrolling moves the rows without building them again.
@@ -451,6 +511,7 @@ struct ComparisonView: View {
         .clipped()
     }
 
+    /// Un clic. Como el scroll transparente tapa las filas, hay que calcular la línea a partir de la altura.
     private func select(at point: CGPoint, pane: Double, left: Double, right: Double, in loaded: Loaded) {
         let isLeft = point.x < pane
         guard isLeft || point.x > pane + Self.gutter else { return }
@@ -464,12 +525,15 @@ struct ComparisonView: View {
 
     // MARK: Commenting
 
+    // Solo en la revisión de una pull request. `threads` son los comentarios ya publicados y `drafts` los que aún no se
+    // han enviado. El servidor numera las líneas desde 1 y `Place` desde 0: de ahí los -1 y +1 de esta parte.
     private var threads: [PublishedComment] {
         (store.conversation?.lineComments ?? []).filter { $0.inReplyToId == nil && $0.path == selection.file.path && $0.line != nil }
     }
     private var drafts: [ReviewComment] { store.draft.comments.filter { $0.path == selection.file.path } }
     private var commentCount: Int { drafts.count + threads.count }
 
+    /// Las líneas que llevan el globo de comentario en un lado.
     private func commented(isLeft: Bool) -> Set<Int> {
         guard isReview else { return [] }
         let side: ReviewComment.Side = isLeft ? .LEFT : .RIGHT
@@ -481,6 +545,7 @@ struct ComparisonView: View {
         commenting = loaded.comparison.commentPlace(place)
     }
 
+    /// Lleva a la línea de un comentario.
     private func show(_ place: Comparison.Place, in loaded: Loaded) {
         guard (place.isLeft ? loaded.comparison.left : loaded.comparison.right).indices.contains(place.line) else { return }
         let start = loaded.layout.position(ofLine: place.line, isLeft: place.isLeft)
@@ -488,6 +553,7 @@ struct ComparisonView: View {
         withAnimation(.snappy(duration: 0.3)) { scrollTo(loaded.layout.scroll(toRead: start, visible: viewport.height, total: total(loaded))) }
     }
 
+    /// Una línea comentada, con todo lo que se ha dicho de ella.
     private struct Spot: Identifiable {
         let place: Comparison.Place
         var drafts: [ReviewComment] = []
@@ -576,17 +642,21 @@ struct ComparisonView: View {
     /// A conflict is always waiting for a choice.
     private func isChoosing(_ loaded: Loaded) -> Bool { store.isMerging || loaded.conflict != nil }
 
+    /// Si el resultado deja fuera este lado del bloque, para dibujarlo atenuado. En un conflicto sin elegir no se atenúa nada.
     private func leavesOut(_ block: Int, isLeft: Bool, in loaded: Loaded) -> Bool {
         guard let choice = choices[block] ?? (loaded.conflict == nil ? MergeChoice() : nil) else { return false }
         return !(isLeft ? choice.left : choice.right)
     }
 
     /// `nil` while something is still to be chosen.
+    /// Lo que se va a guardar. Manda lo escrito a mano; si no hay nada escrito, sale de lo elegido en cada bloque.
     private func output(_ loaded: Loaded) -> Data? {
         if let edited { return Data(edited.utf8) }
         return loaded.conflict.map { $0.resolved(choices) } ?? loaded.comparison.merged(loaded.diff, choices)
     }
 
+    /// Combinar sin elegir nada (`[:]`) da la derecha tal como se leyó. Se pasa también, para no guardar si el archivo
+    /// ha cambiado en el disco desde entonces.
     private func save(_ loaded: Loaded) async {
         guard let data = output(loaded) else { return }
         if let conflict = loaded.conflict {
@@ -609,6 +679,8 @@ struct ComparisonView: View {
         return selection.source == .unstaged || selection.source == .staged
     }
 
+    /// Los botones redondos sobre las curvas: marcas para elegir al combinar, o flechas para copiar. Cada pareja va a media
+    /// altura entre los dos lados de su bloque, y solo se crean los que están cerca de la pantalla.
     @ViewBuilder
     private func actions(_ loaded: Loaded, left: Double, right: Double, height: Double) -> some View {
         if isChoosing(loaded) || canCopy(loaded) {
@@ -631,6 +703,7 @@ struct ComparisonView: View {
     }
 
     /// Both, one or none.
+    /// Los botones de combinar. Una pulsación añade o quita ese lado; con los dos, la izquierda va primero.
     private func picks(_ block: Comparison.Block, isConflict: Bool) -> some View {
         let start = isConflict ? MergeChoice(left: false, right: false) : MergeChoice(), choice = choices[block.id] ?? start
         return HStack(spacing: 6) {
@@ -659,6 +732,10 @@ struct ComparisonView: View {
         .buttonStyle(.plain).help(label).accessibilityLabel(label).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
+    /// Las flechas de copiar. La flecha apunta al lado que cambia:
+    ///
+    /// - Sin preparar: ← lleva el cambio a lo preparado; → devuelve a tu archivo lo que había a la izquierda.
+    /// - Preparado: → lo quita de lo preparado, sin tocar tu archivo.
     private func arrows(_ block: Comparison.Block, _ loaded: Loaded) -> some View {
         HStack(spacing: 6) {
             if selection.source == .unstaged {
@@ -692,6 +769,7 @@ struct ComparisonView: View {
     }
 }
 
+/// La barra de ⌘F. Solo dibuja: la búsqueda la hace `ComparisonView`.
 private struct FindBar: View {
     @Binding var query: String
     let count: Int
@@ -738,6 +816,7 @@ private struct MergeResult: View {
     let output: () -> Data?
     let save: () async -> Void
 
+    /// La misma elección para todos los bloques.
     private func chooseAll(_ choice: MergeChoice) { choices = Dictionary(uniqueKeysWithValues: comparison.blocks.map { ($0.id, choice) }) }
 
     private var takeAll: some View {
@@ -799,11 +878,13 @@ private struct MergeResult: View {
         .accessibilityIdentifier("resultado")
     }
 
+    /// Mantiene a la vista, en el resultado, el bloque que se mira arriba.
     private func show(_ block: Int?, _ lines: [Comparison.ResultLine], _ proxy: ScrollViewProxy) {
         guard let block, let line = lines.first(where: { $0.block == block }) else { return }
         proxy.scrollTo(line.id, anchor: UnitPoint(x: 0, y: 0.4))
     }
 
+    /// Una línea del resultado. ◀ y ▶ dicen de qué lado viene. Los números negativos son los avisos de conflicto pendiente.
     private func row(_ number: Int, _ line: Comparison.ResultLine, _ highlighter: SyntaxHighlighter?) -> some View {
         let color = line.block.map { comparison.blocks[$0].kind.color }
         return HStack(spacing: 0) {
@@ -981,6 +1062,7 @@ extension Comparison.Kind {
 }
 
 private extension Comparison.Line {
+    /// De qué color va la línea. En un bloque movido, lo que no se movió (líneas en blanco) cuenta como quitado o añadido.
     func kind(in blocks: [Comparison.Block], isLeft: Bool) -> Comparison.Kind? {
         guard let block else { return nil }
         return movedTo == nil ? (blocks[block].kind == .moved ? (isLeft ? .removed : .added) : blocks[block].kind) : .moved
@@ -1023,6 +1105,8 @@ private struct RowBackgrounds: View, @MainActor Equatable {
     }
 }
 
+/// El texto de las filas, con la sintaxis y las palabras cambiadas en color. Es lo más caro de dibujar: con `==`,
+/// SwiftUI solo lo rehace si cambia algo de lo que se ve, y no en cada movimiento del scroll.
 private struct RowTexts: View, @MainActor Equatable {
     let lines: [Comparison.Line]
     let first: Int
@@ -1073,6 +1157,8 @@ private struct Connectors: View {
 
     var body: some View {
         Canvas { context, size in
+            // Una banda une las líneas `old` de la izquierda con las `new` de la derecha. `a` y `b` son su borde de arriba
+            // y de abajo en la izquierda; `c` y `d`, en la derecha. Si un lado no tiene líneas, ahí acaba en punta.
             func band(_ old: Range<Int>, _ new: Range<Int>, _ color: Color, fill: Double, line: Double) {
                 let height = ComparisonLayout.lineHeight
                 let a = left + Double(old.lowerBound) * height, b = left + Double(old.upperBound) * height
@@ -1099,6 +1185,7 @@ private struct Connectors: View {
             for block in comparison.blocks where block.kind != .moved {
                 band(block.left, block.right, block.kind.color, fill: block.id == current ? 0.34 : 0.18, line: block.id == current ? 2 : 1)
             }
+            // Lo movido se une aparte, porque sus dos mitades están en bloques distintos.
             for move in comparison.moves {
                 let isCurrent = comparison.left[move.left.lowerBound].block == current || comparison.right[move.right.lowerBound].block == current
                 band(move.left, move.right, Comparison.Kind.moved.color, fill: isCurrent ? 0.34 : 0.14, line: isCurrent ? 2 : 1)
