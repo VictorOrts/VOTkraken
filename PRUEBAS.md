@@ -64,14 +64,16 @@ Antes: C publica el repositorio desde la app y V confirma la invitación a GH-B 
 
 | Id | Pasos | Esperado | Resultado |
 | --- | --- | --- | --- |
-| GH-01 | App: en una pull request de GH-A, **Editar > Revisores** y marcar GH-B | GH-B aparece como revisor en la web | |
-| GH-02 | App: desmarcar GH-B | Desaparece en la web | |
-| GH-03 | Ajustes > Avisos: **Cada 5 min**, con el repositorio abierto. Esperar un ciclo completo. Después, GH-B crea una pull request en la web y pide revisión a GH-A | Llega «Te piden una revisión en…» en unos 5 min | |
-| GH-04 | Pulsar el aviso | Se abre esa pull request en la app | |
-| GH-05 | Esperar otro ciclo | El aviso no se repite | |
-| GH-06 | App: en la pull request de GH-B, comentario en una línea, resumen y **Pedir cambios** | La web muestra «Changes requested» y el comentario en su línea | |
-| GH-07 | GH-B sube un commit. App: **Cargar los commits nuevos** y **Aprobar** | La web muestra la aprobación de GH-A | |
-| GH-08 | App: intentar aprobar una pull request propia de GH-A | GitHub lo rechaza y la app explica el motivo | |
+| GH-01 | App: en una pull request de GH-A, **Editar > Revisores** y marcar GH-B | GH-B aparece como revisor en la web | OK (2026-12-29): en la #1 |
+| GH-02 | App: desmarcar GH-B | Desaparece en la web | OK (2026-12-29) |
+| GH-03 | Ajustes > Avisos: **Cada 5 min**, con el repositorio abierto. Esperar un ciclo completo. Después, GH-B crea una pull request en la web y pide revisión a GH-A | Llega «Te piden una revisión en…» en unos 5 min | OK (2026-12-29): revisión pedida a las 13:30:25 y aviso antes de las 13:33 |
+| GH-04 | Pulsar el aviso | Se abre esa pull request en la app | OK (2026-12-29) |
+| GH-05 | Esperar otro ciclo | El aviso no se repite | OK (2026-12-29): aviso a las 13:42:39 y ninguno en la consulta de las 13:47:41, con la revisión aún pendiente |
+| GH-06 | App: en la pull request de GH-B, comentario en una línea, resumen y **Pedir cambios** | La web muestra «Changes requested» y el comentario en su línea | OK (2026-12-29): en la #2, con el comentario en la línea 2 |
+| GH-07 | GH-B sube un commit. App: **Cargar los commits nuevos** y **Aprobar** | La web muestra la aprobación de GH-A | OK (2026-12-29): `segundo-commit.txt` cargado y la #2 aprobada |
+| GH-08 | App: intentar aprobar una pull request propia de GH-A | GitHub lo rechaza y la app explica el motivo | OK (2026-12-29): «GitHub respondió 422: Unprocessable Entity: Review Can not approve your own pull request» |
+
+En GH-08, la app enseña el motivo de GitHub tal cual, en inglés.
 
 La primera consulta de avisos solo toma nota de lo que ya había. Por eso GH-03 necesita un ciclo antes de pedir la revisión.
 
@@ -85,7 +87,7 @@ GL-A es la cuenta de la app y GL-B, la cuenta de prueba, que está en el navegad
 | --- | --- | --- | --- |
 | GL-01 | App: **Publicar en GitHub o GitLab…**, GitLab, privado | Proyecto creado y privado, con `main` subida y seguimiento configurado | OK (2026-12-29): `main` sigue a `origin/main`; otra cuenta recibe un 404 |
 | GL-02 | App: commit y push con remoto HTTPS | El commit está en la web, sin pedir contraseña | OK (2026-12-29): cuatro ramas nuevas subidas por HTTPS, sin credencial propia de git |
-| GL-03 | App: clonar desde la lista de repositorios propios, con el filtro por cuenta | El proyecto aparece como privado y se clona | PARCIAL (2026-12-29): clonado por HTTPS, con `main` y sus ramas remotas; falta confirmar el candado y el filtro |
+| GL-03 | App: clonar desde la lista de repositorios propios, con el filtro por cuenta | El proyecto aparece como privado y se clona | OK (2026-12-29): con candado, el filtro enseña solo los de GitLab, y clonado por HTTPS con `main` y sus ramas remotas |
 | GL-04 | App: crear una merge request normal y otra como **Borrador** | Las dos en la web; la segunda, con «Draft:» | OK (2026-12-29): cuatro normales y la !6 como borrador, con «Draft:» y descripción |
 | GL-05 | App: comentario general | Aparece en la web | OK (2026-12-29): en la !5 |
 | GL-06 | App: revisión con comentarios en una línea añadida, una eliminada y una sin cambios | Cada uno en su línea exacta | OK (2026-12-29): añadida (15), eliminada (10) y sin cambios (12 → 11) |
@@ -96,13 +98,14 @@ GL-A es la cuenta de la app y GL-B, la cuenta de prueba, que está en el navegad
 | GL-11 | Crear en la web un conflicto entre dos ramas y abrir la merge request en la app | La app avisa del conflicto y no deja fusionar | OK (2026-12-29): «Hay conflictos con la rama base» y **Fusionar…** desactivado |
 | GL-12 | App: poner a GL-B como revisor y quitarlo | La web lo refleja | OK (2026-12-29): puesto y quitado en la !2 |
 | GL-13 | GL-B crea una merge request. App: **Aprobar** | La web muestra la aprobación de GL-A | OK (2026-12-29): la aprobación consta en la !7. Al repetirla, GitLab la rechaza, la app lo explica y el resumen no se envía |
-| GL-14 | Con la sesión iniciada en el navegador (no con un token), dejar pasar más de dos horas y hacer push como primera acción | Funciona sin volver a iniciar sesión | |
-| GL-15 | Justo después, cargar las merge requests | Se cargan sin error 401 | |
+| GL-14 | Con la sesión iniciada en el navegador (no con un token), dejar pasar más de dos horas y hacer push como primera acción | Funciona sin volver a iniciar sesión | OK (2026-12-29): sesión de las 11:07 renovada a las 13:02 y push a las 13:19, sin credencial propia de git |
+| GL-15 | Justo después, cargar las merge requests | Se cargan sin error 401 | OK (2026-12-29) |
 | GL-16 | Opcional: `.gitlab-ci.yml` con un trabajo que falla. App: **Ver registro** y **Repetir** | Registro sin códigos de color; el trabajo vuelve a empezar | OK (2026-12-29), tras corregirlo: antes no salían **Repetir**, **Ver registro** ni **Abrir**. El trabajo se repite y el registro sale limpio |
 
 - La app no ofrece «Pedir cambios» ni rebase en GitLab. No es un fallo.
 - Hallazgo en GL-08: al limpiar, la app dice «En GitLab la rama no se toca», pero GitLab la borró al fusionar (`force_remove_source_branch`, activado por defecto en el proyecto).
 - Causa de GL-16, ya corregida: en `GitLabClient.checks`, el trabajo se reconocía por `target_url`, y GitLab lo envía como `null` en los trabajos propios. Además, el registro trae ahora una marca de tiempo al principio de cada línea (`2026-12-29T11:05:42.838590Z 01O `) que la app no quitaba.
+- En GL-14, la app renovó la sesión en segundo plano, poco antes de que caducara, y no en el propio push. El push llama a la misma función de renovación, pero ese orden exacto solo está probado con test.
 - Hallazgo en GL-13: si la aprobación se rechaza por repetida, el resumen de la revisión no llega a enviarse.
 - GL-16 depende de que la cuenta pueda usar los runners de GitLab, que quizá pidan verificar la identidad. Si lo piden, queda `NO PROBADO`.
 
