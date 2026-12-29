@@ -43,14 +43,14 @@ extension RepositoryStore {
     var forgeName: String { forgeRemote?.repository.kind.rawValue ?? "GitHub" }
 
     /// Runs a request and reports its error. Returns whether it went well.
-    private func attempt(_ work: () async throws -> Void) async -> Bool {
+    private func attempt(describing: (String) -> String = { $0 }, _ work: () async throws -> Void) async -> Bool {
         do {
             try await work()
             return true
         } catch is CancellationError {
             return false
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = describing(error.localizedDescription)
             return false
         }
     }
@@ -164,13 +164,14 @@ extension RepositoryStore {
             try await forge.submitReview(pull, commit: review.headHash, verdict: verdict, body: body, comments: draft.comments) { id in
                 await self.deleteComment(id, from: review.key)
             }
-            await loadConversation()
+            await loadConversation(afterSending: true)
         }
     }
 
-    func loadConversation() async {
+    /// After sending something, an error here must not look like the one of what was sent.
+    func loadConversation(afterSending: Bool = false) async {
         guard let forge, let target = review, let number = target.pullRequest?.number else { return }
-        _ = await attempt {
+        _ = await attempt(describing: { afterSending ? tr("Se ha enviado, pero no se pudo actualizar la conversación: \($0)") : $0 }) {
             async let talk = forge.conversation(number)
             async let state = forge.mergeState(number)
             let loaded = try await (talk, state)
@@ -188,7 +189,7 @@ extension RepositoryStore {
             } else {
                 try await forge.comment(on: number, body: body)
             }
-            await loadConversation()
+            await loadConversation(afterSending: true)
         }
     }
 
@@ -196,7 +197,7 @@ extension RepositoryStore {
         guard let forge, let number = review?.pullRequest?.number else { return }
         _ = await attempt {
             try await forge.setResolved(resolved, comment, in: number)
-            await loadConversation()
+            await loadConversation(afterSending: true)
         }
     }
 

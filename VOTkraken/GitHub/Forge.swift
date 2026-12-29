@@ -28,6 +28,7 @@ struct ForgeHost: Codable, Hashable, Identifiable, Sendable {
 
 struct ForgeRepository: Hashable, Sendable {
     let kind: ForgeKind
+    /// With its port, if it is not the usual one.
     let host: String
     /// "owner/name"; GitLab allows more levels.
     let path: String
@@ -42,10 +43,14 @@ struct ForgeRepository: Hashable, Sendable {
 
     /// Only for servers we know, so a token never goes anywhere else.
     init?(address: String, custom: [ForgeHost] = ForgeHost.custom) {
-        guard let web = WebRemote(address: address)?.base, let host = web.host()?.lowercased() else { return nil }
+        guard let web = WebRemote(address: address)?.base, let name = web.host()?.lowercased() else { return nil }
+        let server = web.port.map { "\(name):\($0)" } ?? name
         let path = web.path().split(separator: "/").joined(separator: "/")
-        guard let kind = ForgeHost.known.first(where: { $0.host == host })?.kind
-                ?? custom.first(where: { $0.host.lowercased() == host })?.kind,
+        let own = custom.map { (host: $0.host.lowercased(), kind: $0.kind) }
+        guard let (host, kind) = ForgeHost.known.first(where: { $0.host == server })
+                ?? own.first(where: { $0.host == server || $0.host == server + ":443" })
+                // An SSH address does not say the port of the web page, but the server in Settings does.
+                ?? (address.contains(/^https?:/) ? nil : own.first { $0.host.prefix { $0 != ":" } == name }),
               path.wholeMatch(of: kind == .gitLab ? /[\w.-]+(?:\/[\w.-]+)+/ : /[\w.-]+\/[\w.-]+/) != nil else { return nil }
         (self.kind, self.host, self.path) = (kind, host, path)
     }
@@ -205,7 +210,8 @@ struct ForgeHTTP: Sendable {
                         newRequest request: URLRequest) async -> URLRequest? {
             guard request.url?.scheme == "https" else { return nil }
             var request = request
-            if request.url?.host() != task.originalRequest?.url?.host() {
+            let first = task.originalRequest?.url
+            if request.url?.host() != first?.host() || request.url?.port ?? 443 != first?.port ?? 443 {
                 for name in secrets { request.setValue(nil, forHTTPHeaderField: name) }
             }
             return request
@@ -218,10 +224,13 @@ struct ForgeHTTP: Sendable {
 
     func text(_ path: String) async throws -> String { String(decoding: try await data(request(path, [])), as: UTF8.self) }
 
+    /// Of a hundred each. Only stops a server that would never end.
+    static let pageLimit = 50
+
     /// Follows numbered pages up to a sensible limit.
     func getAll<T: Decodable>(_ path: String, _ query: [(String, String)] = []) async throws -> [T] {
         var result: [T] = []
-        for page in 1...10 {
+        for page in 1...Self.pageLimit {
             let items: [T] = try await get(path, query + [("per_page", "100"), ("page", "\(page)")])
             result += items
             if items.count < 100 { break }

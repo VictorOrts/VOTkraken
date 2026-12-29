@@ -10,6 +10,9 @@ struct ConflictView: View {
 
     @State private var content = Content.loading
     @State private var conflict: ConflictFile?
+    @State private var reloads = 0
+
+    private struct Reading: Equatable { let file: FileChange; let count: Int }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,10 +22,16 @@ struct ConflictView: View {
             case .unsupported(let reason):
                 ContentUnavailableView("Elige un lado para todo el archivo", systemImage: "arrow.triangle.merge",
                                        description: Text(reason))
-            case .markers: segments
+            case .markers:
+                if conflict?.isUTF8 == false {
+                    Label("Este archivo no está en UTF-8. Puedes elegir una versión de cada conflicto, pero no editarla aquí: se estropearían las tildes.",
+                          systemImage: "info.circle")
+                        .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                }
+                segments
             }
         }
-        .task(id: file) { load() }
+        .task(id: Reading(file: file, count: reloads)) { await load() }
     }
 
     private var toolbar: some View {
@@ -32,7 +41,7 @@ struct ConflictView: View {
                 Button(sideTitle(.theirs)) { Task { await store.resolve(file, using: .theirs) } }
             }
             .fixedSize()
-            Button("Recargar") { load() }
+            Button("Recargar") { reloads += 1 }
             if conflict != nil {
                 Button("Resolver en Tentáculo", systemImage: "arrow.left.arrow.right.square") { store.isComparing = true }
                     .keyboardShortcut("d").help("Las dos versiones enteras y el resultado (⌘D)")
@@ -59,15 +68,17 @@ struct ConflictView: View {
             + (isDeleted ? tr(": eliminar el archivo") : "")
     }
 
-    private func load() {
+    private func load() async {
         conflict = nil
         if file.isDeleteConflict {
             content = .unsupported(tr("Un lado eliminó el archivo y el otro lo modificó."))
-        } else if let data = try? store.client.readFile(file.path), let parsed = ConflictFile(data) {
-            conflict = parsed
-            content = .markers
         } else {
-            content = .unsupported(tr("El archivo es binario o ya no contiene marcadores de conflicto."))
+            content = .loading
+            // A huge file must not freeze the window.
+            let parsed = await Task.detached { [client = store.client, file] in (try? client.readFile(file.path)).flatMap { ConflictFile($0) } }.value
+            guard !Task.isCancelled else { return }
+            conflict = parsed
+            content = parsed == nil ? .unsupported(tr("El archivo es binario o ya no contiene marcadores de conflicto.")) : .markers
         }
     }
 
@@ -78,7 +89,7 @@ struct ConflictView: View {
                     switch segment {
                     case .common(_, let data): CommonSegment(text: String(decoding: data, as: UTF8.self))
                     case .conflict(let block):
-                        ConflictBlock(conflict: block) { conflict?.resolve(block.id, with: $0) }
+                        ConflictBlock(conflict: block, isEditable: conflict?.isUTF8 == true) { conflict?.resolve(block.id, with: $0) }
                     }
                 }
             }
@@ -115,6 +126,7 @@ private struct CommonSegment: View {
 
 private struct ConflictBlock: View {
     let conflict: ConflictFile.Conflict
+    let isEditable: Bool
     let resolve: (ConflictFile.Resolution?) -> Void
 
     private var customText: String? {
@@ -136,6 +148,7 @@ private struct ConflictBlock: View {
                     let start = conflict.result ?? conflict.ours + conflict.theirs
                     resolve(.custom(String(decoding: start, as: UTF8.self)))
                 }
+                .disabled(!isEditable)
                 Spacer()
                 if conflict.resolution != nil { Button("Deshacer elección") { resolve(nil) } }
             }

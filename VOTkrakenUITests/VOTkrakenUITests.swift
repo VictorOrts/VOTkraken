@@ -1106,7 +1106,9 @@ import XCTest
         changes.click()
         try write("dos\n", "b.txt")
         let stage = app.buttons["Preparar todo"].firstMatch
-        wait(for: stage)
+        // It is there from the start, but does nothing until the app has seen the new file.
+        let isReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: stage)
+        XCTAssertEqual(XCTWaiter.wait(for: [isReady], timeout: 10), .completed)
         stage.click()
         app.typeKey("q", modifierFlags: .command)
         let keepWaiting = app.buttons["Esperar"].firstMatch

@@ -10,6 +10,7 @@ struct WelcomeView: View {
     /// The height of the whole list, kept while searching so that nothing jumps.
     @State private var listHeight = 0.0
     @State private var isDropping = false
+    @State private var groupToDelete: RepositoryGroup?
 
     private static let width = 620.0
 
@@ -56,6 +57,12 @@ struct WelcomeView: View {
         .overlay {
             if isDropping { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent, lineWidth: 3).padding(6).allowsHitTesting(false) }
         }
+        .alert(groupToDelete.map { tr("¿Eliminar el grupo «\($0.name)»?") } ?? "", isPresented: Binding(
+            get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }
+        ), presenting: groupToDelete) { group in
+            Button("Eliminar grupo", role: .destructive) { app.groups.removeAll { $0.id == group.id } }
+            Button("Cancelar", role: .cancel) {}
+        } message: { _ in Text("Los repositorios no se tocan.") }
         .dropDestination(for: URL.self) { urls, _ in
             let files = urls.filter(\.isFileURL)
             Task { for file in files { await app.openFromOutside(file) } }
@@ -124,7 +131,7 @@ struct WelcomeView: View {
                 Text(verbatim: group.name).font(.headline)
                 Spacer()
                 Button("Abrir todo") { Task { await app.openAll(app.groups.first { $0.id == group.id } ?? group) } }.controlSize(.small)
-                Button("Eliminar grupo", systemImage: "trash") { app.groups.removeAll { $0.id == group.id } }
+                Button("Eliminar grupo", systemImage: "trash") { groupToDelete = app.groups.first { $0.id == group.id } }
                     .labelStyle(.iconOnly).controlSize(.small).help("Eliminar el grupo; los repositorios no se tocan")
             }
             .padding(.bottom, 6)

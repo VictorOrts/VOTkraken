@@ -55,12 +55,9 @@ extension RepositoryStore {
 
     /// Puts the lines of the left in the user's file. Git refuses if the file changed since it was read.
     func revert(_ lines: Set<DiffLine.ID>, of diff: FileDiff) async {
-        guard let hunk = diff.hunks.first, let path = selectedFile?.file.path, let before = try? client.readFile(path) else { return }
+        guard let hunk = diff.hunks.first, let path = selectedFile?.file.path else { return }
         let patch = diff.patch(for: hunk, lines: lines, reverse: true)
-        // Not one of git's changes, so its undo knows nothing about it.
-        guard await perform(tr("Descartando fragmento"), { try await $0.discardFromWorkingTree(patch) }),
-              let after = try? client.readFile(path) else { return }
-        reverted = RevertedChange(path: path, before: before, after: after)
+        await discard(path, tr("Descartando fragmento")) { try await $0.discardFromWorkingTree(patch) }
     }
 
     /// `right` is what the file on the right had when it was read.

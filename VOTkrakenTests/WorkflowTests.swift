@@ -128,6 +128,21 @@ import Testing
         #expect(client.http.base == "https://git.example.com/api/v3/repos/o/r/")
     }
 
+    /// The token goes to the server in Settings, and to no other that shares its name.
+    @Test func recognisesServersWithAPort() throws {
+        let own = [ForgeHost(host: ForgeHost.name(in: "https://Git.example.com:8443/grupo"), kind: .gitLab)]
+        for address in ["https://git.example.com:8443/o/r.git", "git@git.example.com:o/r.git", "ssh://git@git.example.com:2222/o/r.git"] {
+            let found = try #require(ForgeRepository(address: address, custom: own), "\(address)")
+            #expect(found.host == "git.example.com:8443" && found.webURL.absoluteString == "https://git.example.com:8443/o/r")
+            #expect(GitLabClient(repository: found, token: "t").http.base.hasPrefix("https://git.example.com:8443/api/v4/"))
+        }
+        for address in ["https://git.example.com/o/r.git", "https://git.example.com:9000/o/r.git"] {
+            #expect(ForgeRepository(address: address, custom: own) == nil, "\(address)")
+        }
+        #expect(ForgeRepository(address: "https://github.com:8443/o/r.git", custom: []) == nil)
+        #expect(ForgeRepository(address: "https://git.example.com:8443/o/r.git", custom: [ForgeHost(host: "git.example.com", kind: .gitLab)]) == nil)
+    }
+
     @Test func choosesBitbucketCredentials() throws {
         let repository = try #require(ForgeRepository(address: "https://bitbucket.org/o/r", custom: []))
         #expect(BitbucketClient(repository: repository, token: "abc").http.headers["Authorization"] == "Bearer abc")

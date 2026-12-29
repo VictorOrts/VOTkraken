@@ -8,12 +8,12 @@ private final class ChecksServer: URLProtocol, @unchecked Sendable {
     struct Run { var name: String; var status = "in_progress"; var conclusion: String? = nil }
     nonisolated(unsafe) static var runs: [Run] = []
     nonisolated(unsafe) static var head = "", mergeableState = "blocked"
-    nonisolated(unsafe) static var isMerged = false, isDown = false
+    nonisolated(unsafe) static var isMerged = false, isDown = false, onlyTakes = false
     nonisolated(unsafe) static var sent: [(address: String, body: [String: String])] = []
     nonisolated(unsafe) static var asked: [String] = []
 
     static func start(_ head: String, _ runs: Run...) -> any Forge {
-        (self.runs, self.head, mergeableState, isMerged, isDown, sent) = (runs, head, "blocked", false, false, [])
+        (self.runs, self.head, mergeableState, isMerged, isDown, onlyTakes, sent) = (runs, head, "blocked", false, false, false, [])
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ChecksServer.self]
         return ForgeRepository(address: "git@github.com:o/r.git", custom: [])!.client(token: "x", session: URLSession(configuration: configuration))
@@ -62,8 +62,32 @@ private final class ChecksServer: URLProtocol, @unchecked Sendable {
                 """
         default: json = "[]"
         }
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.isDown ? 503 : 200, httpVersion: nil, headerFields: nil)!,
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.isDown || Self.onlyTakes && request.httpMethod == "GET" ? 503 : 200, httpVersion: nil, headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// A pull request with more conversations than fit in one answer.
+private final class ThreadsServer: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        var body = Data(), buffer = [UInt8](repeating: 0, count: 4096)
+        if let stream = request.httpBodyStream {
+            stream.open()
+            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { body += buffer[..<count] }
+        }
+        let isSecond = String(decoding: body, as: UTF8.self).contains(#""cursor":"sigue""#), path = request.url!.path
+        let json = if path.hasSuffix("graphql") {
+            #"{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":\#(!isSecond),"endCursor":"sigue"},"#
+                + #""nodes":[{"id":"T\#(isSecond ? 2 : 1)","isResolved":\#(isSecond),"comments":{"nodes":[{"databaseId":\#(isSecond ? 2 : 1)}]}}]}}}}}"#
+        } else if path.hasSuffix("pulls/7/comments") {
+            "[" + [1, 2].map { #"{"id":\#($0),"body":"c","created_at":"2026-12-01T10:00:00Z","path":"f","line":1}"# }.joined(separator: ",") + "]"
+        } else { "[]" }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(json.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
@@ -100,6 +124,26 @@ private final class ChecksServer: URLProtocol, @unchecked Sendable {
     private func wait(_ condition: () -> Bool) async throws {
         for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(25)) }
         #expect(condition())
+    }
+
+    @Test func readsEveryPageOfThreads() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ThreadsServer.self]
+        let forge = ForgeRepository(address: "git@github.com:o/r.git", custom: [])!.client(token: "x", session: URLSession(configuration: configuration))
+        let comments = try await forge.conversation(7).lineComments
+        #expect(comments.map(\.threadID) == ["T1", "T2"] && comments.map(\.isResolved) == [false, true])
+    }
+
+    /// Or people would send it again.
+    @Test func saysThatItWasSentWhenOnlyTheReadingFails() async throws {
+        let store = try await store()
+        ChecksServer.onlyTakes = true
+        defer { ChecksServer.onlyTakes = false }
+        #expect(await store.publishComment("Hola"))
+        #expect(ChecksServer.sent.last?.body == ["body": "Hola"])
+        #expect(store.takeError()?.hasPrefix(tr("Se ha enviado, pero no se pudo actualizar la conversación: \("")")) == true)
+        await store.loadConversation()
+        #expect(store.takeError()?.hasPrefix(tr("Se ha enviado, pero no se pudo actualizar la conversación: \("")")) == false)
     }
 
     @Test func tellsHowTheChecksGo() async throws {

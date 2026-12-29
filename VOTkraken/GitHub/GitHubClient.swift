@@ -232,22 +232,31 @@ struct GitHubClient: Forge {
     /// By the number of their first comment.
     private func threads(_ number: Int) async throws -> [Int: Thread] {
         struct Comment: Decodable { let databaseId: Int? }
-        struct Nodes<T: Decodable>: Decodable { let nodes: [T] }
+        struct PageInfo: Decodable { let hasNextPage: Bool; let endCursor: String? }
+        struct Nodes<T: Decodable>: Decodable { let nodes: [T]; let pageInfo: PageInfo? }
         struct Node: Decodable { let id: String; let isResolved: Bool; let comments: Nodes<Comment> }
         struct Pull: Decodable { let reviewThreads: Nodes<Node> }
         struct Repository: Decodable { let pullRequest: Pull }
         struct Response: Decodable { let repository: Repository }
         let name = String(repository.path.dropFirst(repository.owner.count + 1))
-        let response: Response = try await query("""
-            query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
-              pullRequest(number: $number) { reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { databaseId } } } } } } }
-            """, Variables(owner: repository.owner, name: name, number: number))
-        return response.repository.pullRequest.reviewThreads.nodes.reduce(into: [:]) { result, node in
-            if let id = node.comments.nodes.first?.databaseId { result[id] = Thread(id: node.id, isResolved: node.isResolved) }
+        var found: [Int: Thread] = [:], cursor: String?
+        for _ in 0..<ForgeHTTP.pageLimit {
+            let response: Response = try await query("""
+                query($owner: String!, $name: String!, $number: Int!, $cursor: String) { repository(owner: $owner, name: $name) {
+                  pullRequest(number: $number) { reviewThreads(first: 100, after: $cursor) {
+                    pageInfo { hasNextPage endCursor } nodes { id isResolved comments(first: 1) { nodes { databaseId } } } } } } }
+                """, Variables(owner: repository.owner, name: name, number: number, cursor: cursor))
+            let threads = response.repository.pullRequest.reviewThreads
+            for node in threads.nodes {
+                if let id = node.comments.nodes.first?.databaseId { found[id] = Thread(id: node.id, isResolved: node.isResolved) }
+            }
+            guard let page = threads.pageInfo, page.hasNextPage, let next = page.endCursor else { break }
+            cursor = next
         }
+        return found
     }
 
-    private struct Variables: Encodable { var owner, name: String?; var number: Int?; var id: String? }
+    private struct Variables: Encodable { var owner, name: String?; var number: Int?; var id, cursor: String? }
 
     private struct QueryPayload: Encodable { let query: String; let variables: Variables }
     private struct QueryFailure: Decodable { let message: String }

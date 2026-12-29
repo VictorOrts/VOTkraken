@@ -3815,6 +3815,16 @@
         }
       }
     },
+    "El archivo no está en UTF-8, y al escribir en él se estropearían las tildes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is not in UTF-8, and typing in it would damage accented letters"
+          }
+        }
+      }
+    },
     "El archivo ya no está en tu carpeta.": {
       "localizations": {
         "en": {
@@ -4625,6 +4635,26 @@
         }
       }
     },
+    "Este repositorio trae programas o ajustes que no tenía cuando lo aceptaste, y git los usa en tu Mac incluso solo con abrirlo. Pueden ejecutar código o dejar tus credenciales al descubierto. Ábrelo únicamente si sabes de dónde vienen.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This repository brings programs or settings it did not have when you accepted it, and git uses them on your Mac just by opening it. They can run code or expose your credentials. Open it only if you know where they come from."
+          }
+        }
+      }
+    },
+    "Este archivo no está en UTF-8. Puedes elegir una versión de cada conflicto, pero no editarla aquí: se estropearían las tildes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is not in UTF-8. You can choose a version of each conflict, but not edit it here: accented letters would be damaged."
+          }
+        }
+      }
+    },
     "Este repositorio trae programas o ajustes propios, y git los usa en tu Mac incluso solo con abrirlo. Pueden ejecutar código o dejar tus credenciales al descubierto. Ábrelo únicamente si sabes de dónde viene.": {
       "localizations": {
         "en": {
@@ -5213,6 +5243,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Git LFS…"
+          }
+        }
+      }
+    },
+    "No se pudieron revisar las ramas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branches could not be checked"
+          }
+        }
+      }
+    },
+    "No se pudieron leer los archivos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The files could not be read"
           }
         }
       }
@@ -6245,6 +6295,16 @@
         }
       }
     },
+    "Los repositorios no se tocan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The repositories are not touched."
+          }
+        }
+      }
+    },
     "Los 50 últimos commits de cada rama. Después puedes descargar el resto.": {
       "localizations": {
         "en": {
@@ -6255,12 +6315,12 @@
         }
       }
     },
-    "Los cambios se perderán. No se puede deshacer.": {
+    "Los cambios sin preparar se quitarán. Podrás recuperarlos mientras siga el aviso.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The changes will be lost. This cannot be undone."
+            "value": "The unstaged changes will be removed. You can bring them back while the notice is there."
           }
         }
       }
@@ -7978,6 +8038,16 @@
         }
       }
     },
+    "Preparar o quitar el archivo abierto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage or unstage the open file"
+          }
+        }
+      }
+    },
     "Preparar": {
       "localizations": {
         "en": {
@@ -9238,6 +9308,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reviewers"
+          }
+        }
+      }
+    },
+    "Se ha enviado, pero no se pudo actualizar la conversación: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was sent, but the conversation could not be updated: %@"
           }
         }
       }
@@ -11333,6 +11413,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Undo “%@”?"
+          }
+        }
+      }
+    },
+    "¿Eliminar el grupo «%@»?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the group “%@”?"
           }
         }
       }

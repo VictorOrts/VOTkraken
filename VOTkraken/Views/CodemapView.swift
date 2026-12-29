@@ -3,7 +3,13 @@ import SwiftUI
 struct CodemapView: View {
     let store: RepositoryStore
 
+    private struct DiagramKey: Equatable { let version: Int; let expanded: Set<String>; let notes: [String: String] }
+
     @State private var tree: CodemapNode?
+    /// How many times it has been built.
+    @State private var version = 0
+    @State private var diagrams = Memo<DiagramKey, CodemapDiagram>()
+    @State private var outlines = Memo<UUID, [CodemapNode]>()
     @State private var categories: [FileCategory] = []
     @State private var revealed: String?
     @State private var search = ""
@@ -80,6 +86,7 @@ struct CodemapView: View {
         let present = Set(map.files.values.lazy.filter { !state.codeOnly || $0.isCode }.map { FileCategory(path: $0.path) })
         categories = FileCategory.allCases.filter(present.contains)
         tree = root
+        version += 1
         if state.expanded == nil { state.expanded = CodemapDiagram.initialExpansion(root) }
         // The file may be gone since then.
         if let selected = state.selected, map.files(in: selected).isEmpty { state.selected = nil }
@@ -236,7 +243,7 @@ struct CodemapView: View {
     @ViewBuilder
     private func fileTree(_ map: Codemap) -> some View {
         if search.isEmpty {
-            List(map.tree(at: "").outline ?? [], children: \.outline) { row($0.path, name: $0.isFolder ? $0.name + "/" : $0.name) }
+            List(outlines(map.id) { map.tree(at: "").outline ?? [] }, children: \.outline) { row($0.path, name: $0.isFolder ? $0.name + "/" : $0.name) }
                 .accessibilityLabel("Archivos")
                 .scrollContentBackground(.hidden).background(Theme.panel)
         } else {
@@ -272,7 +279,9 @@ struct CodemapView: View {
         switch state.mode {
         case .dependencies:
             CodemapDiagramView(
-                diagram: CodemapDiagram(map, root: tree, expanded: expanded, notes: store.codemapNotes),
+                diagram: diagrams(DiagramKey(version: version, expanded: expanded, notes: store.codemapNotes)) {
+                    CodemapDiagram(map, root: tree, expanded: expanded, notes: store.codemapNotes)
+                },
                 palette: palette, selected: binding(\.selected), revealed: $revealed, toggle: toggle)
         case .size:
             TreemapView(map: map, palette: palette, codeOnly: state.codeOnly, directory: binding(\.directory), selected: binding(\.selected))
@@ -288,10 +297,16 @@ private struct TreemapView: View {
     @Binding var directory: String
     @Binding var selected: String?
     @State private var hovered: String?
+    @State private var tiles = Memo<TilesKey, [CodemapTile]>()
+
+    private struct TilesKey: Equatable { let map: UUID; let codeOnly: Bool; let directory: String; let size: CGSize }
 
     var body: some View {
         GeometryReader { geometry in
-            let tiles = Treemap.layout(map.tree(at: directory, codeOnly: codeOnly), in: CGRect(origin: .zero, size: geometry.size).insetBy(dx: 6, dy: 6))
+            // Not again with each block under the mouse.
+            let tiles = tiles(TilesKey(map: map.id, codeOnly: codeOnly, directory: directory, size: geometry.size)) {
+                Treemap.layout(map.tree(at: directory, codeOnly: codeOnly), in: CGRect(origin: .zero, size: geometry.size).insetBy(dx: 6, dy: 6))
+            }
             let related = selected.flatMap { map.files[$0] }.map { Set($0.dependencies + $0.dependents + [$0.path]) }
             Canvas { context, _ in
                 for tile in tiles { draw(tile, related: related, in: context) }

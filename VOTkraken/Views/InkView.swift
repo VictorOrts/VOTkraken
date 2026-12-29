@@ -15,6 +15,7 @@ struct InkView: View {
     @State private var chosen: BlameLine?
     @State private var isPlaying = false
     @State private var failure: String?
+    @State private var states = Memo<[BlameLine], [Int: SyntaxHighlighter.State]>()
 
     private var fileName: String { (target.path as NSString).lastPathComponent }
     private var moment: InkMoment? { moments.flatMap { $0.indices.contains(index) ? $0[index] : nil } }
@@ -173,7 +174,7 @@ struct InkView: View {
 
     private func code(_ version: InkVersion) -> some View {
         let highlighter = SyntaxHighlighter(fileName: fileName)
-        let states = highlighter?.states(version.lines.map { ($0.number, $0.text) }) ?? [:]
+        let states = states(version.lines) { highlighter?.states(version.lines.map { ($0.number, $0.text) }) ?? [:] }
         return GeometryReader { space in
             ScrollView([.vertical, .horizontal]) {
                 LazyVStack(alignment: .leading, spacing: 0) {

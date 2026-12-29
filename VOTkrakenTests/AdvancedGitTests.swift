@@ -14,6 +14,18 @@ import Testing
         #expect(file.resolved == Data("a\r\ndos\r\nuno\r\nb\r\nfin".utf8))
     }
 
+    /// What is written by hand is saved in UTF-8.
+    @Test func neverWritesByHandInOtherEncodings() throws {
+        let latin = Data("<<<<<<< HEAD\ncafé\n=======\nté\n>>>>>>> rama\nfin".unicodeScalars.map { UInt8($0.value) })
+        var file = try #require(ConflictFile(latin))
+        #expect(!file.isUTF8)
+        file.resolve(0, with: .custom("caf\u{FFFD}\n"))
+        #expect(file.resolved == nil)
+        file.resolve(0, with: .ours)
+        #expect(file.resolved == Data("café\nfin".unicodeScalars.map { UInt8($0.value) }))
+        #expect(ConflictFile(Data("<<<<<<< a\ncafé\n=======\n>>>>>>> b\n".utf8))?.isUTF8 == true)
+    }
+
     @Test func rejectsFilesWithoutBalancedMarkers() {
         #expect(ConflictFile(Data("hola\n=======\n".utf8)) == nil)
         #expect(ConflictFile(Data("<<<<<<< HEAD\nuno\n=======\n".utf8)) == nil)

@@ -206,7 +206,10 @@ extension RepositoryStore {
     }
 
     func trackWithLFS(_ pattern: String) async {
-        await perform(tr("Configurando LFS")) { try await $0.trackWithLFS(pattern) }
+        // It installs its hooks, which the user has just asked for.
+        await RepositoryTrust().acceptingNew(in: client) {
+            await perform(tr("Configurando LFS")) { try await $0.trackWithLFS(pattern) }
+        }
     }
 
     func pullLFS() async { await perform(tr("Descargando LFS")) { try await $0.pullLFS() } }

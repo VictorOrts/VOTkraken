@@ -71,6 +71,7 @@ struct CleanupSheet: View {
     let store: RepositoryStore
     @Environment(\.dismiss) private var dismiss
     @State private var branches: [StaleBranch]?
+    @State private var failure: String?
     @State private var chosen: Set<String> = []
 
     var body: some View {
@@ -96,7 +97,9 @@ struct CleanupSheet: View {
             }
             .listWell()
             .overlay {
-                if branches == nil { ProgressView() } else if branches?.isEmpty == true {
+                if let failure {
+                    ContentUnavailableView("No se pudieron revisar las ramas", systemImage: "exclamationmark.triangle", description: Text(failure))
+                } else if branches == nil { ProgressView() } else if branches?.isEmpty == true {
                     ContentUnavailableView("Nada que limpiar", systemImage: "checkmark.circle")
                 }
             }
@@ -114,9 +117,12 @@ struct CleanupSheet: View {
         .padding(20)
         .frame(width: 560, height: 420)
         .task {
-            let found = (try? await store.client.staleBranches(mergedInto: store.references.defaultBranch, references: store.references)) ?? []
-            branches = found
-            chosen = Set(found.filter { $0.reason != .upstreamGone }.map(\.name))
+            do {
+                let found = try await store.client.staleBranches(mergedInto: store.references.defaultBranch, references: store.references)
+                branches = found
+                chosen = Set(found.filter { $0.reason != .upstreamGone }.map(\.name))
+            } catch is CancellationError {
+            } catch { failure = error.localizedDescription }
         }
     }
 }
@@ -185,6 +191,7 @@ struct FileTreePanel: View {
     let store: RepositoryStore
     let hash: String
     @State private var paths: [String]?
+    @State private var failure: String?
     @State private var nodes: [PathNode] = []
     @State private var search = ""
     @State private var selected: String?
@@ -203,12 +210,20 @@ struct FileTreePanel: View {
                     }
             }
             .scrollContentBackground(.hidden)
-            .overlay { if paths == nil { ProgressView() } }
+            .overlay {
+                if let failure {
+                    ContentUnavailableView("No se pudieron leer los archivos", systemImage: "exclamationmark.triangle", description: Text(failure))
+                } else if paths == nil { ProgressView() }
+            }
         }
         .task(id: hash) {
-            let loaded = (try? await store.client.tree(at: hash)) ?? []
-            nodes = await Self.build(loaded)
-            paths = loaded
+            (failure, paths, nodes) = (nil, nil, [])
+            do {
+                let loaded = try await store.client.tree(at: hash)
+                nodes = await Self.build(loaded)
+                paths = loaded
+            } catch is CancellationError {
+            } catch { failure = error.localizedDescription }
         }
         .onChange(of: selected) { _, path in
             if let path, !path.hasSuffix("/") { Task { await store.showFile(path, at: hash) } }

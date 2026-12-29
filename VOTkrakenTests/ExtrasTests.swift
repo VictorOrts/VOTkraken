@@ -35,6 +35,8 @@ import Testing
             #expect(WebRemote(address: address)?.base.absoluteString == "https://github.com/o/r", "\(address)")
         }
         #expect(WebRemote(address: "/tmp/repo.git") == nil)
+        #expect(WebRemote(address: "https://git.example.com:8443/o/r.git")?.base.absoluteString == "https://git.example.com:8443/o/r")
+        #expect(WebRemote(address: "https://git.example.com:443/o/r.git")?.base.absoluteString == "https://git.example.com/o/r")
         #expect(WebRemote(address: "git@bitbucket.org:o/r.git")?.commit("abc").absoluteString == "https://bitbucket.org/o/r/commits/abc")
     }
 }
@@ -89,6 +91,20 @@ import Testing
         try await other.reset(to: "HEAD", mode: .hard)
         try await client.removeWorktree(list[1])
         #expect(try await client.worktrees().count == 1)
+    }
+
+    @Test func forgetsOnlyTheMissingWorktreeThatWasChosen() async throws {
+        try write("1\n", "f.txt")
+        try await commit("uno")
+        for name in ["w1", "w2"] {
+            let place = folder.appendingPathComponent(name)
+            try await client.addWorktree(at: place, branch: name, isNew: true)
+            try FileManager.default.removeItem(at: place)
+        }
+        let list = try await client.worktrees()
+        #expect(list.dropFirst().map(\.isMissing) == [true, true])
+        try await client.removeWorktree(try #require(list.first { $0.name == "w1" }))
+        #expect(try await client.worktrees().dropFirst().map(\.name) == ["w2"])
     }
 
     @Test func suggestsTheMergeMessageAndFindsTheSharedDirectory() async throws {
@@ -332,6 +348,34 @@ import Testing
         #expect(try await GitRunner.run(["show", "HEAD~2:a.txt"], in: client.root).trimmedString == "1\n2")
         #expect(try await client.status().unstaged.map(\.path) == ["b.txt"])
         #expect(try await GitRunner.run(["rev-parse", "HEAD"], in: client.root).trimmedString != head)
+    }
+
+    /// Cancelled in the commit, and in the middle of the rebase.
+    @Test(arguments: ["post-commit", "post-checkout"]) func leavesEverythingAsItWasWhenCancelled(at hook: String) async throws {
+        try write("1\n", "a.txt")
+        let first = try await commit("uno")
+        try write("b\n", "b.txt")
+        try await commit("dos")
+        try write("c\n", "c.txt")
+        let head = try await commit("tres")
+        try write("1\n2\n", "a.txt")
+        try await GitRunner.run(["add", "a.txt"], in: client.root)
+        try write("sin preparar\n", "b.txt")
+        let signal = folder.appendingPathComponent("en marcha")
+        try write("#!/bin/sh\ntouch '\(signal.path)'\nsleep 3\n", ".git/hooks/\(hook)")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: client.root.appendingPathComponent(".git/hooks/\(hook)").path)
+
+        let task = Task { [client] in try await client.addStaged(to: first) }
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: signal.path) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(FileManager.default.fileExists(atPath: signal.path))
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+
+        #expect(try await GitRunner.run(["rev-parse", "HEAD"], in: client.root).trimmedString == head)
+        #expect(!FileManager.default.fileExists(atPath: client.root.appendingPathComponent(".git/rebase-merge").path))
+        let status = try await client.status()
+        #expect(status.staged.map(\.path) == ["a.txt"] && status.unstaged.map(\.path) == ["b.txt"])
+        #expect(try String(contentsOf: client.root.appendingPathComponent("b.txt"), encoding: .utf8) == "sin preparar\n")
     }
 
     @Test func leavesEverythingAsItWasWhenTheOlderCommitClashes() async throws {
