@@ -26,14 +26,24 @@ struct Suggestion: Equatable, Sendable {
 
     /// Returns `nil` when the reviewed lines are no longer in the text, or appear in several places.
     func apply(to text: String, reviewed: String) -> String? {
-        // Compared without the ending; written back with the one the file uses.
-        let ending = text.contains("\r\n") ? "\r\n" : "\n"
-        func rows(_ text: String) -> [String] { text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") }
+        // Compared without the ending. Each line keeps its own, because a file may mix them.
+        func rows(_ text: String) -> [(text: String, ending: String)] {
+            var rows: [(text: String, ending: String)] = [], line = ""
+            for character in text {
+                if character == "\n" || character == "\r\n" {
+                    rows.append((line, String(character)))
+                    line = ""
+                } else { line.append(character) }
+            }
+            return rows + [(line, "")]
+        }
         let old = rows(reviewed)
         var current = rows(text)
         guard lines.upperBound <= old.count else { return nil }
-        let wanted = Array(old[(lines.lowerBound - 1)..<lines.upperBound])
-        func matches(_ start: Int) -> Bool { start + wanted.count <= current.count && Array(current[start..<(start + wanted.count)]) == wanted }
+        let wanted = old[(lines.lowerBound - 1)..<lines.upperBound].map(\.text)
+        func matches(_ start: Int) -> Bool {
+            start + wanted.count <= current.count && current[start..<(start + wanted.count)].map(\.text) == wanted
+        }
         var start = lines.lowerBound - 1
         if !matches(start) {
             // An earlier suggestion may have moved the lines.
@@ -41,7 +51,12 @@ struct Suggestion: Equatable, Sendable {
             guard places.count == 1 else { return nil }
             start = places[0]
         }
-        current.replaceSubrange(start..<(start + wanted.count), with: replacement)
-        return current.joined(separator: ending)
+        let replaced = current[start..<(start + wanted.count)]
+        let ending = replaced.first { !$0.ending.isEmpty }?.ending ?? current.first?.ending ?? ""
+        var new = replacement.map { (text: $0, ending: ending.isEmpty ? "\n" : ending) }
+        // The last line of a file may have none.
+        if let last = new.indices.last { new[last].ending = replaced.last?.ending ?? "" }
+        current.replaceSubrange(start..<(start + wanted.count), with: new)
+        return current.map { $0.text + $0.ending }.joined()
     }
 }

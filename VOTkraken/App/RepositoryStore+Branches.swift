@@ -7,19 +7,18 @@ extension RepositoryStore {
 
     /// Merges or rebases after dropping one branch onto another.
     func complete(_ drop: BranchDrop, rebasing: Bool, mode: MergeMode = .preferred) async {
-        if rebasing {
-            guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase(drop.source, onto: drop.target), onto: drop.target) },
-                                          then: { await self.completeUnchecked(drop) }) else { return }
-        }
-        if rebasing { return await completeUnchecked(drop) }
-        await merge(drop.source, into: drop.target, mode: mode)
+        guard rebasing else { return await merge(drop.source, into: drop.target, mode: mode) }
+        let source = references.ref(drop.source), target = references.ref(drop.target)
+        guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase(source, onto: target), onto: target) },
+                                      then: { await self.completeUnchecked(drop) }) else { return }
+        await completeUnchecked(drop)
     }
 
     private func completeUnchecked(_ drop: BranchDrop) async {
-        let current = status.branch
-        await perform("Rebase") { client in
+        let current = status.branch, target = references.ref(drop.target)
+        await perform("Rebase", undo: .keep) { client in
             if current != drop.source { try await client.switchTo(branch: drop.source) }
-            try await client.rebase(onto: drop.target)
+            try await client.rebase(onto: target)
         }
     }
 
@@ -33,21 +32,21 @@ extension RepositoryStore {
     }
 
     func rebaseInteractively(_ steps: [RebaseStep], originalFirst: Commit) async {
-        await perform(tr("Rebase interactivo")) {
+        await perform(tr("Rebase interactivo"), undo: .keep) {
             try await $0.rebaseInteractively(steps, originalFirst: originalFirst)
         }
     }
 
     func checkout(_ branch: Branch) async {
         guard !branch.isCurrent else { return }
-        await perform(tr("Cambiando a \(branch.name)")) { try await $0.switchTo(branch: branch.name) }
+        await perform(tr("Cambiando a \(branch.name)"), undo: .keep) { try await $0.switchTo(branch: branch.name) }
     }
 
     func checkout(_ remote: RemoteBranch) async {
         if let local = references.branches.first(where: { $0.name == remote.name }) {
             await checkout(local)
         } else {
-            await perform(tr("Cambiando a \(remote.name)")) { try await $0.switchTracking(remote) }
+            await perform(tr("Cambiando a \(remote.name)"), undo: .keep) { try await $0.switchTracking(remote) }
         }
     }
 
@@ -56,16 +55,16 @@ extension RepositoryStore {
         if let branch = references.branches.first(where: { $0.hash == hash }) {
             await checkout(branch)
         } else {
-            await perform(tr("Checkout")) { try await $0.switchDetached(hash) }
+            await perform(tr("Checkout"), undo: .keep) { try await $0.switchDetached(hash) }
         }
     }
 
     func create(_ prompt: NamePrompt, named name: String) async {
         switch prompt {
-        case .branch(let start): await perform(tr("Creando rama")) { try await $0.createBranch(name, at: start) }
+        case .branch(let start): await perform(tr("Creando rama"), undo: .keep) { try await $0.createBranch(name, at: start) }
         case .tag(let hash): await perform(tr("Creando etiqueta")) { try await $0.createTag(name, at: hash) }
         case .rename(let branch):
-            await perform(tr("Renombrando rama"), recordsUndo: false) { try await $0.renameBranch(branch.name, to: name) }
+            await perform(tr("Renombrando rama")) { try await $0.renameBranch(branch.name, to: name) }
         }
     }
 
@@ -86,22 +85,23 @@ extension RepositoryStore {
 
     /// Merges into the current branch, or into `target` after switching to it.
     func merge(_ ref: String, into target: String? = nil, mode: MergeMode = .preferred) async {
-        let current = status.branch
-        let succeeded = await perform(tr("Fusionando \(ref)")) { client in
+        let current = status.branch, name = references.ref(ref)
+        let succeeded = await perform(tr("Fusionando \(ref)"), undo: .keep) { client in
             if let target, target != current { try await client.switchTo(branch: target) }
-            try await client.merge(ref, mode: mode)
+            try await client.merge(name, mode: mode)
         }
         // Also with conflicts: git keeps no trace of a squash, so the text would be lost.
         guard mode == .squash, succeeded || status.hasConflicts,
-              let message = try? await client.squashMessage(ref) else { return }
+              let message = try? await client.squashMessage(name) else { return }
         if commitMessage.isEmpty { commitMessage = message }
         // Not only the screen: the panel would keep showing the old commit until something else refreshed it.
         await setWorkspace(.changes)
     }
 
     func rebase(onto ref: String) async {
-        let run: @MainActor @Sendable () async -> Void = { _ = await self.perform(tr("Rebase sobre \(ref)")) { try await $0.rebase(onto: ref) } }
-        guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase("HEAD", onto: ref), onto: ref) },
+        let name = references.ref(ref)
+        let run: @MainActor @Sendable () async -> Void = { _ = await self.perform(tr("Rebase sobre \(ref)"), undo: .keep) { try await $0.rebase(onto: name) } }
+        guard await confirmsConflicts(in: { try await $0.firstConflict(picking: $0.commitsToRebase("HEAD", onto: name), onto: name) },
                                       then: run) else { return }
         await run()
     }
@@ -114,7 +114,7 @@ extension RepositoryStore {
     /// Oldest first.
     func cherryPick(_ commits: [Commit]) async {
         let hashes = commits.map(\.hash)
-        let run: @MainActor @Sendable () async -> Void = { _ = await self.perform("Cherry-pick") { try await $0.cherryPick(hashes) } }
+        let run: @MainActor @Sendable () async -> Void = { _ = await self.perform("Cherry-pick", undo: .keep) { try await $0.cherryPick(hashes) } }
         guard await confirmsConflicts(in: { try await $0.firstConflict(picking: commits, onto: "HEAD") }, then: run) else { return }
         await run()
     }
@@ -151,18 +151,18 @@ extension RepositoryStore {
             errorMessage = error.localizedDescription
         }
     }
-    func revert(_ hash: String) async { await perform(tr("Revirtiendo commit")) { try await $0.revert(hash) } }
+    func revert(_ hash: String) async { await perform(tr("Revirtiendo commit"), undo: .keep) { try await $0.revert(hash) } }
 
     func reset(to commit: Commit, mode: ResetMode) async {
         guard mode == .hard else {
-            await perform(tr("Reset")) { try await $0.reset(to: commit.hash, mode: mode) }
+            await perform(tr("Reset"), undo: mode == .soft ? .soft : .mixed) { try await $0.reset(to: commit.hash, mode: mode) }
             return
         }
         confirmation = Confirmation(
             title: tr("¿Reset hard a \(commit.shortHash)?"),
             message: tr("Se perderán todos los cambios sin commit de archivos con seguimiento. No se puede deshacer."),
             button: tr("Reset hard")
-        ) { await self.perform(tr("Reset")) { try await $0.reset(to: commit.hash, mode: .hard) } }
+        ) { await self.perform(tr("Reset"), undo: .keep) { try await $0.reset(to: commit.hash, mode: .hard) } }
     }
 
     func continueOperation() async {
@@ -222,7 +222,7 @@ extension RepositoryStore {
 
     private func runBisect(_ title: String, _ step: @escaping @Sendable (GitClient) async throws -> String) async {
         let output = Mutex("")
-        guard await perform(title, recordsUndo: false, { client in
+        guard await perform(title, { client in
             let text = try await step(client)
             output.withLock { $0 = text }
         }) else { return }
@@ -239,7 +239,7 @@ extension RepositoryStore {
     }
 
     func finishBisect() async {
-        await perform(tr("Terminando bisect"), recordsUndo: false) { try await $0.resetBisect() }
+        await perform(tr("Terminando bisect")) { try await $0.resetBisect() }
         bisectCulprit = nil
     }
     func apply(_ stash: Stash) async { await perform(tr("Aplicando stash")) { try await $0.applyStash(stash) } }

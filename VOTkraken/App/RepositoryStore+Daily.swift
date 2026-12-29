@@ -66,7 +66,7 @@ extension RepositoryStore {
     func revertSelected() async {
         let hashes = selectedCommits.map(\.hash)
         multiSelection = []
-        await perform(tr("Revirtiendo \(hashes.count) commits")) { try await $0.revert(hashes) }
+        await perform(tr("Revirtiendo \(hashes.count) commits"), undo: .keep) { try await $0.revert(hashes) }
     }
 
     func compareSelected() async {
@@ -80,25 +80,25 @@ extension RepositoryStore {
     func connect(to address: String, on kind: ForgeKind) async {
         let name = remotes.contains { $0.name == "origin" } ? kind.rawValue.lowercased() : "origin"
         let branch = status.headHash == nil ? nil : currentBranch?.name
-        await perform(tr("Publicando en \(kind.rawValue)"), recordsUndo: false) {
+        await perform(tr("Publicando en \(kind.rawValue)")) {
             try await $0.addRemote(Remote(name: name, address: address))
             if let branch { try await $0.push(branch: branch, settingUpstreamOn: name) }
         }
     }
 
     func setFolders(_ folders: [String]?) async {
-        await perform(tr("Cambiando las carpetas"), recordsUndo: false) { try await $0.setFolders(folders) }
+        await perform(tr("Cambiando las carpetas")) { try await $0.setFolders(folders) }
     }
 
     func fetchWholeHistory() async {
-        await perform(tr("Descargando la historia"), recordsUndo: false) { try await $0.fetchWholeHistory() }
+        await perform(tr("Descargando la historia")) { try await $0.fetchWholeHistory() }
     }
 
     // MARK: Older commits
 
     func addStaged(to commit: Commit) async {
         let run: @MainActor @Sendable () async -> Void = {
-            _ = await self.perform(tr("Añadiendo al commit")) { try await $0.addStaged(to: commit.hash) }
+            _ = await self.perform(tr("Añadiendo al commit"), undo: .keep) { try await $0.addStaged(to: commit.hash) }
         }
         guard (try? await client.isPublished(commit.hash)) == true else { return await run() }
         confirmation = Confirmation(
@@ -116,7 +116,7 @@ extension RepositoryStore {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = base + ".zip"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        await perform(tr("Exportando \(url.lastPathComponent)"), recordsUndo: false) { try await $0.archive(ref, to: url, prefix: base) }
+        await perform(tr("Exportando \(url.lastPathComponent)")) { try await $0.archive(ref, to: url, prefix: base) }
     }
 
     func confirmDeleteEverywhere(_ tag: Tag) {
@@ -135,14 +135,14 @@ extension RepositoryStore {
     // MARK: Files
 
     func ignore(_ pattern: String) async {
-        await perform(tr("Editando .gitignore"), recordsUndo: false) { try $0.ignore(pattern) }
+        await perform(tr("Editando .gitignore")) { try $0.ignore(pattern) }
     }
 
     func confirmRestore(_ path: String, from hash: String) {
         confirmation = Confirmation(title: tr("¿Restaurar «\((path as NSString).lastPathComponent)»?"),
                                     message: tr("El archivo vuelve a como estaba en \(hash.prefix(7)). Se pierden sus cambios sin commit."),
                                     button: tr("Restaurar")) {
-            await self.perform(tr("Restaurando archivo"), recordsUndo: false) { try await $0.restore(path, from: hash) }
+            await self.perform(tr("Restaurando archivo")) { try await $0.restore(path, from: hash) }
         }
     }
 
@@ -190,7 +190,7 @@ extension RepositoryStore {
                 guard panel.runModal() == .OK, let url = panel.url else { return }
                 patch = try Data(contentsOf: url)
             }
-            await perform(tr("Aplicando parche"), recordsUndo: false) { try await $0.apply(patch) }
+            await perform(tr("Aplicando parche")) { try await $0.apply(patch) }
         } catch { errorMessage = error.localizedDescription }
     }
 
@@ -206,7 +206,7 @@ extension RepositoryStore {
         let variables = ["BRANCH": status.branch ?? "", "SHA": hash, "REPO": client.root.path]
         let output = Mutex("")
         let script = command.script
-        if await perform(command.name, recordsUndo: false, { client in
+        if await perform(command.name, { client in
             let text = try await client.runScript(script, variables: variables)
             output.withLock { $0 = text }
         }) {
@@ -223,10 +223,10 @@ extension RepositoryStore {
     }
 
     func deleteBranches(_ names: [String]) async {
-        await perform(tr("Eliminando ramas"), recordsUndo: false) { try await $0.deleteBranches(names) }
+        await perform(tr("Eliminando ramas")) { try await $0.deleteBranches(names) }
     }
 
     func setIdentity(_ identity: GitIdentity) async {
-        await perform(tr("Guardando identidad"), recordsUndo: false) { try await $0.setIdentity(identity) }
+        await perform(tr("Guardando identidad")) { try await $0.setIdentity(identity) }
     }
 }

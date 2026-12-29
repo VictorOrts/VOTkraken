@@ -69,7 +69,7 @@ struct VOTkrakenApp: App {
                     Button("Fetch") { run { await $0.fetch() } }.keyboardShortcut("f", modifiers: [.command, .shift])
                     Button("Pull") { run { await $0.pull() } }.keyboardShortcut("l", modifiers: [.command, .shift])
                     Button("Push") { run { await $0.push() } }.keyboardShortcut("p", modifiers: [.command, .shift])
-                    Button("Force push…") { app.selected?.confirmForcePush() }
+                    Button("Force push…") { run { await $0.confirmForcePush() } }
                     Divider()
                     Button("Deshacer acción de git") { run { await $0.undo() } }
                         .keyboardShortcut("z", modifiers: [.command, .option])

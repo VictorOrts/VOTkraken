@@ -72,8 +72,14 @@ extension RepositoryStore {
     /// Compares with the point where the branches split, or with `base` itself when direct.
     func startReview(base: String, head: String, pullRequest: PullRequest? = nil, isDirect: Bool = false) async {
         do {
-            let headHash = try await client.resolve(head)
-            let mergeBase = try await isDirect ? client.resolve(base) : client.mergeBase(base, headHash)
+            let headHash = try await client.resolve(references.ref(head)), baseName = references.ref(base)
+            let mergeBase = if isDirect {
+                try await client.resolve(baseName)
+            } else if let pullRequest {
+                try await client.start(of: headHash, in: baseName, known: pullRequest.base.sha)
+            } else {
+                try await client.mergeBase(baseName, headHash)
+            }
             let files = try await client.changedFiles(from: mergeBase, to: headHash)
             let directory = try await client.gitDirectory()
             func short(_ name: String) -> String { name.count >= 40 && name.allSatisfy(\.isHexDigit) ? String(name.prefix(7)) : name }
@@ -110,13 +116,22 @@ extension RepositoryStore {
     }
 
     func addComment(_ body: String, path: String, line: Int, side: ReviewComment.Side, otherLine: Int? = nil) {
-        draft.comments.append(ReviewComment(path: path, line: line, side: side, body: body, otherLine: otherLine))
+        draft.comments.append(ReviewComment(path: path, line: line, side: side, body: body, otherLine: otherLine,
+                                            oldPath: reviewFiles.first { $0.path == path }?.originalPath))
         saveDraft()
     }
 
     func deleteComment(_ id: UUID) {
         draft.comments.removeAll { $0.id == id }
         saveDraft()
+    }
+
+    /// From the review it belongs to: another one may be on screen by the time it has been sent.
+    func deleteComment(_ id: UUID, from key: String) {
+        guard review?.key != key else { return deleteComment(id) }
+        guard let gitDirectory, var other = ReviewStorage.load(gitDirectory)[key] else { return }
+        other.comments.removeAll { $0.id == id }
+        do { try ReviewStorage.save(other, key: key, in: gitDirectory) } catch { errorMessage = error.localizedDescription }
     }
 
     func toggleViewed(_ path: String) {

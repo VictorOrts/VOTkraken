@@ -44,7 +44,8 @@ final class RepositoryWatcher: @unchecked Sendable {
         self.stream = nil
     }
 
-    private static func isRelevant(_ path: String) -> Bool {
-        !path.hasSuffix(".lock") && !path.contains("/.git/objects/")
+    /// The locks are git's only inside its own folder: `Cargo.lock` is one more file.
+    static func isRelevant(_ path: String) -> Bool {
+        !(path.hasSuffix(".lock") && path.contains(".git/")) && !path.contains(".git/objects/")
     }
 }

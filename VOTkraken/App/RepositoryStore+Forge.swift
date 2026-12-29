@@ -11,11 +11,20 @@ extension RepositoryStore {
         return nil
     }
 
+    /// The branch it follows, whose name may be another one.
+    private func upstream(of branch: Branch) -> (remote: Remote, name: String)? {
+        // A remote may have slashes in its name, and be the beginning of another's.
+        guard let upstream = branch.upstream,
+              let remote = remotes.filter({ upstream.hasPrefix($0.name + "/") }).max(by: { $0.name.count < $1.name.count }) else { return nil }
+        return (remote, String(upstream.dropFirst(remote.name.count + 1)))
+    }
+
+    /// What it is called in the service.
+    func publishedName(of branch: Branch) -> String { upstream(of: branch)?.name ?? branch.name }
+
     /// Where a branch was pushed, when it is not the repository of the pull requests.
     func fork(of branch: Branch) -> ForgeRepository? {
-        // A remote may have slashes in its name, and be the beginning of another's.
-        guard let target = forgeRemote?.repository, let upstream = branch.upstream,
-              let remote = remotes.filter({ upstream.hasPrefix($0.name + "/") }).max(by: { $0.name.count < $1.name.count }),
+        guard let target = forgeRemote?.repository, let remote = upstream(of: branch)?.remote,
               let source = ForgeRepository(address: remote.address),
               source.kind == target.kind, source.host == target.host, !source.isSame(as: target) else { return nil }
         return source
@@ -25,6 +34,8 @@ extension RepositoryStore {
         if let testForge { return testForge }
         return forgeRemote?.repository.signedInClient()
     }
+
+    var isSignedIn: Bool { testForge != nil || forgeRemote.map { TokenStore.exists($0.repository.host) } ?? false }
 
     /// Without reading the token: views ask for it every time they are drawn.
     var forgeFeatures: ForgeFeatures? { forgeRemote?.repository.client(token: nil).features }
@@ -73,7 +84,7 @@ extension RepositoryStore {
             hasMorePulls = page.hasMore
             if !isNextPage {
                 // The ones on screen stay until the new ones arrive.
-                let numbers = Set(new.prefix(15).map(\.number))
+                let numbers = Set(new.prefix(15).map(\.number) + [review?.pullRequest?.number].compactMap { $0 })
                 checks = checks.filter { numbers.contains($0.key) }
                 unreadChecks.formIntersection(numbers)
             }
@@ -119,7 +130,7 @@ extension RepositoryStore {
         case .gitLab: "refs/merge-requests/\(pull.number)/head"
         case .bitbucket: "refs/heads/\(pull.head.ref)"
         }
-        if await perform(tr("Descargando #\(pull.number)"), recordsUndo: false, {
+        if await perform(tr("Descargando #\(pull.number)"), {
             try await $0.fetchPullRequest(pull.number, ref: ref, address: pull.sourceAddress, base: pull.base.ref, from: remote.name)
         }) {
             await startReview(base: "\(remote.name)/\(pull.base.ref)", head: "refs/votkraken/pr/\(pull.number)", pullRequest: pull)
@@ -139,7 +150,7 @@ extension RepositoryStore {
         guard let forge, let branch = currentBranch else { return nil }
         var pull: PullRequest?
         _ = await attempt {
-            pull = try await forge.createPullRequest(title: title, body: body, head: branch.name, fork: fork(of: branch), base: base, draft: draft)
+            pull = try await forge.createPullRequest(title: title, body: body, head: publishedName(of: branch), fork: fork(of: branch), base: base, draft: draft)
             await loadPullRequests()
         }
         return pull
@@ -151,7 +162,7 @@ extension RepositoryStore {
         guard let forge, let review, let pull = review.pullRequest else { return false }
         return await attempt {
             try await forge.submitReview(pull, commit: review.headHash, verdict: verdict, body: body, comments: draft.comments) { id in
-                await self.deleteComment(id)
+                await self.deleteComment(id, from: review.key)
             }
             await loadConversation()
         }
@@ -165,17 +176,6 @@ extension RepositoryStore {
             let loaded = try await (talk, state)
             guard review == target else { return }
             (conversation, mergeState) = loaded
-        }
-    }
-
-    /// GitHub needs a few seconds to know whether a new pull request can be merged.
-    func waitForMergeState() async {
-        for _ in 0..<8 {
-            guard let forge, let target = review, let number = target.pullRequest?.number,
-                  let mergeState, mergeState.mergeable == nil, mergeState.merged != true, !mergeState.isClosed else { return }
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, let state = try? await forge.mergeState(number), review == target else { return }
-            self.mergeState = state
         }
     }
 
@@ -207,7 +207,7 @@ extension RepositoryStore {
             errorMessage = tr("Para aplicar sugerencias, cambia a la rama «\(review.headName)» y actualízala.")
             return
         }
-        await perform(tr("Aplicando sugerencia"), recordsUndo: false) { client in
+        await perform(tr("Aplicando sugerencia")) { client in
             let reviewed = try await client.run("show", "\(review.headHash):\(path)")
             let current = try client.readFile(path)
             guard let old = String(data: reviewed, encoding: .utf8), let text = String(data: current, encoding: .utf8),
@@ -219,20 +219,28 @@ extension RepositoryStore {
     }
 
     func confirmMerge(_ method: MergeMethod) {
-        guard let forge, let review, let pull = review.pullRequest else { return }
+        guard let review, let pull = review.pullRequest else { return }
         confirmation = Confirmation(
             title: tr("¿Fusionar #\(pull.number) en \(pull.base.ref)?"),
             message: tr("Método: \(method.title). Se fusiona en \(forgeName), para todo el equipo."),
             button: tr("Fusionar")
-        ) {
-            if await self.attempt({ try await forge.merge(pull.number, sha: review.headHash, method: method) }) {
-                self.endReview()
-                await self.setWorkspace(.pullRequests)
-                await self.loadPullRequests()
-                await self.fetch()
-                self.offerCleanup(after: pull, merged: review.headHash)
-            }
-        }
+        ) { await self.merge(review, method) }
+    }
+
+    /// Only the commit that was reviewed: the services refuse if the branch has moved on.
+    @discardableResult
+    func merge(_ target: ReviewTarget, _ method: MergeMethod) async -> Bool {
+        guard let forge, let pull = target.pullRequest,
+              await attempt({ try await forge.merge(pull.number, sha: target.headHash, method: method) }) else { return false }
+        // After waiting for the checks, the user may be doing something else, and must not be taken away from it.
+        let isWatching = review == target && workspace == .review
+        if review == target { endReview() }
+        if isWatching { await setWorkspace(.pullRequests) }
+        await loadPullRequests()
+        await fetch()
+        // Another question may be waiting for an answer, and this one would take its place.
+        if workspace == .pullRequests, confirmation == nil { offerCleanup(after: pull, merged: target.headHash) }
+        return true
     }
 
     /// Offers to go back to the base branch and delete the merged one. Only when the local branch is exactly
@@ -248,7 +256,7 @@ extension RepositoryStore {
             button: tr("Actualizar \(base.name) y eliminar la rama")
         ) {
             // Without undo: it would go back to a branch that no longer exists.
-            await self.perform(tr("Actualizando \(base.name)"), recordsUndo: false) { client in
+            await self.perform(tr("Actualizando \(base.name)")) { client in
                 if !base.isCurrent { try await client.switchTo(branch: base.name) }
                 try await client.merge(upstream, mode: .fastForward)
                 guard try await client.resolve(branch.name) == hash else { return }
@@ -272,7 +280,14 @@ extension RepositoryStore {
         defer { if issueQuery == query, recentIssues.generation == generation { isLoadingIssues = false } }
         if let page = recentIssues.page(for: query) { (issues, hasMoreIssues) = (page.items, page.hasMore) }
         do {
-            let page = try await forge.issues(query)
+            var page = try await forge.issues(query)
+            // GitHub counts pull requests as issues, and a whole page may have nothing else.
+            for _ in 0..<10 where page.items.isEmpty && page.hasMore {
+                guard issueQuery == query, recentIssues.generation == generation else { return }
+                query.page += 1
+                issueQuery = query
+                page = try await forge.issues(query)
+            }
             recentIssues.keep(page, for: query, generation: generation)
             guard issueQuery == query, recentIssues.generation == generation else { return }
             if let other = recentIssues.missing(besides: query) {
@@ -353,27 +368,29 @@ extension RepositoryStore {
         let base: String
         let subject: String
         var pull: PullRequest?
+        /// With its own name: one made from `origin/main` follows it until it is pushed.
+        let isPushed: Bool
         var id: String { branch.name }
-        var isPushed: Bool { branch.upstream != nil && !branch.upstreamGone && branch.ahead == 0 }
     }
 
     func stack() async -> [StackEntry] {
         guard let target = references.defaultBranch, let head = status.headHash, let repository = forgeRemote?.repository,
-              let tips = try? await client.stack(from: head, base: target, branches: references.branches) else { return [] }
+              let tips = try? await client.stack(from: head, base: references.ref(target), branches: references.branches) else { return [] }
         let remote = remotes.map(\.name).first { target.hasPrefix($0 + "/") }
         var base = remote.map { String(target.dropFirst($0.count + 1)) } ?? target
         return tips.map { branch, subject in
             defer { base = branch.name }
             let fork = fork(of: branch)
             let pull = pullRequests?.first { $0.isOpen && $0.head.ref == branch.name && (fork.map($0.isFrom(fork:)) ?? $0.isFrom(repository)) }
-            return StackEntry(branch: branch, base: base, subject: subject, pull: pull)
+            let isPushed = branch.upstream != nil && !branch.upstreamGone && branch.ahead == 0 && publishedName(of: branch) == branch.name
+            return StackEntry(branch: branch, base: base, subject: subject, pull: pull, isPushed: isPushed)
         }
     }
 
     func pushStack(_ entries: [StackEntry]) async {
         guard let remote = forgeRemote?.remote.name else { return }
         let names = entries.map(\.branch.name)
-        await perform(tr("Push"), recordsUndo: false) { try await $0.pushStack(names, to: remote) }
+        await perform(tr("Push")) { try await $0.pushStack(names, to: remote) }
     }
 
     /// Creates what is missing and points each pull request to the branch below.
@@ -405,6 +422,8 @@ extension GitClient {
 
     /// All or none, and never over commits we have not seen.
     func pushStack(_ branches: [String], to remote: String) async throws {
-        try await GitRunner.run(["push", "--progress", "--atomic", "--force-with-lease", "--force-if-includes", "-u", remote] + branches, in: root, onProgress: onProgress)
+        let targets = branches.map { "refs/heads/\($0):refs/heads/\($0)" }
+        try await GitRunner.run(["push", "--progress", "--atomic", "--force-with-lease", "--force-if-includes", "-u", "--", remote] + targets,
+                                in: root, onProgress: onProgress)
     }
 }

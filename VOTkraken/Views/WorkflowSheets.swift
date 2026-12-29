@@ -104,7 +104,7 @@ struct GitFlowSheet: View {
     private func act(closing: Bool = true, _ title: String, _ work: @escaping @Sendable (GitClient) async throws -> Void) {
         if closing { dismiss() }
         Task {
-            await store.perform(title, recordsUndo: false, work)
+            await store.perform(title, work)
             if !closing {
                 await load()
                 if config == nil { dismiss() } // The error alert needs the window.
@@ -156,13 +156,19 @@ struct StatisticsSheet: View {
         .padding(20).frame(width: 820, height: 560)
         .task(id: days) {
             do {
+                failure = nil
                 let loaded = try await store.client.commitDates(days: days == 0 ? nil : days)
-                data = loaded
-                author = nil
-                statistics = await Self.compute(loaded, nil)
+                let new = await Self.compute(loaded, nil)
+                guard !Task.isCancelled else { return }
+                (data, author, statistics) = (loaded, nil, new)
             } catch is CancellationError {} catch { failure = error.localizedDescription }
         }
-        .onChange(of: author) { Task { if let data { statistics = await Self.compute(data, author) } } }
+        // Choosing another one cancels the previous, which could finish later.
+        .task(id: author) {
+            guard let data else { return }
+            let new = await Self.compute(data, author)
+            if !Task.isCancelled { statistics = new }
+        }
     }
 
     private nonisolated static func compute(_ data: Data, _ author: String?) async -> RepositoryStatistics {

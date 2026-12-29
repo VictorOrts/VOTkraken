@@ -36,7 +36,7 @@ struct RepositoryTrust {
         alert.alertStyle = .warning
         alert.messageText = tr("¿Confías en «\(folder.lastPathComponent)»?")
         let list = programs.prefix(shown).joined(separator: "\n") + (programs.count > shown ? "\n…" : "")
-        alert.informativeText = tr("Este repositorio trae programas propios, y git los ejecuta en tu Mac al usarlo, incluso solo con abrirlo. Ábrelo únicamente si sabes de dónde viene.")
+        alert.informativeText = tr("Este repositorio trae programas o ajustes propios, y git los usa en tu Mac incluso solo con abrirlo. Pueden ejecutar código o dejar tus credenciales al descubierto. Ábrelo únicamente si sabes de dónde viene.")
             + "\n\n" + list
         // The first one answers to Return.
         alert.addButton(withTitle: tr("No abrir"))

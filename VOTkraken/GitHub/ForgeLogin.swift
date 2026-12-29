@@ -149,8 +149,10 @@ actor ForgeAccount {
                 // The user may have signed out or changed the token in the meantime.
                 if read() == current { save(new) }
                 return new
-            } catch is ForgeLogin.Failure {
-                throw ForgeError(kind: login.service.kind, status: 401, message: "")
+            } catch let failure as ForgeLogin.Failure {
+                // A server that is down says nothing about the session.
+                let status = failure.code.dropping(prefix: "HTTP ").flatMap { Int($0) } ?? 401
+                throw ForgeError(kind: login.service.kind, status: status >= 500 || status == 429 ? status : 401, message: tr("sin detalles"))
             }
         }
         renewal = task

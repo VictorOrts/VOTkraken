@@ -191,6 +191,16 @@
         }
       }
     },
+    "%@, así que #%lld no se ha fusionado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, so #%lld was not merged."
+          }
+        }
+      }
+    },
     "%@, con %lld comentarios en líneas. Será visible en %@.": {
       "localizations": {
         "en": {
@@ -277,6 +287,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld of %lld"
+          }
+        }
+      }
+    },
+    "%lld de %lld terminados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld finished"
           }
         }
       }
@@ -1957,6 +1977,16 @@
         }
       }
     },
+    "Cargar los commits nuevos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load the new commits"
+          }
+        }
+      }
+    },
     "Cargar más": {
       "localizations": {
         "en": {
@@ -2137,6 +2167,16 @@
         }
       }
     },
+    "Checks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks"
+          }
+        }
+      }
+    },
     "Checks correctos": {
       "localizations": {
         "en": {
@@ -2173,6 +2213,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checks failed"
+          }
+        }
+      }
+    },
+    "Checks terminados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished checks"
           }
         }
       }
@@ -3131,6 +3181,16 @@
         }
       }
     },
+    "Cuando pasen los checks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the checks pass"
+          }
+        }
+      }
+    },
     "Cuenta": {
       "localizations": {
         "en": {
@@ -3157,6 +3217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Code files"
+          }
+        }
+      }
+    },
+    "Deja de esperar a los checks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops waiting for the checks"
           }
         }
       }
@@ -4175,6 +4245,16 @@
         }
       }
     },
+    "En cola": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued"
+          }
+        }
+      }
+    },
     "En conflicto": {
       "localizations": {
         "en": {
@@ -4445,6 +4525,16 @@
         }
       }
     },
+    "Esperando a los checks · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the checks · %@"
+          }
+        }
+      }
+    },
     "Esperando a que termine la instalación. La app seguirá sola.": {
       "localizations": {
         "en": {
@@ -4551,6 +4641,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This repository has no remote."
+          }
+        }
+      }
+    },
+    "Este repositorio trae programas o ajustes propios, y git los usa en tu Mac incluso solo con abrirlo. Pueden ejecutar código o dejar tus credenciales al descubierto. Ábrelo únicamente si sabes de dónde viene.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This repository brings its own programs or settings, and git uses them on your Mac just by opening it. They can run code or expose your credentials. Open it only if you know where it comes from."
           }
         }
       }
@@ -4967,6 +5067,16 @@
         }
       }
     },
+    "Fusionada en %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged into %@"
+          }
+        }
+      }
+    },
     "Fusionada. ¿Terminar con «%@»?": {
       "localizations": {
         "en": {
@@ -4997,12 +5107,32 @@
         }
       }
     },
+    "Fusionar #%lld cuando pasen los checks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge #%lld when the checks pass"
+          }
+        }
+      }
+    },
     "Fusionar %@ en %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Merge %@ into %@"
+          }
+        }
+      }
+    },
+    "Fusionar cuando pasen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge when they pass"
           }
         }
       }
@@ -5336,6 +5466,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save and stage"
+          }
+        }
+      }
+    },
+    "Ha fallado «%@»": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” failed"
           }
         }
       }
@@ -5910,6 +6050,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The branch will disappear from the server for the whole team."
+          }
+        }
+      }
+    },
+    "La rama tiene commits nuevos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branch has new commits"
           }
         }
       }
@@ -6647,6 +6797,16 @@
         }
       }
     },
+    "Método: %@. Se fusiona en %@, para todo el equipo, solo si pasan todos y nadie envía más commits. Deja esta pestaña abierta hasta entonces.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Method: %@. It is merged on %@, for the whole team, only if all of them pass and nobody pushes more commits. Keep this tab open until then."
+          }
+        }
+      }
+    },
     "Método: %@. Se fusiona en %@, para todo el equipo.": {
       "localizations": {
         "en": {
@@ -6783,6 +6943,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Did not exist"
+          }
+        }
+      }
+    },
+    "No fusionar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t merge"
           }
         }
       }
@@ -7087,6 +7257,16 @@
         }
       }
     },
+    "No se sabe cómo van los checks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no way to know how the checks are going"
+          }
+        }
+      }
+    },
     "Nombre": {
       "localizations": {
         "en": {
@@ -7377,6 +7557,16 @@
         }
       }
     },
+    "Ocultar los correctos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the ones that passed"
+          }
+        }
+      }
+    },
     "Opcional": {
       "localizations": {
         "en": {
@@ -7564,6 +7754,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move the whole file to the other commit"
+          }
+        }
+      }
+    },
+    "Paso %lld de %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %lld of %lld"
           }
         }
       }
@@ -8771,6 +8971,16 @@
         }
       }
     },
+    "Repetir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run again"
+          }
+        }
+      }
+    },
     "Repositorio": {
       "localizations": {
         "en": {
@@ -9058,6 +9268,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reviewers"
+          }
+        }
+      }
+    },
+    "Se actualiza solo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates by itself"
+          }
+        }
+      }
+    },
+    "Se fusionará sola": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will merge by itself"
+          }
+        }
+      }
+    },
+    "Se fusionará sola cuando pasen los checks · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will merge by itself when the checks pass · %@"
+          }
+        }
+      }
+    },
+    "Se fusionará sola en cuanto %@ lo permita": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will merge by itself as soon as %@ allows it"
+          }
+        }
+      }
+    },
+    "Se puede fusionar, pero hay checks en curso · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It can be merged, but some checks are running · %@"
           }
         }
       }
@@ -9786,6 +10046,16 @@
         }
       }
     },
+    "Tiempo en marcha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running time"
+          }
+        }
+      }
+    },
     "Tinta": {
       "localizations": {
         "en": {
@@ -10237,6 +10507,16 @@
         }
       }
     },
+    "Ver los %lld correctos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the %lld that passed"
+          }
+        }
+      }
+    },
     "VOTkraken": {
       "localizations": {
         "en": {
@@ -10563,6 +10843,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Back to My Message"
+          }
+        }
+      }
+    },
+    "Vuelve a ejecutar este check en %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs this check again on %@"
           }
         }
       }
@@ -11137,6 +11427,16 @@
         }
       }
     },
+    "¿Fusionar #%lld en %@ cuando pasen los checks?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge #%lld into %@ when the checks pass?"
+          }
+        }
+      }
+    },
     "¿Fusionar #%lld en %@?": {
       "localizations": {
         "en": {
@@ -11273,16 +11573,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Do you trust “%@”?"
-          }
-        }
-      }
-    },
-    "Este repositorio trae programas propios, y git los ejecuta en tu Mac al usarlo, incluso solo con abrirlo. Ábrelo únicamente si sabes de dónde viene.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This repository brings its own programs, and git runs them on your Mac when you use it, even just by opening it. Open it only if you know where it comes from."
           }
         }
       }

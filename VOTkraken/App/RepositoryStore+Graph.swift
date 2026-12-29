@@ -57,8 +57,12 @@ extension RepositoryStore {
     }
 
     private func saveVisibility() async {
-        UserDefaults.standard.set(try? JSONEncoder().encode(visibility), forKey: "visibility:" + client.root.path)
+        keepVisibility()
         await refresh()
+    }
+
+    func keepVisibility() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(visibility), forKey: "visibility:" + client.root.path)
     }
 
     func isShown(_ ref: String) -> Bool {

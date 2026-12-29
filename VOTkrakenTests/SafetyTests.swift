@@ -35,7 +35,8 @@ import Testing
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: client.root.appendingPathComponent(".git/hooks/post-checkout").path)
 
         let found = try await client.ownPrograms()
-        #expect(found.count == 3 && found[0].hasPrefix("core.fsmonitor = touch") && found[1].hasPrefix("filter.x.clean = ") && found[2] == "hooks/post-checkout")
+        #expect(found.count == 4 && found.contains("include.path = otra") && found.contains { $0.hasPrefix("core.fsmonitor = touch") }
+                && found.contains { $0.hasPrefix("filter.x.clean = ") } && found.last == "hooks/post-checkout")
         _ = try await FolderComparison.compare(client.root, client.root)
         #expect(!FileManager.default.fileExists(atPath: trace.path))
         // It was a real danger: this is what opening it did.

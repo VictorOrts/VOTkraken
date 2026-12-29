@@ -163,6 +163,14 @@ struct References: Equatable, Sendable {
         Set(branches.map(\.fullRef) + remoteBranches.map(\.fullRef) + tags.map(\.fullRef))
     }
 
+    /// How to name it to git, which takes a tag before a branch, and a branch before a remote one, when they share the name.
+    /// The whole name only in that case, because it ends up in the messages of the merges.
+    func ref(_ name: String) -> String {
+        let isTag = tags.contains { $0.name == name }
+        if branches.contains(where: { $0.name == name }) { return isTag ? "refs/heads/\(name)" : name }
+        return isTag && remoteBranches.contains { $0.fullName == name } ? "refs/remotes/\(name)" : name
+    }
+
     /// The branch others are usually merged into.
     var defaultBranch: String? {
         for name in ["main", "master", "develop"] {

@@ -30,7 +30,11 @@ struct StackSheet: View {
             if let failure { Text(failure).foregroundStyle(Theme.removed).textSelection(.enabled) }
             Toggle("Mantener la pila al hacer rebase (--update-refs)", isOn: $updateRefs)
             HStack {
-                Button("Nueva rama encima…") { dismiss(); store.prompt = .branch(at: nil) }
+                Button("Nueva rama encima…") {
+                    dismiss()
+                    // Two sheets cannot swap in the same update.
+                    Task { try? await Task.sleep(for: .milliseconds(400)); store.prompt = .branch(at: nil) }
+                }
                 Spacer()
                 Button("Cerrar") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Enviar ramas") {

@@ -1,6 +1,7 @@
 import Foundation
 
 /// A repository can carry its own settings and hooks, and git runs the programs they name even for `git status`.
+/// Others leave the user's credentials within reach of someone else.
 /// Cloning never brings them, but a folder or a zip from someone else does.
 extension GitClient {
     /// What git could run because this repository says so, as the user would read it. Looking runs none of it.
@@ -25,7 +26,7 @@ extension GitClient {
             guard ["local", "worktree"].contains(fields[index]) else { return nil }
             let parts = fields[index + 1].split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
             let key = String(parts[0]), value = parts.count > 1 ? String(parts[1]) : nil
-            guard Self.runsProgram(key, value) else { return nil }
+            guard Self.runsProgram(key, value) || Self.weakensConnections(key, value) else { return nil }
             let line = (value ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
             return "\(key) = \(line.count > 80 ? line.prefix(80) + "…" : line)"
         }
@@ -56,12 +57,29 @@ extension GitClient {
              ("diff", "external"), ("diff", "command"), ("diff", "textconv"), ("merge", "driver"),
              ("difftool", "cmd"), ("difftool", "path"), ("mergetool", "cmd"), ("mergetool", "path"),
              ("gpg", "program"), ("gpg", "defaultkeycommand"), ("trailer", "cmd"), ("trailer", "command"), ("hook", "command"),
-             ("remote", "uploadpack"), ("remote", "receivepack"), ("remote", "vcs"), ("lfs", "standalonetransferagent"):
+             ("remote", "uploadpack"), ("remote", "receivepack"), ("remote", "vcs"), ("lfs", "standalonetransferagent"),
+             ("tar", "command"),
+             // Other files with settings. One may only apply later, on another branch, and bring any of these.
+             ("include", "path"), ("includeif", "path"):
             return true
         case ("lfs", _):
             return parts.count > 2 && ["customtransfer", "extension"].contains(parts[1])
         default:
             return false
+        }
+    }
+
+    /// Settings that let someone in the middle read what is sent, tokens included, or that write a file of their choice.
+    static func weakensConnections(_ key: String, _ value: String?) -> Bool {
+        let parts = key.lowercased().split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.first == "http", let name = parts.last, parts.count > 1 else { return false }
+        // Without a value, git reads yes; with an empty one, no.
+        let isOn = value.map { ["true", "yes", "on"].contains($0.lowercased()) || (Int($0) ?? 0) != 0 } ?? true
+        return switch name {
+        case "sslverify", "proxysslverify": !isOn
+        case "sslcainfo", "sslcapath", "proxysslcainfo": value?.isEmpty == false
+        case "savecookies": isOn
+        default: false
         }
     }
 

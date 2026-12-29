@@ -306,8 +306,10 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         configuration.protocolClasses = [StubProtocol.self]
         let gitLab = GitLabClient(repository: ForgeRepository(address: "git@gitlab.com:o/r.git", custom: [])!, token: "secreto",
                                   session: URLSession(configuration: configuration))
-        #expect(try await gitLab.mergeState(1) == MergeState(mergeable: false, mergeableState: "empty", merged: false, state: "open"))
-        #expect(try await gitLab.mergeState(2) == MergeState(mergeable: false, mergeableState: "dirty", merged: false, state: "open"))
+        for (number, reason) in [(1, "empty"), (2, "dirty")] {
+            let state = try await gitLab.mergeState(number)
+            #expect(state == MergeState(mergeable: false, mergeableState: reason, merged: false, state: "open", head: state.head))
+        }
     }
 
     @Test func saysWhyItCannotBeMerged() {

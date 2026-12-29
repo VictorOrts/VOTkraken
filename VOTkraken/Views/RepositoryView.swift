@@ -221,7 +221,7 @@ struct RepositoryView: View {
                 .accessibilityLabel(countedLabel(tr("Pull"), store.currentBranch?.behind ?? 0))
                 Menu {
                     Button("Push") { Task { await store.push() } }
-                    Button("Force push (with lease)…") { store.confirmForcePush() }
+                    Button("Force push (with lease)…") { Task { await store.confirmForcePush() } }
                 } label: {
                     counted(tr("Push"), "arrow.up.to.line", store.currentBranch?.ahead ?? 0, Theme.added)
                 } primaryAction: {

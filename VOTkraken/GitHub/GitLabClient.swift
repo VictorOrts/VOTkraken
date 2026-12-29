@@ -115,7 +115,7 @@ struct GitLabClient: Forge {
     // MARK: Checks
 
     func checks(for pull: PullRequest) async throws -> [CheckRun] {
-        struct Status: Decodable { let id: Int; let name, status: String; let allowFailure: Bool?; let targetUrl: URL? }
+        struct Status: Decodable { let id: Int; let name, status: String; let allowFailure: Bool?; let targetUrl: URL?; let startedAt, finishedAt: Date? }
         let statuses: [Status] = try await http.getAll("repository/commits/\(pull.head.sha)/statuses")
         return statuses.map { item in
             let state: CheckRun.State = switch item.status {
@@ -123,10 +123,16 @@ struct GitLabClient: Forge {
             case "failed", "canceled": item.allowFailure == true ? .passed : .failed
             default: .running
             }
-            return CheckRun(name: item.name, state: state, url: item.targetUrl,
-                            // Statuses sent by other systems have no log here.
-                            logID: item.targetUrl?.path().contains("/-/jobs/") == true && state != .running ? item.id : nil)
+            // Statuses sent by other systems have no log here.
+            let job = item.targetUrl?.path().contains("/-/jobs/") == true ? item.id : nil
+            return CheckRun(name: item.name, state: state, url: item.targetUrl, logID: state == .running ? nil : job, jobID: job,
+                            isQueued: state == .running && item.status != "running", started: item.startedAt, finished: item.finishedAt)
         }
+    }
+
+    func rerun(_ check: CheckRun) async throws {
+        guard let id = check.jobID else { return }
+        try await http.send("POST", "jobs/\(id)/retry")
     }
 
     func log(of check: CheckRun) async throws -> String {
@@ -167,7 +173,7 @@ struct GitLabClient: Forge {
             for comment in comments {
                 let isOld = comment.side == .LEFT
                 try await http.send("POST", "merge_requests/\(pull.number)/discussions", Payload(body: comment.body, position: Position(
-                    baseSha: refs.baseSha, headSha: refs.headSha, startSha: refs.startSha, oldPath: comment.path, newPath: comment.path,
+                    baseSha: refs.baseSha, headSha: refs.headSha, startSha: refs.startSha, oldPath: comment.oldPath ?? comment.path, newPath: comment.path,
                     oldLine: isOld ? comment.line : comment.otherLine, newLine: isOld ? comment.otherLine : comment.line)))
                 await published(comment.id)
             }
@@ -202,7 +208,7 @@ struct GitLabClient: Forge {
                 let position = first.position, isOld = position?.newLine == nil
                 let comment = PublishedComment(
                     id: note.id, body: note.body, user: note.author?.shared, createdAt: note.createdAt,
-                    path: isOld ? position?.oldPath : position?.newPath, line: isOld ? position?.oldLine : position?.newLine,
+                    path: position?.newPath ?? position?.oldPath, line: isOld ? position?.oldLine : position?.newLine,
                     side: isOld ? "LEFT" : "RIGHT", inReplyToId: note.id == first.id ? nil : first.id,
                     threadID: discussion.id, isResolved: first.resolvable == true ? first.resolved : nil)
                 if position == nil { result.comments.append(comment) } else { result.lineComments.append(comment) }
@@ -237,7 +243,8 @@ struct GitLabClient: Forge {
         case "": (current.hasConflicts != true, "unknown")
         case let reason: (current.hasConflicts != true, reason)
         }
-        return MergeState(mergeable: state.0, mergeableState: state.1, merged: current.state == "merged", state: current.shared.state)
+        return MergeState(mergeable: state.0, mergeableState: state.1, merged: current.state == "merged", state: current.shared.state,
+                          head: current.shared.head)
     }
 
     func merge(_ number: Int, sha: String, method: MergeMethod) async throws {

@@ -9,7 +9,7 @@ struct GitClient: Sendable {
     /// Resolves any folder inside a working tree to its repository root.
     static func open(_ folder: URL) async throws -> GitClient {
         let path = try await GitRunner.run(["rev-parse", "--show-toplevel"], in: folder)
-        return GitClient(root: URL(fileURLWithPath: path.trimmedString, isDirectory: true))
+        return GitClient(root: URL(fileURLWithPath: path.firstLine, isDirectory: true))
     }
 
     static func clone(_ address: String, into parent: URL, name: String, options: CloneOptions = CloneOptions(),
@@ -32,12 +32,12 @@ struct GitClient: Sendable {
     func remotes() async throws -> [Remote] { GitParser.remotes(try await git("remote", "-v")) }
 
     func gitDirectory() async throws -> URL {
-        URL(fileURLWithPath: try await git("rev-parse", "--absolute-git-dir").trimmedString, isDirectory: true)
+        URL(fileURLWithPath: try await git("rev-parse", "--absolute-git-dir").firstLine, isDirectory: true)
     }
 
     /// Shared by all worktrees: branches, tags and configuration live here.
     func commonDirectory() async throws -> URL {
-        let path = try await git("rev-parse", "--path-format=absolute", "--git-common-dir").trimmedString
+        let path = try await git("rev-parse", "--path-format=absolute", "--git-common-dir").firstLine
         return URL(fileURLWithPath: path, isDirectory: true)
     }
 
@@ -138,6 +138,20 @@ struct GitClient: Sendable {
         return data.count < FileDiff.sizeLimit ? FileDiff(data) : .tooLarge
     }
 
+    /// Where HEAD and the local branches are right now, without waiting for a refresh.
+    func position() async throws -> HeadPosition {
+        async let branches = git("for-each-ref", "--format=%(HEAD)%(objectname) %(refname:lstrip=2)", "refs/heads")
+        async let head = GitRunner.run(["rev-parse", "--verify", "--quiet", "HEAD"], in: root, acceptedCodes: [0, 1]).trimmedString
+        var position = try await HeadPosition(hash: head.isEmpty ? nil : head)
+        for line in try await branches.fields(separatedBy: 0x0a) where !line.isEmpty {
+            let parts = line.dropFirst().split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { continue }
+            position.tips[parts[1]] = parts[0]
+            if line.hasPrefix("*") { position.branch = parts[1] }
+        }
+        return position
+    }
+
     // MARK: Comparing
 
     func resolve(_ ref: String) async throws -> String {
@@ -145,6 +159,21 @@ struct GitClient: Sendable {
     }
 
     func mergeBase(_ a: String, _ b: String) async throws -> String { try await git("merge-base", a, b).trimmedString }
+
+    /// Where a pull request starts. Once merged, all of it is already in the base, and comparing them shows nothing.
+    /// `known` is where the base was, according to the service.
+    func start(of head: String, in base: String, known: String) async throws -> String {
+        let fork = try await mergeBase(base, head)
+        guard fork == head else { return fork }
+        let merges = try await git("rev-list", "--merges", "--parents", "--topo-order", "--reverse", "--ancestry-path", "\(head)..\(base)", "--")
+        for line in merges.fields(separatedBy: 0x0a) {
+            let hashes = line.split(separator: " ").map(String.init)
+            if hashes.count > 2, hashes[2...].contains(head) { return try await mergeBase(hashes[1], head) }
+        }
+        // Without a merge commit nothing in the history tells it.
+        if !known.isEmpty, let old = try? await resolve(known), let start = try? await mergeBase(old, head) { return start }
+        return fork
+    }
 
     func changedFiles(from base: String, to head: String) async throws -> [FileChange] {
         GitParser.nameStatus(try await git("diff", "--name-status", "-M", "-z", base, head))
@@ -161,9 +190,9 @@ struct GitClient: Sendable {
     /// Downloads a pull request, including those from forks, without creating a branch.
     /// `address` is where the branch lives when it is not in `remote`.
     func fetchPullRequest(_ number: Int, ref: String, address: String?, base: String, from remote: String) async throws {
-        try await GitRunner.run(["fetch", "--progress", "--no-tags", address ?? remote, "+\(ref):refs/votkraken/pr/\(number)"],
+        try await GitRunner.run(["fetch", "--progress", "--no-tags", "--", address ?? remote, "+\(ref):refs/votkraken/pr/\(number)"],
                                 in: root, onProgress: onProgress)
-        try await git("fetch", "--progress", remote, "+refs/heads/\(base):refs/remotes/\(remote)/\(base)")
+        try await git("fetch", "--progress", "--", remote, "+refs/heads/\(base):refs/remotes/\(remote)/\(base)")
     }
 
     // MARK: Codemap
@@ -222,9 +251,11 @@ struct GitClient: Sendable {
 
     /// Resolves the whole file with one side of the merge and stages it.
     func resolve(_ file: FileChange, using side: ConflictSide) async throws {
-        // "DU": deleted by us. "UD": deleted by them. Taking that side means removing the file.
+        // "DU": deleted by us. "UD": deleted by them. "AU" and "UA": only one side has it, after two different renames.
+        // Taking the side that does not have it means removing the file.
         let code = Array(file.conflictCode ?? "UU")
-        if code[side == .ours ? 0 : 1] == "D" {
+        let (chosen, other) = side == .ours ? (code[0], code[1]) : (code[1], code[0])
+        if chosen == "D" || (chosen == "U" && other == "A") {
             try await git("rm", "-q", "-f", "--", file.path)
         } else {
             try await git("checkout", side == .ours ? "--ours" : "--theirs", "--", file.path)
@@ -271,7 +302,7 @@ struct GitClient: Sendable {
     // MARK: Branches and history
 
     func switchTo(branch: String) async throws { try await git("switch", branch) }
-    func switchTracking(_ branch: RemoteBranch) async throws { try await git("switch", "--track", branch.fullName) }
+    func switchTracking(_ branch: RemoteBranch) async throws { try await git("switch", "-c", branch.name, "--track", branch.fullRef) }
     func switchDetached(_ hash: String) async throws { try await git("switch", "--detach", hash) }
 
     func createBranch(_ name: String, at start: String?) async throws {
@@ -279,14 +310,18 @@ struct GitClient: Sendable {
     }
 
     func deleteBranch(_ name: String) async throws { try await git("branch", "-D", "--", name) }
-    func createTag(_ name: String, at hash: String) async throws { try await git("tag", "--", name, hash) }
+    func createTag(_ name: String, at hash: String) async throws {
+        // A signed tag needs a message, and git would ask for it in an editor.
+        let isSigned = await config("--type=bool", "--get", "tag.gpgsign") == "true"
+        try await GitRunner.run(["tag"] + (isSigned ? ["-m", name] : []) + ["--", name, hash], in: root)
+    }
     func renameBranch(_ name: String, to newName: String) async throws {
         try await git("branch", "-m", "--", name, newName)
     }
 
     /// Moves the current branch without touching uncommitted work; git refuses if it would.
-    func moveHead(to hash: String, keepingIndex: Bool) async throws {
-        try await git("reset", keepingIndex ? "--soft" : "--keep", hash)
+    func moveHead(to hash: String, _ way: HeadChange.Way) async throws {
+        try await git("reset", "--\(way.rawValue)", hash)
     }
 
     /// Moves a branch that is not checked out. Git refuses if it is no longer at `current`.
@@ -311,7 +346,8 @@ struct GitClient: Sendable {
         return zip(commits, messages).map { RebaseStep(commit: $0, message: $1) }
     }
 
-    func rebaseInteractively(_ steps: [RebaseStep], originalFirst: Commit) async throws {
+    /// With `autostash`, uncommitted changes are set aside and brought back afterwards.
+    func rebaseInteractively(_ steps: [RebaseStep], originalFirst: Commit, autostash: Bool = false) async throws {
         // Files live in the git directory because a rebase stopped by a conflict reads them later.
         let folder = try await gitDirectory().appendingPathComponent("votkraken-rebase", isDirectory: true)
         try? FileManager.default.removeItem(at: folder)
@@ -336,7 +372,7 @@ struct GitClient: Sendable {
         let todoFile = folder.appendingPathComponent("todo")
         try Data(todo.utf8).write(to: todoFile)
         let base = originalFirst.parents.first ?? "--root"
-        try await GitRunner.run(["rebase", "-i", "--no-autosquash"] + Self.updateRefs + [base], in: root,
+        try await GitRunner.run(["rebase", "-i", "--no-autosquash"] + (autostash ? ["--autostash"] : []) + Self.updateRefs + [base], in: root,
                                 extraEnvironment: ["GIT_SEQUENCE_EDITOR": "cp \(Self.shellQuoted(todoFile.path))"],
                                 onProgress: onProgress)
     }
@@ -357,7 +393,11 @@ struct GitClient: Sendable {
     func deleteTag(_ name: String) async throws { try await git("tag", "-d", "--", name) }
     /// A squash leaves the changes staged; the commit is up to the user.
     func merge(_ ref: String, mode: MergeMode = .configured) async throws {
-        try await GitRunner.run(["merge"] + mode.arguments + [ref], in: root)
+        // With the whole name, git would write it as such in the message.
+        let title = ref.dropping(prefix: "refs/heads/").map { "Merge branch '\($0)'" }
+            ?? ref.dropping(prefix: "refs/remotes/").map { "Merge remote-tracking branch '\($0)'" }
+        let message = mode == .squash ? nil : title.map { ["-m", $0] }
+        try await GitRunner.run(["merge"] + mode.arguments + (message ?? []) + [ref], in: root)
     }
 
     /// Proposed text for the commit that joins everything `ref` adds to HEAD, or `nil` when it adds nothing.
@@ -365,7 +405,8 @@ struct GitClient: Sendable {
         let messages = try await run("log", "-z", "-n", "50", "--reverse", "--no-merges", "--format=%B", "HEAD..\(ref)", "--").fields(separatedBy: 0)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard messages.count > 1 else { return messages.first }
-        return tr("Fusiona \(ref)") + "\n\n" + messages.map { "- " + $0.prefix { $0 != "\n" } }.joined(separator: "\n")
+        let name = ref.dropping(prefix: "refs/heads/") ?? ref.dropping(prefix: "refs/remotes/") ?? ref
+        return tr("Fusiona \(name)") + "\n\n" + messages.map { "- " + $0.prefix { $0 != "\n" } }.joined(separator: "\n")
     }
     func rebase(onto ref: String) async throws { try await GitRunner.run(["rebase"] + Self.updateRefs + [ref], in: root, onProgress: onProgress) }
 
@@ -399,16 +440,49 @@ struct GitClient: Sendable {
         try await GitRunner.run(["pull", "--progress"] + options + (autostash ? ["--autostash"] : []), in: root, onProgress: onProgress)
     }
 
-    func push() async throws { try await git("push", "--progress") }
+    /// Where pushing a branch goes: usually the one it follows, unless another remote is set for pushing.
+    /// `nil` when it follows none, a local one, or one with another name: a branch made from `origin/main` follows it,
+    /// and pushing there would publish the work in `main`. Git only does that when `push.default` says so.
+    func pushDestination(of branch: String) async throws -> (remote: String, ref: String)? {
+        let format = ["push:remotename", "push:remoteref", "upstream:remotename", "upstream:remoteref"].map { "%(\($0))" }.joined(separator: "%00")
+        let f = try await git("for-each-ref", "--count=1", "--format=\(format)", "refs/heads/\(branch)").firstLine
+            .split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        guard f.count == 4 else { return nil }
+        let remote = f[0].isEmpty ? f[2] : f[0]
+        guard !remote.isEmpty, remote != "." else { return nil }
+        if !f[1].isEmpty { return (remote, f[1]) }
+        let own = "refs/heads/\(branch)"
+        guard remote == f[2], !f[3].isEmpty, f[3] != own else { return (remote, own) }
+        return switch await config("--get", "push.default")?.lowercased() {
+        case "upstream", "tracking": (remote, f[3])
+        case "current": (remote, own)
+        default: nil
+        }
+    }
+
+    /// Only this branch, or the current one. Without saying which, git may push all of them, depending on `push.default`.
+    private func pushOne(_ branch: String?, _ options: [String] = []) async throws {
+        let current = try await git("rev-parse", "--symbolic-full-name", "HEAD").trimmedString.dropping(prefix: "refs/heads/")
+        guard let name = branch ?? current, let destination = try await pushDestination(of: name) else {
+            // Refuses, and explains why better than we would.
+            try await GitRunner.run(["-c", "push.default=simple", "push", "--progress"] + options, in: root, onProgress: onProgress)
+            return
+        }
+        try await GitRunner.run(["push", "--progress"] + options + ["--", destination.remote, "refs/heads/\(name):\(destination.ref)"],
+                                in: root, onProgress: onProgress)
+    }
+
+    func push(_ branch: String? = nil) async throws { try await pushOne(branch) }
 
     /// Overwrites the remote branch only if it has nothing that this one never had. The lease alone would accept
     /// other people's commits as soon as a fetch, even an automatic one, brings them.
-    func forcePush() async throws { try await git("push", "--progress", "--force-with-lease", "--force-if-includes") }
+    func forcePush(_ branch: String? = nil) async throws { try await pushOne(branch, ["--force-with-lease", "--force-if-includes"]) }
+
     func push(_ tag: Tag, to remote: String) async throws {
-        try await git("push", "--progress", remote, "refs/tags/\(tag.name)")
+        try await git("push", "--progress", "--", remote, "refs/tags/\(tag.name)")
     }
     func delete(_ branch: RemoteBranch) async throws {
-        try await git("push", branch.remote, ":refs/heads/\(branch.name)")
+        try await git("push", "--", branch.remote, ":refs/heads/\(branch.name)")
     }
     func addRemote(_ remote: Remote) async throws {
         try await git("remote", "add", "--", remote.name, remote.address)
@@ -416,9 +490,10 @@ struct GitClient: Sendable {
     func updateRemote(_ remote: Remote) async throws {
         try await git("remote", "set-url", "--", remote.name, remote.address)
     }
-    func removeRemote(_ name: String) async throws { try await git("remote", "remove", name) }
+    func removeRemote(_ name: String) async throws { try await git("remote", "remove", "--", name) }
     func push(branch: String, settingUpstreamOn remote: String) async throws {
-        try await git("push", "--progress", "-u", remote, branch)
+        // The whole name, because a tag may have the same one.
+        try await git("push", "--progress", "-u", "--", remote, "refs/heads/\(branch):refs/heads/\(branch)")
     }
 
     // MARK: Stash

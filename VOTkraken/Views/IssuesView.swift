@@ -64,7 +64,7 @@ struct IssuesView: View {
                 if store.hasMoreIssues { LoadMoreButton { await store.loadMoreIssues() } }
             }
         }
-        .overlay { if shown.isEmpty { ContentUnavailableView("No hay issues que mostrar", systemImage: "checkmark.circle") } }
+        .overlay { if shown.isEmpty, !store.hasMoreIssues { ContentUnavailableView("No hay issues que mostrar", systemImage: "checkmark.circle") } }
     }
 
     @ViewBuilder

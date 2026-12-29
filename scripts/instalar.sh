@@ -3,10 +3,12 @@
 # la versión instalada antes y todo lo compilado (Debug, Release e índices).
 # Uso: scripts/instalar.sh [carpeta de destino]
 set -euo pipefail
+# Antes de cambiar de carpeta: el destino puede ser relativo a donde estás.
+folder=$(cd "${1:-/Applications}" && pwd)
 cd "$(dirname "$0")/.."
 
 project="$PWD/VOTkraken.xcodeproj"
-target="${1:-/Applications}/VOTkraken.app"
+target="$folder/VOTkraken.app"
 new="$target.nueva"
 log=$(mktemp -t votkraken-instalar)
 trap 'rm -rf "$new"' EXIT
