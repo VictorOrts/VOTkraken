@@ -198,8 +198,8 @@ Rendimiento y calidad
 
 ## 14. Revisión completa antes de publicar
 
-- [x] Checks en directo en las pull requests: cuántos faltan, paso actual, tiempo y repetir los que fallan (con respuestas simuladas; falta probarlo con una cuenta real)
-- [x] Fusionar una pull request cuando pasen sus checks; se detiene si uno falla, hay conflictos o llegan commits nuevos (con respuestas simuladas; falta probarlo con una cuenta real)
+- [x] Checks en directo en las pull requests: cuántos faltan, paso actual, tiempo y repetir los que fallan (probado con una pull request real; repetir un check, solo con respuestas simuladas)
+- [x] Fusionar una pull request cuando pasen sus checks; se detiene si uno falla, hay conflictos o llegan commits nuevos (fusión probada con una pull request real; las paradas, solo con respuestas simuladas)
 - [x] Preguntar también ante ajustes de git que dejan las credenciales al descubierto o que cargan otros archivos
 - [x] Push y force push solo de la rama actual, y nunca a una rama con otro nombre sin que git esté configurado para ello
 - [x] Deshacer comprueba dónde está la rama de verdad, por si se hizo un commit desde la terminal
@@ -207,3 +207,6 @@ Rendimiento y calidad
 - [x] Una pull request ya fusionada se puede revisar entera
 - [x] README en español e inglés, con capturas, y política de seguridad
 - [x] Licencia MIT
+- [x] Repositorio público, con `main` protegida contra borrado y force push, y avisos privados de seguridad activados
+- [x] Versión 1.6 etiquetada y subida a GitHub
+- [x] Código de Tentáculo comentado en español, con una explicación general al principio de `ComparisonView.swift`
