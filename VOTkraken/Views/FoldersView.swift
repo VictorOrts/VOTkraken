@@ -185,7 +185,9 @@ struct CompareFoldersSheet: View {
     }
 
     private var names: [String] {
-        store.references.branches.map(\.name) + store.references.remoteBranches.map(\.fullName) + Tag.newestFirst(store.references.tags).map(\.name)
+        let branches = store.references.branches.map(\.name) + store.references.remoteBranches.map(\.fullName), known = Set(branches)
+        // The whole name when a branch has the same one: each option must be different.
+        return branches + Tag.newestFirst(store.references.tags).map { known.contains($0.name) ? $0.fullRef : $0.name }
     }
 
     private var isReady: Bool {

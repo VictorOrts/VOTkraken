@@ -229,7 +229,8 @@ private struct PullRequestOverview: View {
                     Text("Vistos \(store.draft.viewed.count) de \(store.reviewFiles.count)")
                 }
                 .foregroundStyle(.secondary)
-                MergeBar(store: store)
+                MergeBar(store: store, review: review)
+                ChecksCard(store: store)
                 if let body = review.pullRequest?.body, !body.isEmpty { card { MarkdownText(text: body) } }
                 if store.conversation == nil { ProgressView() }
                 ForEach(reviews) { item in
@@ -265,6 +266,7 @@ private struct PullRequestOverview: View {
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .task(id: review) { await store.followPullRequest() }
     }
 
     private func card(@ViewBuilder _ content: () -> some View) -> some View {
@@ -295,9 +297,27 @@ private struct PullRequestOverview: View {
 
 private struct MergeBar: View {
     let store: RepositoryStore
+    let review: ReviewTarget
+    @State private var isLoading = false
+
+    private var isWaiting: Bool { store.pendingMerge?.target == review }
+    private var canMerge: Bool { store.mergeState?.canMerge == true && !store.hasNewCommits }
 
     private var message: (text: String, color: Color) {
-        guard let (text, tone) = store.mergeState?.summary(store.forgeName) else { return (tr("Comprobando…"), .secondary) }
+        guard let state = store.mergeState else { return (tr("Comprobando…"), .secondary) }
+        let runs = store.reviewChecks, isOpen = state.merged != true && !state.isClosed
+        if isOpen, store.hasNewCommits { return (tr("La rama tiene commits nuevos"), Theme.warning) }
+        // GitHub only says that something is missing; the checks say what.
+        if isOpen, state.mergeable != false, runs.isRunning {
+            let progress = tr("\(runs.finishedCount) de \(runs.count) terminados")
+            if isWaiting { return (tr("Se fusionará sola cuando pasen los checks · \(progress)"), Theme.accent) }
+            return (canMerge ? tr("Se puede fusionar, pero hay checks en curso · \(progress)") : tr("Esperando a los checks · \(progress)"), Theme.warning)
+        }
+        if isOpen, state.mergeable != false, !canMerge, let failed = runs.first(where: { $0.state == .failed }) {
+            return (tr("Ha fallado «\(failed.name)»"), Theme.removed)
+        }
+        if isWaiting { return (tr("Se fusionará sola en cuanto \(store.forgeName) lo permita"), Theme.accent) }
+        let (text, tone) = state.summary(store.forgeName)
         return switch tone {
         case .good: (text, Theme.added)
         case .warning: (text, Theme.warning)
@@ -306,26 +326,37 @@ private struct MergeBar: View {
         }
     }
 
-    private var canMerge: Bool { store.mergeState?.canMerge == true }
-
     var body: some View {
         HStack {
             Circle().fill(message.color).frame(width: 9, height: 9)
             Text(message.text)
             Spacer()
-            Button("Actualizar") { Task { await store.loadConversation() } }
-            Menu("Fusionar…") {
-                ForEach(store.forgeFeatures?.mergeMethods ?? [], id: \.self) { method in
-                    Button(method.title) { store.confirmMerge(method) }
-                }
+            if store.hasNewCommits {
+                Button("Cargar los commits nuevos") { Task { await store.loadNewCommits() } }.disabled(store.isBusy)
             }
-            .fixedSize()
-            .disabled(!canMerge || store.isBusy)
+            Button("Actualizar") {
+                isLoading = true
+                Task { await store.loadConversation(); await store.refreshPullRequest(); isLoading = false }
+            }
+            .disabled(isLoading)
+            if isWaiting {
+                Button("No fusionar") { store.cancelPendingMerge() }.help("Deja de esperar a los checks")
+            } else {
+                Menu("Fusionar…") {
+                    if canMerge { methods { store.confirmMerge($0) } }
+                    if store.canWaitToMerge { Section("Cuando pasen los checks") { methods { store.confirmMergeWhenReady($0) } } }
+                }
+                .fixedSize()
+                .disabled(!canMerge && !store.canWaitToMerge || store.isBusy)
+            }
         }
         .padding(12)
         .background(message.color.opacity(0.12), in: .rect(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).stroke(message.color.opacity(0.35)) }
-        .task(id: store.mergeState == nil) { await store.waitForMergeState() }
+    }
+
+    private func methods(_ action: @escaping (MergeMethod) -> Void) -> some View {
+        ForEach(store.forgeFeatures?.mergeMethods ?? [], id: \.self) { method in Button(method.title) { action(method) } }
     }
 }
 

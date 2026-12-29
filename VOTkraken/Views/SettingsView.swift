@@ -172,7 +172,11 @@ private struct ForgeSettings: View {
                     }
                     .labelsHidden().fixedSize()
                     Button("Quitar", systemImage: "trash") {
-                        TokenStore.save("", for: host.host.lowercased())
+                        // Another row may be about the same server, or it may be one of the known ones.
+                        let name = host.host.lowercased()
+                        if !ForgeHost.known.contains(where: { $0.host == name }), hosts.count(where: { $0.host.lowercased() == name }) == 1 {
+                            TokenStore.save("", for: name)
+                        }
                         hosts.removeAll { $0.id == host.id }
                     }
                     .labelStyle(.iconOnly)
@@ -184,7 +188,11 @@ private struct ForgeSettings: View {
             Text("GitHub: Pull requests, Issues y Contents (lectura y escritura) y Actions (lectura). GitLab: permiso «api». Bitbucket: correo:token, o el token del repositorio.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .onChange(of: hosts) { ForgeHost.save(hosts.filter { $0.host.contains(".") }) }
+        .onChange(of: hosts) {
+            // People paste the whole address.
+            for index in hosts.indices where hosts[index].host.contains("/") { hosts[index].host = ForgeHost.name(in: hosts[index].host) }
+            ForgeHost.save(hosts.filter { $0.host.contains(".") })
+        }
         Section("Avisos") {
             Picker("Revisiones pedidas y checks terminados", selection: $minutes) {
                 Text("Nunca").tag(0)

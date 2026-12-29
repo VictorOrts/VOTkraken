@@ -23,6 +23,7 @@ struct PullRequestsView: View {
                 list
             }
             .sheet(isPresented: $isCreating) { CreatePullRequestSheet(store: store).sheetStyle() }
+            .task { await store.followListedChecks() }
         } else {
             NoForgeView(store: store, workspace: .pullRequests, reason: Text("Añade un remoto de GitHub, GitLab o Bitbucket. Los servidores propios se añaden en Ajustes."))
         }
@@ -71,6 +72,7 @@ private struct PullRequestRow: View {
                     if !pull.isOpen { ForgeTag(text: pull.state == "merged" ? tr("Fusionada") : tr("Cerrada"), color: stateColor) }
                     ForEach(pull.labels, id: \.self) { ForgeTag(text: $0.name, color: Theme.label($0.name)) }
                     checks(store.checks[pull.number] ?? [])
+                    if store.pendingMerge?.target.pullRequest?.number == pull.number { ForgeTag(text: tr("Se fusionará sola"), color: Theme.accent) }
                     if store.unreadChecks.contains(pull.number) {
                         Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
                             .help("No se pudieron leer los checks").accessibilityLabel("No se pudieron leer los checks")
@@ -104,39 +106,22 @@ private struct PullRequestRow: View {
     @ViewBuilder
     private func checks(_ runs: [CheckRun]) -> some View {
         if let state = runs.summary {
-            Button { showsChecks = true } label: { CheckIcon(state: state) }
+            Button { showsChecks = true } label: {
+                HStack(spacing: 4) {
+                    CheckIcon(state: state)
+                    if runs.isRunning { Text("\(runs.finishedCount) de \(runs.count)").font(.caption).foregroundStyle(.secondary).monospacedDigit() }
+                }
+            }
                 .buttonStyle(.plain)
                 .popover(isPresented: $showsChecks) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {
-                            ForEach(runs, id: \.self) { run in
-                                HStack {
-                                    CheckIcon(state: run.state)
-                                    Text(verbatim: run.name).lineLimit(1)
-                                    Spacer(minLength: 20)
-                                    if run.logID != nil {
-                                        Button("Ver registro") { showsChecks = false; Task { await store.showLog(of: run) } }.controlSize(.small)
-                                    }
-                                    if let url = run.url, url.isWeb { Link("Abrir", destination: url) }
-                                }
-                            }
+                            ForEach(runs.byUrgency, id: \.self) { CheckRow(store: store, run: $0) { showsChecks = false } }
                         }
                         .padding(14)
                     }
                     .frame(width: 440).frame(maxHeight: 360)
                 }
-        }
-    }
-}
-
-private struct CheckIcon: View {
-    let state: CheckRun.State
-
-    var body: some View {
-        switch state {
-        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.removed).accessibilityLabel("Checks fallidos")
-        case .running: Image(systemName: "clock.fill").foregroundStyle(Theme.warning).accessibilityLabel("Checks en curso")
-        case .passed: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.added).accessibilityLabel("Checks correctos")
         }
     }
 }

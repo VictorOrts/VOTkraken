@@ -314,7 +314,7 @@ struct SidebarView: View {
         visibilityButtons(branch.fullRef)
         pinButton(branch.fullRef)
         if let web = store.webRemote, branch.upstream != nil {
-            Link("Abrir en el navegador", destination: web.branch(branch.name))
+            Link("Abrir en el navegador", destination: web.branch(store.publishedName(of: branch)))
         }
         Button("Renombrar…") { store.prompt = .rename(branch) }
         Divider()

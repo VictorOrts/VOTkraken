@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 enum GraphSelection: Hashable {
@@ -56,13 +56,31 @@ private struct LogRequest: Equatable {
     let visibility: RefVisibility
 }
 
+/// Where HEAD and the local branches are.
+struct HeadPosition: Equatable, Sendable {
+    var hash: String?
+    /// `nil` when HEAD is detached.
+    var branch: String?
+    /// The commit of each local branch.
+    var tips: [String: String] = [:]
+}
+
 /// A change to HEAD that can be undone.
 struct HeadChange {
+    /// How to take HEAD back, named as `git reset` does.
+    enum Way: String, Sendable {
+        /// The files go back too, except what is not in any commit. Git refuses if it would touch that.
+        case keep
+        /// Only HEAD, so the content of a commit returns to the index.
+        case soft
+        /// Not the files, only what is staged.
+        case mixed
+    }
+
     let title: String
-    let before: WorkingTreeStatus
-    let after: WorkingTreeStatus
-    /// Commits are undone softly, so their content returns to the index.
-    let isCommit: Bool
+    let before: HeadPosition
+    let after: HeadPosition
+    let way: Way
     /// The result already came from a remote, as after a pull, so undoing it hides nothing published here.
     let cameFromRemote: Bool
     /// Where the branch switched to was, when the action also moved it: merging into a branch that was not the current one.
@@ -220,11 +238,14 @@ final class RepositoryStore: Identifiable {
     /// Asking for them failed, which is not the same as having none.
     var unreadChecks: Set<Int> = []
     var pullRequestError: String?
+    var pendingMerge: PendingMerge?
+    @ObservationIgnored var waiting: Task<Void, Never>?
 
     var undoStack: [HeadChange] = []
     var redoStack: [HeadChange] = []
 
     private var runningTask: Task<Void, Error>?
+    @ObservationIgnored var backgroundFetch: Task<Void, Never>?
     private var watcher: RepositoryWatcher?
     private var autoRefresh: Task<Void, Never>?
     private var needsAutoRefresh = false
@@ -285,9 +306,14 @@ final class RepositoryStore: Identifiable {
         autoRefresh = Task {
             while needsAutoRefresh {
                 needsAutoRefresh = false
-                let paths = changedPaths
-                changedPaths = []
-                if !isBusy, await matters(paths) { await refresh(reportingErrors: false) }
+                if isBusy {
+                    // Looked at when it finishes: what changes after its own refresh would be lost.
+                    needsAutoRefresh = true
+                } else {
+                    let paths = changedPaths
+                    changedPaths = []
+                    if await matters(paths) { await refresh(reportingErrors: false) }
+                }
                 try? await Task.sleep(for: .seconds(1))
             }
             autoRefresh = nil
@@ -352,6 +378,11 @@ final class RepositoryStore: Identifiable {
             // Assign only what changed: automatic refreshes are frequent and views redraw on every write.
             if self.status != status { self.status = status }
             if self.remotes != remotes { self.remotes = remotes }
+            // Or a branch that is gone would go on hiding all the others in the sidebar.
+            if self.visibility != visibility {
+                self.visibility = visibility
+                keepVisibility()
+            }
             if self.references != references {
                 self.references = references
                 labels = Self.labels(references)
@@ -541,12 +572,22 @@ final class RepositoryStore: Identifiable {
     // MARK: Actions
 
     /// Runs one mutating command at a time, then reloads even on failure (a failed merge leaves conflicts).
+    /// `undo` says how to take back what moves HEAD. Without it nothing is offered to undo: a commit made
+    /// in a terminal during a long push is not part of the push.
     @discardableResult
-    func perform(_ title: String, isCommit: Bool = false, recordsUndo: Bool = true,
-                         _ work: @escaping @Sendable (GitClient) async throws -> Void) async -> Bool {
-        guard activity == nil else { return false }
+    func perform(_ title: String, undo: HeadChange.Way? = nil,
+                 _ work: @escaping @Sendable (GitClient) async throws -> Void) async -> Bool {
+        guard activity == nil else {
+            NSSound.beep()
+            return false
+        }
         activity = title
-        let before = status, operationBefore = operation, branchesBefore = references.branches
+        // Two fetches at once stumble over each other, and the one the user asks for goes first.
+        backgroundFetch?.cancel()
+        await backgroundFetch?.value
+        let before = status, operationBefore = operation
+        // Read now: what is on screen may be older than the last commit made in a terminal.
+        let start = undo == nil ? nil : try? await self.client.position()
         var client = client
         client.onProgress = { [weak self] line in
             Task { @MainActor in if self?.activity != nil { self?.progress = line } }
@@ -563,6 +604,7 @@ final class RepositoryStore: Identifiable {
             failure = error.localizedDescription
         }
         runningTask = nil
+        let end = undo == nil ? nil : try? await self.client.position()
         await refresh()
         if !succeeded, status.hasConflicts, !before.hasConflicts || before.headHash != status.headHash {
             // Not an error but the next step: the conflicts say more than git's message.
@@ -570,12 +612,12 @@ final class RepositoryStore: Identifiable {
         } else if let failure {
             errorMessage = failure
         }
-        if recordsUndo, operationBefore == nil, operation == nil, before.headHash != nil,
-           before.headHash != status.headHash || before.branch != status.branch {
-            let target = before.branch == status.branch ? nil : branchesBefore.first { $0.name == status.branch }?.hash
-            undoStack.append(HeadChange(title: title, before: before, after: status, isCommit: isCommit,
-                                         cameFromRemote: references.remoteBranches.contains { $0.hash == status.headHash },
-                                         movedFrom: target == status.headHash ? nil : target))
+        if let undo, let start, let end, operationBefore == nil, operation == nil, start.hash != nil,
+           start.hash != end.hash || start.branch != end.branch {
+            let target = start.branch == end.branch ? nil : end.branch.flatMap { start.tips[$0] }
+            undoStack.append(HeadChange(title: title, before: start, after: end, way: undo,
+                                         cameFromRemote: references.remoteBranches.contains { $0.hash == end.hash },
+                                         movedFrom: target == end.hash ? nil : target))
             redoStack = []
         }
         activity = nil

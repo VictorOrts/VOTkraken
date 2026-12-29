@@ -7,7 +7,8 @@ extension RepositoryStore {
     }
 
     func compareTrees(_ left: String, with right: String) async {
-        await openFolders { try await $0.compareTrees(left, right) }
+        let (from, to) = (references.ref(left), references.ref(right))
+        await openFolders { try await $0.compareTrees(from, to) }
     }
 
     private func openFolders(_ read: (GitClient) async throws -> FolderComparison) async {

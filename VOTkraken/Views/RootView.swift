@@ -251,7 +251,7 @@ private struct CloneSheet: View {
     }
 
     private static func suggestedName(_ address: String) -> String {
-        let last = address.split(whereSeparator: { "/:".contains($0) }).last.map(String.init) ?? ""
+        let last = address.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: { "/:".contains($0) }).last.map(String.init) ?? ""
         return last.hasSuffix(".git") ? String(last.dropLast(4)) : last
     }
 }

@@ -49,7 +49,8 @@ struct StagingRisk: Hashable, Sendable {
         var added: [String: Data] = [:], path = ""
         for line in patch.split(separator: 0x0a) {
             if line.starts(with: Data("+++ ".utf8)) {
-                path = String(decoding: line.dropFirst(4), as: UTF8.self)
+                // Git puts a tab after the names with spaces.
+                path = String(decoding: line.dropFirst(4).prefix { $0 != 0x09 }, as: UTF8.self)
                 path = path.dropping(prefix: "b/") ?? path
             } else if line.first == UInt8(ascii: "+") {
                 added[path, default: Data()] += line.dropFirst() + [0x0a]

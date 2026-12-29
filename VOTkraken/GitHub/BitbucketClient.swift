@@ -105,10 +105,11 @@ struct BitbucketClient: Forge {
     }
 
     func checks(for pull: PullRequest) async throws -> [CheckRun] {
-        struct Status: Decodable { let key, state: String; let name: String?; let url: URL? }
+        struct Status: Decodable { let key, state: String; let name: String?; let url: URL?; let createdOn, updatedOn: Date? }
         let statuses: [Status] = try await all("commit/\(pull.head.sha)/statuses")
         return statuses.map {
-            CheckRun(name: $0.name ?? $0.key, state: $0.state == "SUCCESSFUL" ? .passed : $0.state == "INPROGRESS" ? .running : .failed, url: $0.url)
+            let state: CheckRun.State = $0.state == "SUCCESSFUL" ? .passed : $0.state == "INPROGRESS" ? .running : .failed
+            return CheckRun(name: $0.name ?? $0.key, state: state, url: $0.url, started: $0.createdOn, finished: state == .running ? nil : $0.updatedOn)
         }
     }
 
@@ -211,7 +212,8 @@ struct BitbucketClient: Forge {
     /// Bitbucket does not say beforehand whether it can merge; it answers when asked to.
     func mergeState(_ number: Int) async throws -> MergeState {
         let pull: Pull = try await http.get("pullrequests/\(number)")
-        return MergeState(mergeable: true, mergeableState: pull.draft == true ? "draft" : "unchecked", merged: pull.state == "MERGED", state: pull.shared.state)
+        return MergeState(mergeable: true, mergeableState: pull.draft == true ? "draft" : "unchecked", merged: pull.state == "MERGED", state: pull.shared.state,
+                          head: pull.shared.head)
     }
 
     func merge(_ number: Int, sha: String, method: MergeMethod) async throws {

@@ -28,15 +28,20 @@ final class AppModel {
     var errorMessage: String?
 
     var groups: [RepositoryGroup] {
-        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(groups), forKey: Self.groupsKey) }
+        didSet { defaults.set(try? JSONEncoder().encode(groups), forKey: Self.groupsKey) }
     }
 
     private static let groupsKey = "repositoryGroups"
     private var closed: [URL] = []
-    private let trust = RepositoryTrust()
-    /// What git is doing in any tab, to warn before quitting.
+    /// Closed while git was still working.
+    private var finishing: [RepositoryStore] = []
+    private var opening: [URL: Task<Bool, any Error>] = [:]
+    private let defaults: UserDefaults
+    private let trust: RepositoryTrust
+    /// What git is doing in any tab, even a closed one, to warn before quitting.
     var workInProgress: String? {
-        isWorking ? tr("Clonar repositorio") : repositories.lazy.compactMap { store in store.activity.map { "\($0) (\(store.name))" } }.first
+        if isWorking { return tr("Clonar repositorio") }
+        return (repositories + finishing).lazy.compactMap { store in store.workInProgress.map { "\($0) (\(store.name))" } }.first
     }
 
     var canReopen: Bool { !closed.isEmpty }
@@ -44,12 +49,14 @@ final class AppModel {
     private static let recentsKey = "recentRepositories"
     private static let openKey = "openRepositories"
 
-    init() {
-        recents = UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? []
-        groups = UserDefaults.standard.data(forKey: Self.groupsKey).flatMap { try? JSONDecoder().decode([RepositoryGroup].self, from: $0) } ?? []
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        trust = RepositoryTrust(defaults: defaults)
+        recents = defaults.stringArray(forKey: Self.recentsKey) ?? []
+        groups = defaults.data(forKey: Self.groupsKey).flatMap { try? JSONDecoder().decode([RepositoryGroup].self, from: $0) } ?? []
         // The unit test host shares the user's preferences.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        trust.start(with: recents + groups.flatMap(\.paths) + (UserDefaults.standard.stringArray(forKey: Self.openKey) ?? []))
+        guard defaults != .standard || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        trust.start(with: recents + groups.flatMap(\.paths) + (defaults.stringArray(forKey: Self.openKey) ?? []))
     }
 
     /// Creates the group if there is none with that name.
@@ -81,12 +88,12 @@ final class AppModel {
         // The unit test host launches the whole app; leave the user's repositories alone.
         guard repositories.isEmpty, !isGitMissing,
               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        if let path = UserDefaults.standard.string(forKey: "openRepo") {
+        if let path = defaults.string(forKey: "openRepo") {
             await open(URL(fileURLWithPath: path))
             return
         }
         // Restore last session's tabs, skipping folders that no longer exist.
-        for path in UserDefaults.standard.stringArray(forKey: Self.openKey) ?? []
+        for path in defaults.stringArray(forKey: Self.openKey) ?? []
         where FileManager.default.fileExists(atPath: path) {
             await open(URL(fileURLWithPath: path))
         }
@@ -97,11 +104,11 @@ final class AppModel {
         do {
             let client = try await GitClient.open(folder)
             if !repositories.contains(where: { $0.id == client.root }) {
-                // Before anything else: even asking for the status may run what the repository says.
-                guard try await trust.allows(client, isOurs: isOurs) else { return }
-                if try await client.partialState().isOnDemand { await GitCredentialHelper.prepare(in: client.root) }
-                repositories.append(RepositoryStore(client: client))
-                saveOpenRepositories()
+                // A second click while it opens waits for the first one, instead of opening it twice.
+                let task = opening[client.root] ?? Task { try await add(client, isOurs: isOurs) }
+                opening[client.root] = task
+                defer { opening[client.root] = nil }
+                guard try await task.value else { return }
             }
             selectedID = client.root
             let path = client.root.path
@@ -109,6 +116,18 @@ final class AppModel {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func add(_ client: GitClient, isOurs: Bool) async throws -> Bool {
+        // Before anything else: even asking for the status may run what the repository says.
+        guard try await trust.allows(client, isOurs: isOurs) else { return false }
+        if try await client.partialState().isOnDemand { await GitCredentialHelper.prepare(in: client.root) }
+        // Closed a moment ago and still working: two of them would get in each other's way.
+        let store = finishing.first { $0.id == client.root && $0.isBusy } ?? RepositoryStore(client: client)
+        finishing.removeAll { $0 === store || !$0.isBusy }
+        repositories.append(store)
+        saveOpenRepositories()
+        return true
     }
 
     /// A folder, or a file inside the repository.
@@ -157,6 +176,8 @@ final class AppModel {
 
     func clone(_ address: String, into parent: URL, name: String, options: CloneOptions = CloneOptions()) async -> Bool {
         isWorking = true
+        // Copied from a web page, it often brings a space or a new line.
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let task = Task { [weak self] in
             try await GitClient.clone(address, into: parent, name: name, options: options) { line in
                 Task { @MainActor in self?.cloneProgress = line }
@@ -186,7 +207,7 @@ final class AppModel {
     func cancelClone() { cloneTask?.cancel() }
 
     private func saveOpenRepositories() {
-        UserDefaults.standard.set(repositories.map(\.id.path), forKey: Self.openKey)
+        defaults.set(repositories.map(\.id.path), forKey: Self.openKey)
     }
 
     func close(_ store: RepositoryStore) {
@@ -194,6 +215,9 @@ final class AppModel {
         repositories.remove(at: index)
         closed.append(store.id)
         store.stopWatching()
+        store.cancelPendingMerge()
+        finishing.removeAll { !$0.isBusy }
+        if store.isBusy { finishing.append(store) }
         saveOpenRepositories()
         if selectedID == store.id {
             selectedID = repositories.isEmpty ? nil : repositories[min(index, repositories.count - 1)].id
@@ -232,7 +256,7 @@ final class AppModel {
 
     private func setRecents(_ paths: [String]) {
         recents = Array(paths.prefix(12))
-        UserDefaults.standard.set(recents, forKey: Self.recentsKey)
+        defaults.set(recents, forKey: Self.recentsKey)
     }
 
     static func chooseFolder(prompt: String) -> URL? {

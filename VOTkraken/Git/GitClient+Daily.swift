@@ -64,7 +64,7 @@ extension GitClient {
         try await GitRunner.run(arguments, in: root, input: input, acceptedCodes: codes, onProgress: onProgress)
     }
 
-    private func config(_ arguments: String...) async -> String? {
+    func config(_ arguments: String...) async -> String? {
         try? await GitRunner.run(["config"] + arguments, in: root).trimmedString
     }
 
@@ -106,7 +106,7 @@ extension GitClient {
 
     func stagingRisks(_ files: [FileChange]) async -> [StagingRisk] {
         let unresolved = files.filter { $0.kind == .conflicted }.filter { file in
-            (try? readFile(file.path)).flatMap(ConflictFile.init)?.conflicts.isEmpty == false
+            (try? readFile(file.path)).map(ConflictFile.hasMarkers) == true
         }.map { StagingRisk(path: $0.path, reason: tr("tiene conflictos sin resolver"), isConflict: true) }
         // Several groups at a time, put together in the original order.
         var risks = await withTaskGroup(of: (Int, [StagingRisk]).self) { group in
@@ -120,7 +120,7 @@ extension GitClient {
         // In groups, because a command line has a maximum length.
         for start in stride(from: 0, to: tracked.count, by: 500) {
             guard let diff = try? await GitRunner.run(
-                ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", "--"] + tracked[start..<min(start + 500, tracked.count)],
+                ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-U0", "--"] + tracked[start..<min(start + 500, tracked.count)],
                 in: root, outputLimit: FileDiff.sizeLimit) else { continue }
             risks += StagingRisk.secrets(inPatch: diff)
         }
@@ -148,19 +148,22 @@ extension GitClient {
     func addStaged(to hash: String) async throws {
         // Fails before touching anything when the range has merges.
         _ = try await rebaseSteps(from: hash)
-        let parents = try await run("rev-list", "--parents", "-n", "1", hash).trimmedString.split(separator: " ")
         let head = try await run("rev-parse", "HEAD").trimmedString
         try await GitRunner.run(["commit", "--fixup=\(hash)"], in: root)
         do {
-            try await GitRunner.run(["rebase", "-i", "--autosquash", "--autostash", parents.count == 1 ? "--root" : "\(hash)^"], in: root,
-                                    extraEnvironment: ["GIT_SEQUENCE_EDITOR": "true"], onProgress: onProgress)
+            // Moved by hand: `--autosquash` would also join every other `fixup!` the user is keeping for later.
+            var steps = try await rebaseSteps(from: hash)
+            var fixup = steps.removeLast()
+            fixup.action = .fixup
+            steps.insert(fixup, at: 1)
+            try await rebaseInteractively(steps, originalFirst: steps[0].commit, autostash: true)
         } catch {
             // Back to how it was, with the changes still staged: resolving this halfway would rewrite every later commit.
             _ = try? await GitRunner.run(["rebase", "--abort"], in: root)
             guard try await run("log", "-1", "--format=%P").trimmedString == head else { throw error }
             try await GitRunner.run(["reset", "--soft", head], in: root)
             if error is CancellationError { throw error }
-            throw GitError(command: "git rebase --autosquash", message: tr("Estos cambios chocan con los commits posteriores, así que no se han añadido. Siguen preparados."))
+            throw GitError(command: "git rebase", message: tr("Estos cambios chocan con los commits posteriores, así que no se han añadido. Siguen preparados."))
         }
     }
 
@@ -170,7 +173,7 @@ extension GitClient {
     }
 
     func deleteRemoteTag(_ name: String, from remote: String) async throws {
-        try await GitRunner.run(["push", remote, "--delete", "refs/tags/\(name)"], in: root, onProgress: onProgress)
+        try await GitRunner.run(["push", "--delete", "--", remote, "refs/tags/\(name)"], in: root, onProgress: onProgress)
     }
 
     /// Newest first.
@@ -181,12 +184,15 @@ extension GitClient {
     // MARK: Files
 
     func ignore(_ pattern: String) throws {
-        let url = root.appendingPathComponent(".gitignore")
+        let path = ".gitignore"
+        // Creates it only if there is nothing at all there, not even a link that leads nowhere.
+        let descriptor = Darwin.open(url(path).path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o644)
+        if descriptor >= 0 { close(descriptor) }
         // An existing file that cannot be read must not be replaced.
-        var data = FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : Data()
+        var data = try readFile(path)
         if let last = data.last, last != 0x0a { data.append(0x0a) }
         data += Data((pattern + "\n").utf8)
-        try data.write(to: url)
+        try overwrite(path, with: data)
     }
 
     /// A `.gitignore` line that matches exactly this path.
@@ -214,7 +220,8 @@ extension GitClient {
         let revisions: [String] = switch selection.source {
         case .unstaged: []
         case .staged: ["--cached"]
-        case .commit(let hash): ["\(hash)^", hash]
+        // The first commit of all has nothing before it.
+        case .commit(let hash): [try await parentOrNothing(of: hash), hash]
         case .range(let base, let head): [base, head]
         case .files: [] // Always compared inside the app.
         }
@@ -251,11 +258,20 @@ extension GitClient {
         if amending {
             let parent = try? await resolve("HEAD~1")
             if let parent { arguments.append(parent) } else {
-                arguments.append(try await run("hash-object", "-t", "tree", "--stdin", input: Data()).trimmedString)
+                arguments.append(try await emptyTree())
             }
         }
         // A huge patch would only slow things down: a model reads a few thousand characters.
         return String(decoding: try await GitRunner.run(arguments, in: root, outputLimit: 4_000_000), as: UTF8.self)
+    }
+
+    private func parentOrNothing(of hash: String) async throws -> String {
+        if let parent = try? await resolve("\(hash)^") { return parent }
+        return try await emptyTree()
+    }
+
+    private func emptyTree() async throws -> String {
+        try await run("hash-object", "-t", "tree", "--stdin", input: Data()).trimmedString
     }
 
     private static let briefPatch = ["--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-M", "-U0"]
@@ -285,11 +301,11 @@ extension GitClient {
     /// The local values, or the effective ones when `isLocal` is false.
     func identity(isLocal: Bool) async -> GitIdentity {
         let scope = isLocal ? ["--local"] : []
-        func value(_ key: String) async -> String {
-            (try? await GitRunner.run(["config"] + scope + ["--get", key], in: root).trimmedString) ?? ""
+        func value(_ key: String, _ type: [String] = []) async -> String {
+            (try? await GitRunner.run(["config"] + scope + type + ["--get", key], in: root).trimmedString) ?? ""
         }
         return await GitIdentity(name: value("user.name"), email: value("user.email"),
-                                 signsCommits: value("commit.gpgsign").lowercased() == "true")
+                                 signsCommits: value("commit.gpgsign", ["--type=bool"]) == "true")
     }
 
     /// Empty values go back to the global configuration.
@@ -301,7 +317,10 @@ extension GitClient {
                 _ = try await run("config", "--local", key, value)
             }
         }
-        _ = try await run("config", "--local", "commit.gpgsign", identity.signsCommits ? "true" : "false")
+        // Written only when it changes, so that it keeps following the general settings.
+        if await self.identity(isLocal: false).signsCommits != identity.signsCommits {
+            _ = try await run("config", "--local", "commit.gpgsign", identity.signsCommits ? "true" : "false")
+        }
     }
 
     func signature(of hash: String) async throws -> SignatureState {
@@ -319,6 +338,9 @@ extension GitClient {
         let used = Set(try await worktrees().compactMap(\.branch))
         let main = Set(["main", "master", "develop"] + [target.map { $0.components(separatedBy: "/").last ?? $0 }].compactMap { $0 })
         var merged: Set<String> = []
+        // By its hash, in case a tag has the same name.
+        var target = target
+        if let name = target { target = try await resolve(references.ref(name)) }
         if let target {
             merged = Set(try await run("for-each-ref", "--merged=\(target)", "--format=%(refname:lstrip=2)", "refs/heads")
                 .fields(separatedBy: 0x0a))
@@ -339,8 +361,9 @@ extension GitClient {
     /// Whether `target` already has the changes of `branch` in other commits, as squash and rebase merges leave them.
     private func isSquashed(_ branch: String, into target: String) async throws -> Bool {
         let base = try await run("merge-base", target, branch).trimmedString
-        // Rebased: every commit has its twin.
-        if try await hasTwins(branch, in: target) { return true }
+        // Rebased: every commit has its twin. A merge has none, and may bring work of its own, so then only the whole counts.
+        let merges = try await run("rev-list", "--count", "--merges", "\(target)..\(branch)", "--").trimmedString
+        if merges == "0", try await hasTwins(branch, in: target) { return true }
         // Squashed: a loose commit with all the changes together has one.
         let all = try await GitRunner.run(
             ["commit-tree", "\(branch)^{tree}", "-p", base, "-m", "votkraken"], in: root,

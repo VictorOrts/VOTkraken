@@ -46,7 +46,7 @@ extension RepositoryStore {
         guard let hunk = diff.hunks.first, let path = selectedFile?.file.path, let before = try? client.readFile(path) else { return }
         let patch = diff.patch(for: hunk, lines: lines, reverse: true)
         // Not one of git's changes, so its undo knows nothing about it.
-        guard await perform(tr("Descartando fragmento"), recordsUndo: false, { try await $0.discardFromWorkingTree(patch) }),
+        guard await perform(tr("Descartando fragmento"), { try await $0.discardFromWorkingTree(patch) }),
               let after = try? client.readFile(path) else { return }
         reverted = RevertedChange(path: path, before: before, after: after)
     }
@@ -72,7 +72,7 @@ extension RepositoryStore {
             return
         }
         guard before != data else { return isMerging = false }
-        guard await perform(tr("Guardando el resultado"), recordsUndo: false, { client in
+        guard await perform(tr("Guardando el resultado"), { client in
             let now = try client.readFile(path)
             guard now == before, expected == nil || now == expected else {
                 throw GitError(command: "", message: tr("El archivo ha cambiado en disco. Vuelve a abrirlo antes de guardar."))
@@ -87,7 +87,7 @@ extension RepositoryStore {
     func undoRevert() async {
         guard let change = reverted else { return }
         reverted = nil
-        await perform(tr("Recuperando el cambio"), recordsUndo: false) { client in
+        await perform(tr("Recuperando el cambio")) { client in
             guard try client.readFile(change.path) == change.after else {
                 throw GitError(command: "", message: tr("El archivo ha cambiado desde entonces, así que no se ha tocado."))
             }

@@ -75,7 +75,7 @@ extension RepositoryStore {
         guard canCommit else { return }
         let shouldPush = pushing && canPushAfterCommit
         let message = commitMessage, amend = isAmending
-        if await perform(tr("Creando commit"), isCommit: true, { try await $0.commit(message: message, amend: amend) }) {
+        if await perform(tr("Creando commit"), undo: .soft, { try await $0.commit(message: message, amend: amend) }) {
             // Hooks may take a while: what was written meanwhile is for the next commit.
             if commitMessage == message { commitMessage = "" }
             replacedMessage = nil
@@ -126,14 +126,17 @@ extension RepositoryStore {
     func fetch() async { await perform(tr("Fetch")) { try await $0.fetch() } }
     /// Background fetch: stays silent when offline.
     func autoFetch() async {
-        guard !isBusy, !remotes.isEmpty else { return }
-        try? await client.fetch()
+        guard !isBusy, backgroundFetch == nil, !remotes.isEmpty else { return }
+        let task = Task { [client] in _ = try? await client.fetch() }
+        backgroundFetch = task
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        backgroundFetch = nil
         if !isBusy { await refresh(reportingErrors: false) }
     }
 
     func pull(_ mode: PullMode = .preferred) async { 
         let autostash = UserDefaults.standard.bool(forKey: "pullAutostash")
-        await perform(tr("Pull")) { try await $0.pull(mode, autostash: autostash) }
+        await perform(tr("Pull"), undo: .keep) { try await $0.pull(mode, autostash: autostash) }
     }
 
     func push() async {
@@ -142,7 +145,7 @@ extension RepositoryStore {
             return
         }
         if branch.upstream != nil && !branch.upstreamGone {
-            await perform(tr("Push")) { try await $0.push() }
+            await perform(tr("Push")) { try await $0.push(branch.name) }
         } else if let remote = preferredRemote {
             await perform(tr("Push")) { try await $0.push(branch: branch.name, settingUpstreamOn: remote) }
         } else {
@@ -152,16 +155,17 @@ extension RepositoryStore {
 
     var preferredRemote: String? { (remotes.first { $0.name == "origin" } ?? remotes.first)?.name }
 
-    func confirmForcePush() {
-        guard let branch = currentBranch, let upstream = branch.upstream else {
+    func confirmForcePush() async {
+        guard let branch = currentBranch, branch.upstream != nil, let destination = try? await client.pushDestination(of: branch.name) else {
             errorMessage = tr("La rama actual todavía no existe en ningún remoto. Usa Push.")
             return
         }
+        let name = "\(destination.remote)/\(destination.ref.dropping(prefix: "refs/heads/") ?? destination.ref)"
         confirmation = Confirmation(
-            title: tr("¿Forzar el push a «\(upstream)»?"),
+            title: tr("¿Forzar el push a «\(name)»?"),
             message: tr("Reescribe la historia remota. Git lo rechazará si allí hay commits que tu rama nunca ha tenido."),
             button: tr("Forzar push")
-        ) { await self.perform(tr("Force push")) { try await $0.forcePush() } }
+        ) { await self.perform(tr("Force push")) { try await $0.forcePush(branch.name) } }
     }
 
     func push(_ tag: Tag) async {

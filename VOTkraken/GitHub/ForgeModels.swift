@@ -8,7 +8,7 @@ struct PullRequest: Identifiable, Hashable, Decodable, Sendable {
     }
     struct Ref: Hashable, Decodable, Sendable {
         let ref: String
-        let sha: String
+        var sha: String
         /// "owner:branch".
         var label: String? = nil
     }
@@ -21,7 +21,7 @@ struct PullRequest: Identifiable, Hashable, Decodable, Sendable {
     let htmlUrl: URL
     let updatedAt: Date
     let user: User?
-    let head: Ref
+    var head: Ref
     let base: Ref
     let labels: [Label]
     var state: String? = nil
@@ -87,6 +87,8 @@ struct MergeState: Hashable, Decodable, Sendable {
     let mergeableState: String?
     let merged: Bool?
     var state: String? = nil
+    /// Where the branch is now, which may be past what is being reviewed.
+    var head: PullRequest.Ref? = nil
 
     enum Tone: Sendable { case good, warning, bad, neutral }
 
@@ -165,12 +167,37 @@ struct CheckRun: Hashable, Sendable {
     var url: URL?
     /// Set when the log can be downloaded.
     var logID: Int?
+    /// Set when it can be asked for its steps, or run again.
+    var jobID: Int?
+    /// It has not started yet.
+    var isQueued = false
+    var started: Date?
+    var finished: Date?
+    var steps: [CheckStep] = []
+
+    /// The one running now, or the one that failed.
+    var currentStep: CheckStep? { steps.first { $0.state == .failed } ?? steps.first { $0.state == .running } }
+}
+
+struct CheckStep: Hashable, Sendable {
+    let name: String
+    /// `nil` when its turn has not come.
+    let state: CheckRun.State?
 }
 
 extension [CheckRun] {
     /// The result of them all, or `nil` when there are none.
     var summary: CheckRun.State? {
         isEmpty ? nil : contains { $0.state == .failed } ? .failed : contains { $0.state == .running } ? .running : .passed
+    }
+
+    var finishedCount: Int { count { $0.state != .running } }
+    var isRunning: Bool { finishedCount < count }
+
+    /// What needs attention first.
+    var byUrgency: [CheckRun] {
+        func rank(_ run: CheckRun) -> Int { run.state == .failed ? 0 : run.state == .passed ? 3 : run.isQueued ? 2 : 1 }
+        return enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 }
 
@@ -184,6 +211,8 @@ struct ReviewComment: Identifiable, Hashable, Codable, Sendable {
     var body: String
     /// The number on the other side, for lines that did not change.
     var otherLine: Int?
+    /// Its name in the old version, when the file was renamed.
+    var oldPath: String?
 }
 
 enum ReviewVerdict: String, CaseIterable, Sendable {

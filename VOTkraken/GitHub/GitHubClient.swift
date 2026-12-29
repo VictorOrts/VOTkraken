@@ -104,20 +104,33 @@ struct GitHubClient: Forge {
 
     private func runs(at sha: String) async throws -> [CheckRun] {
         struct App: Decodable { let slug: String? }
-        struct Run: Decodable { let id: Int?; let name, status: String; let conclusion: String?; let htmlUrl: URL?; let app: App? }
+        struct Run: Decodable {
+            let id: Int?
+            let name, status: String
+            let conclusion: String?
+            let htmlUrl: URL?
+            let app: App?
+            let startedAt, completedAt: Date?
+        }
         struct Response: Decodable { let checkRuns: [Run] }
-        let response: Response
+        var found: [Run] = []
         do {
-            response = try await http.get("commits/\(sha)/check-runs", [("per_page", "100")])
+            // One that fails may be after the first hundred.
+            for page in 1...10 {
+                let response: Response = try await http.get("commits/\(sha)/check-runs", [("per_page", "100"), ("page", "\(page)")])
+                found += response.checkRuns
+                if response.checkRuns.count < 100 { break }
+            }
         } catch let error as ForgeError where error.status == 403 || error.status == 404 {
             // Fine-grained tokens cannot be given access to checks, only to Actions.
             return try await actionsJobs(at: sha)
         }
-        return response.checkRuns.map { run in
+        return found.map { run in
             let state = Self.state(run.status, run.conclusion)
             // In GitHub Actions, a check and its job share the number.
-            return CheckRun(name: run.name, state: state, url: run.htmlUrl,
-                            logID: run.app?.slug == "github-actions" && state != .running ? run.id : nil)
+            let job = run.app?.slug == "github-actions" ? run.id : nil
+            return CheckRun(name: run.name, state: state, url: run.htmlUrl, logID: state == .running ? nil : job, jobID: job,
+                            isQueued: state == .running && run.status != "in_progress", started: run.startedAt, finished: run.completedAt)
         }
     }
 
@@ -125,7 +138,13 @@ struct GitHubClient: Forge {
     private func actionsJobs(at sha: String) async throws -> [CheckRun] {
         struct Runs: Decodable { struct Run: Decodable { let id: Int }; let workflowRuns: [Run] }
         struct Jobs: Decodable {
-            struct Job: Decodable { let id: Int; let name, status: String; let conclusion: String?; let htmlUrl: URL? }
+            struct Job: Decodable {
+                let id: Int
+                let name, status: String
+                let conclusion: String?
+                let htmlUrl: URL?
+                let startedAt, completedAt: Date?
+            }
             let jobs: [Job]
         }
         let runs: Runs = try await http.get("actions/runs", [("head_sha", sha), ("per_page", "20")])
@@ -134,7 +153,8 @@ struct GitHubClient: Forge {
             let found: Jobs = try await http.get("actions/runs/\(run.id)/jobs", [("per_page", "100")])
             checks += found.jobs.map { job in
                 let state = Self.state(job.status, job.conclusion)
-                return CheckRun(name: job.name, state: state, url: job.htmlUrl, logID: state == .running ? nil : job.id)
+                return CheckRun(name: job.name, state: state, url: job.htmlUrl, logID: state == .running ? nil : job.id, jobID: job.id,
+                                isQueued: state == .running && job.status != "in_progress", started: job.startedAt, finished: job.completedAt)
             }
         }
         return checks
@@ -142,6 +162,21 @@ struct GitHubClient: Forge {
 
     private static func state(_ status: String, _ conclusion: String?) -> CheckRun.State {
         status != "completed" ? .running : ["success", "neutral", "skipped"].contains(conclusion ?? "") ? .passed : .failed
+    }
+
+    func steps(of check: CheckRun) async throws -> [CheckStep] {
+        struct Step: Decodable { let name, status: String; let conclusion: String? }
+        struct Job: Decodable { let steps: [Step]? }
+        guard let id = check.jobID else { return [] }
+        let job: Job = try await http.get("actions/jobs/\(id)")
+        return (job.steps ?? []).map {
+            CheckStep(name: $0.name, state: $0.status == "completed" || $0.status == "in_progress" ? Self.state($0.status, $0.conclusion) : nil)
+        }
+    }
+
+    func rerun(_ check: CheckRun) async throws {
+        guard let id = check.jobID else { return }
+        try await http.send("POST", "actions/jobs/\(id)/rerun")
     }
 
     func log(of check: CheckRun) async throws -> String {

@@ -29,6 +29,8 @@ enum GitParser {
             let f = Data(line).fields(separatedBy: 0x1f)
             guard f.count == 7, f[6].isEmpty else { continue } // Skip symrefs such as origin/HEAD.
             let hash = f[2].isEmpty ? f[1] : f[2] // Annotated tags: use the target commit.
+            // Git refuses to create these, but a server can send them, and later they would be read as options.
+            guard !["refs/heads/-", "refs/tags/-"].contains(where: f[0].hasPrefix) else { continue }
             if let name = f[0].dropping(prefix: "refs/heads/") {
                 var ahead = 0, behind = 0
                 for part in f[4].components(separatedBy: ", ") {
@@ -148,10 +150,10 @@ enum GitParser {
         return lines
     }
 
-    /// Parses `git remote -v`, keeping the fetch address.
+    /// Parses `git remote -v`, keeping the fetch address. Without the names that git would read as options.
     static func remotes(_ data: Data) -> [Remote] {
         data.fields(separatedBy: 0x0a).compactMap { line in
-            guard line.hasSuffix(" (fetch)"), let tab = line.firstIndex(of: "\t") else { return nil }
+            guard line.hasSuffix(" (fetch)"), !line.hasPrefix("-"), let tab = line.firstIndex(of: "\t") else { return nil }
             return Remote(name: String(line[..<tab]), address: String(line[line.index(after: tab)...].dropLast(8)))
         }
     }
@@ -163,6 +165,14 @@ enum GitParser {
             guard f.count >= 2 else { return nil }
             return Stash(index: index, hash: f[0], message: f[1])
         }
+    }
+}
+
+extension Data {
+    /// Without the end of line that git adds. Folders may have spaces at the end.
+    var firstLine: String {
+        let line = last == 0x0a ? dropLast() : self
+        return String(decoding: line, as: UTF8.self)
     }
 }
 

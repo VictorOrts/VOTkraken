@@ -72,6 +72,13 @@ struct ConflictFile: Sendable {
         segments[index] = .conflict(conflict)
     }
 
+    /// Whether some line begins like the first and the last marker, even when it is not clear where each part ends.
+    static func hasMarkers(_ data: Data) -> Bool {
+        ["<<<<<<< ", ">>>>>>> "].allSatisfy { marker in
+            data.starts(with: Data(marker.utf8)) || data.range(of: Data(("\n" + marker).utf8)) != nil
+        }
+    }
+
     /// Fails on unbalanced markers rather than guessing.
     init?(_ data: Data) {
         enum Part { case common, ours, base, theirs }
@@ -107,6 +114,8 @@ struct ConflictFile: Sendable {
                 segments.append(.conflict(Conflict(id: segments.count, oursLabel: oursLabel, theirsLabel: label(line),
                                                    ours: ours, theirs: theirs)))
                 part = .common
+            // A line of the text looks like the separator, a title underlined for example, and there is no telling which one it is.
+            case .theirs where isMarker(line, "="): return nil
             case .theirs: theirs += line
             }
         }

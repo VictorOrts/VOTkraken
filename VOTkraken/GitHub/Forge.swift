@@ -17,6 +17,12 @@ struct ForgeHost: Codable, Hashable, Identifiable, Sendable {
     static var custom: [ForgeHost] {
         UserDefaults.standard.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode([ForgeHost].self, from: $0) } ?? []
     }
+    /// "https://git.example.com/group" is "git.example.com".
+    static func name(in address: String) -> String {
+        let rest = address.replacing(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, with: "").trimmingCharacters(in: .whitespaces)
+        // Halfway through typing "https://", there is no name yet.
+        return rest.isEmpty || address.hasSuffix(":/") ? address : String(rest.prefix { $0 != "/" })
+    }
     static func save(_ hosts: [ForgeHost]) { UserDefaults.standard.set(try? JSONEncoder().encode(hosts), forKey: defaultsKey) }
 }
 
@@ -122,6 +128,10 @@ protocol Forge: Sendable {
     func pullRequests(_ query: ItemQuery) async throws -> Page<PullRequest>
     func checks(for pull: PullRequest) async throws -> [CheckRun]
     func log(of check: CheckRun) async throws -> String
+    /// Empty where the service does not tell them.
+    func steps(of check: CheckRun) async throws -> [CheckStep]
+    /// Runs it again. Only for those with a `jobID`.
+    func rerun(_ check: CheckRun) async throws
     /// `fork` is where the branch is, when it is not in `repository`.
     func createPullRequest(title: String, body: String, head: String, fork: ForgeRepository?, base: String, draft: Bool) async throws -> PullRequest
     /// Calls `published` for each comment already sent, so a retry does not repeat it.
@@ -142,6 +152,11 @@ protocol Forge: Sendable {
     func labels() async throws -> [String]
     func people() async throws -> [PullRequest.User]
     func edit(_ item: ForgeItem, _ edit: ItemEdit) async throws
+}
+
+extension Forge {
+    func steps(of check: CheckRun) async throws -> [CheckStep] { [] }
+    func rerun(_ check: CheckRun) async throws {}
 }
 
 extension ForgeRepository {
@@ -233,7 +248,14 @@ struct ForgeHTTP: Sendable {
 
     private func request(_ path: String, _ query: [(String, String)]) -> URLRequest {
         var url = URL(string: path.hasPrefix("https://") ? path : base + path)!
-        if !query.isEmpty { url.append(queryItems: query.map { URLQueryItem(name: $0.0, value: $0.1) }) }
+        if !query.isEmpty {
+            url.append(queryItems: query.map { URLQueryItem(name: $0.0, value: $0.1) })
+            // Servers read a plus sign as a space, and it is a valid character, so nobody encodes it.
+            if let signs = url.query(percentEncoded: true), signs.contains("+"), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                parts.percentEncodedQuery = signs.replacingOccurrences(of: "+", with: "%2B")
+                url = parts.url ?? url
+            }
+        }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         return request
@@ -242,7 +264,13 @@ struct ForgeHTTP: Sendable {
     private func data(_ request: URLRequest) async throws -> Data {
         var request = request
         if let token = try await freshToken?() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await session.data(for: request, delegate: Redirects(["Authorization"]))
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request, delegate: Redirects(["Authorization"]))
+        } catch let error as URLError where error.code == .cancelled {
+            // Not a failure to tell the user about.
+            throw CancellationError()
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             throw ForgeError(kind: kind, status: status, message: Self.message(data) ?? tr("sin detalles"))
