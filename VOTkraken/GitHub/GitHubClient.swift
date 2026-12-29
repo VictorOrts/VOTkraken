@@ -200,9 +200,13 @@ struct GitHubClient: Forge {
         struct Comment: Encodable { let path: String; let line: Int; let side: ReviewComment.Side; let body: String }
         struct Payload: Encodable { let commitId, event, body: String; let comments: [Comment] }
         // All or nothing: one request carries every comment.
-        try await http.send("POST", "pulls/\(pull.number)/reviews", Payload(
-            commitId: commit, event: verdict.rawValue, body: body,
-            comments: comments.map { Comment(path: $0.path, line: $0.line, side: $0.side, body: $0.body) }))
+        do {
+            try await http.send("POST", "pulls/\(pull.number)/reviews", Payload(
+                commitId: commit, event: verdict.rawValue, body: body,
+                comments: comments.map { Comment(path: $0.path, line: $0.line, side: $0.side, body: $0.body) }))
+        } catch let error as ForgeError where error.status == 422 && error.message.contains("your own pull request") {
+            throw ForgeError(kind: .gitHub, status: 403, message: tr("no puedes aprobar tu propia pull request ni pedir cambios en ella."))
+        }
         for comment in comments { await published(comment.id) }
     }
 

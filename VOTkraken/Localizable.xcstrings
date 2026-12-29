@@ -5217,12 +5217,12 @@
         }
       }
     },
-    "Git no pudo completar la acción": {
+    "No se pudo completar la acción": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Git could not complete the action"
+            "value": "The action could not be completed"
           }
         }
       }
@@ -7057,12 +7057,22 @@
         }
       }
     },
-    "no puedes aprobarla. Quizá ya lo hiciste, es tuya o te falta permiso.": {
+    "no puedes aprobarla. Quizá es tuya o te falta permiso.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "you cannot approve it. You may have done it already, it may be yours, or you may lack permission."
+            "value": "you cannot approve it. It may be yours, or you may lack permission."
+          }
+        }
+      }
+    },
+    "no puedes aprobar tu propia pull request ni pedir cambios en ella.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you cannot approve your own pull request or request changes on it."
           }
         }
       }
@@ -9362,12 +9372,12 @@
         }
       }
     },
-    "Se cambia a %@, se actualiza y se elimina la rama local. En %@ la rama no se toca.": {
+    "Se cambia a %@, se actualiza y se elimina la rama local. La app no borra la de %@, pero el servicio puede hacerlo al fusionar.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switches to %1$@, updates it and deletes the local branch. The branch on %2$@ is not touched."
+            "value": "Switches to %1$@, updates it and deletes the local branch. The app does not delete the one on %2$@, but the service may do so when merging."
           }
         }
       }

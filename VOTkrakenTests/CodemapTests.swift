@@ -178,6 +178,11 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
              "detailed_merge_status":"\(path.hasSuffix("1") ? "commits_status" : "conflict")","has_conflicts":true}
             """)
         case "/api/v4/projects/o/r/merge_requests/3/merge": (401, #"{"message":"401 Unauthorized"}"#)
+        case "/api/v4/projects/o/r/merge_requests/4/approve", "/api/v4/projects/o/r/merge_requests/5/approve": (401, #"{"message":"401 Unauthorized"}"#)
+        case "/api/v4/projects/o/r/merge_requests/4/notes", "/api/v4/projects/o/r/merge_requests/5/notes": (201, #"{"id":3}"#)
+        case "/repos/o/r/pulls/8/reviews": (422, """
+            {"message":"Unprocessable Entity","errors":["Review Can not approve your own pull request"],"status":"422"}
+            """)
         case "/api/v4/user" where request.url?.host() == "gitlab.com": (200, #"{"id":5,"username":"ana"}"#)
         case "/api/v4/user": (401, #"{"message":"401 Unauthorized"}"#)
         case "/api/v4/projects/o/r/merge_requests/4/discussions": (200, "[]")
@@ -463,5 +468,31 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(json["event"] as? String == "REQUEST_CHANGES")
         let sent = try #require((json["comments"] as? [[String: Any]])?.first)
         #expect(sent["line"] as? Int == 12 && sent["side"] as? String == "RIGHT" && sent["id"] == nil)
+    }
+
+    private func pull(_ number: Int) -> PullRequest {
+        PullRequest(number: number, title: "", body: nil, draft: false, htmlUrl: URL(string: "https://example.com")!, updatedAt: .now, user: nil,
+                    head: .init(ref: "rama", sha: "abc"), base: .init(ref: "main", sha: "def"), labels: [], state: "open")
+    }
+
+    @Test func saysThatYouCannotReviewYourOwnPullRequest() async throws {
+        let error = await #expect(throws: ForgeError.self) {
+            try await client().submitReview(pull(8), commit: "abc", verdict: .approve, body: "", comments: []) { _ in }
+        }
+        #expect(error?.message == tr("no puedes aprobar tu propia pull request ni pedir cambios en ella."))
+    }
+
+    /// GitLab refuses to approve twice, with the same answer as for someone without permission.
+    @Test func sendsTheSummaryWhenItWasAlreadyApproved() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let gitLab = GitLabClient(repository: ForgeRepository(address: "git@gitlab.com:o/r.git", custom: [])!, token: "secreto",
+                                  session: URLSession(configuration: configuration))
+        try await gitLab.submitReview(pull(4), commit: "abc", verdict: .approve, body: "Bien", comments: []) { _ in }
+        #expect(StubProtocol.requests.last?.0.url?.path == "/api/v4/projects/o/r/merge_requests/4/notes")
+        let error = await #expect(throws: ForgeError.self) {
+            try await gitLab.submitReview(pull(5), commit: "abc", verdict: .approve, body: "Bien", comments: []) { _ in }
+        }
+        #expect(error?.status == 403 && StubProtocol.requests.last?.0.url?.path != "/api/v4/projects/o/r/merge_requests/5/notes")
     }
 }

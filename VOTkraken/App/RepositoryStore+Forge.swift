@@ -252,7 +252,7 @@ extension RepositoryStore {
               let upstream = base.upstream, !base.upstreamGone, branch.isCurrent || base.isCurrent, operation == nil else { return }
         confirmation = Confirmation(
             title: tr("Fusionada. ¿Terminar con «\(branch.name)»?"),
-            message: tr("Se cambia a \(base.name), se actualiza y se elimina la rama local. En \(forgeName) la rama no se toca."),
+            message: tr("Se cambia a \(base.name), se actualiza y se elimina la rama local. La app no borra la de \(forgeName), pero el servicio puede hacerlo al fusionar."),
             button: tr("Actualizar \(base.name) y eliminar la rama")
         ) {
             // Without undo: it would go back to a branch that no longer exists.

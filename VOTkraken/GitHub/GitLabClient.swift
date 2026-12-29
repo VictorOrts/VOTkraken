@@ -183,8 +183,13 @@ struct GitLabClient: Forge {
             }
         }
         if verdict == .approve {
-            try await explainingRefusal(tr("no puedes aprobarla. Quizá ya lo hiciste, es tuya o te falta permiso.")) {
-                try await http.send("POST", "merge_requests/\(pull.number)/approve", ["sha": commit])
+            do {
+                try await explainingRefusal(tr("no puedes aprobarla. Quizá es tuya o te falta permiso.")) {
+                    try await http.send("POST", "merge_requests/\(pull.number)/approve", ["sha": commit])
+                }
+            } catch let error as ForgeError where error.status == 403 {
+                // It also refuses a second approval, and then nothing is missing.
+                guard await hasApproved(pull.number) else { throw error }
             }
         }
         if !body.isEmpty { try await comment(on: pull.number, body: body) }
@@ -266,6 +271,11 @@ struct GitLabClient: Forge {
             guard (try? await currentUser()) != nil else { throw error }
             throw ForgeError(kind: .gitLab, status: 403, message: reason)
         }
+    }
+
+    private func hasApproved(_ number: Int) async -> Bool {
+        guard let user = try? await currentUser() else { return false }
+        return await reviews(number).contains { $0.state == "APPROVED" && $0.user?.login == user }
     }
 
     /// Approvals and requested changes, which are not comments. Reading the rest does not depend on them.
