@@ -7617,6 +7617,16 @@
         }
       }
     },
+    "Opciones de %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ options"
+          }
+        }
+      }
+    },
     "Opciones de la comparación": {
       "localizations": {
         "en": {

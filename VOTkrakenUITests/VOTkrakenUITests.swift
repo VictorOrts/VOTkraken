@@ -289,6 +289,22 @@ import XCTest
         XCTAssertEqual(try git("show", "--format=", "--name-only", "HEAD"), "c.txt\nd.txt")
     }
 
+    func testPullAndPushMenusHaveNames() throws {
+        let app = launch()
+        let toolbar = app.toolbars.firstMatch
+        for (name, option) in [("Opciones de Pull", nil), ("Opciones de Push", "Force push (with lease)…")] {
+            let menu = toolbar.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", name, name)).firstMatch
+            wait(for: menu)
+            menu.click()
+            if let option { wait(for: app.menuItems[option].firstMatch) } else { wait(for: toolbar.menuItems.firstMatch) }
+            let capture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            capture.name = name
+            capture.lifetime = .keepAlways
+            add(capture)
+            app.typeKey(.escape, modifierFlags: [])
+        }
+    }
+
     func testShortcutsPaletteAndTabs() throws {
         try makeBranch()
         let app = launch()

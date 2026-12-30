@@ -195,6 +195,20 @@ struct RepositoryView: View {
         count > 0 ? "\(title), \(count) commits" : title
     }
 
+    /// A button with its menu next to it. Not a `Menu` with a primary action: SwiftUI draws its arrow, and VoiceOver finds it without a name.
+    private func withOptions(_ title: String, _ symbol: String, _ count: Int, _ color: Color, help: String,
+                             action: @escaping () async -> Void, @ViewBuilder options: () -> some View) -> some View {
+        ControlGroup {
+            Button { Task { await action() } } label: { counted(title, symbol, count, color) }
+                .help(help)
+                .accessibilityLabel(countedLabel(title, count))
+            Menu(content: options) { Image(systemName: "chevron.down").imageScale(.small) }
+                .menuIndicator(.hidden)
+                .help(tr("Opciones de \(title)"))
+                .accessibilityLabel(tr("Opciones de \(title)"))
+        }
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) { BranchMenu(store: store) }
@@ -209,27 +223,19 @@ struct RepositoryView: View {
                 Button("Fetch", systemImage: "arrow.triangle.2.circlepath") { Task { await store.fetch() } }
                     .help("Fetch de todos los remotos")
                 .labelStyle(.titleAndIcon)
-                Menu {
+                withOptions(tr("Pull"), "arrow.down.to.line", store.currentBranch?.behind ?? 0, Theme.blue, help: tr("Pull: \(pullMode.title)")) {
+                    await store.pull(pullMode)
+                } options: {
                     ForEach(PullMode.allCases, id: \.self) { mode in
                         Button(mode.title) { Task { await store.pull(mode) } }
                     }
-                } label: {
-                    counted(tr("Pull"), "arrow.down.to.line", store.currentBranch?.behind ?? 0, Theme.blue)
-                } primaryAction: {
-                    Task { await store.pull(pullMode) }
                 }
-                .help("Pull: \(pullMode.title)")
-                .accessibilityLabel(countedLabel(tr("Pull"), store.currentBranch?.behind ?? 0))
-                Menu {
+                withOptions(tr("Push"), "arrow.up.to.line", store.currentBranch?.ahead ?? 0, Theme.added, help: tr("Push")) {
+                    await store.push()
+                } options: {
                     Button("Push") { Task { await store.push() } }
                     Button("Force push (with lease)…") { Task { await store.confirmForcePush() } }
-                } label: {
-                    counted(tr("Push"), "arrow.up.to.line", store.currentBranch?.ahead ?? 0, Theme.added)
-                } primaryAction: {
-                    Task { await store.push() }
                 }
-                .help("Push")
-                .accessibilityLabel(countedLabel(tr("Push"), store.currentBranch?.ahead ?? 0))
                 Button("Rama", systemImage: "arrow.triangle.branch") { store.prompt = .branch(at: nil) }
                     .help("Nueva rama").labelStyle(.titleAndIcon)
                 Button("Stash", systemImage: "tray.and.arrow.down") { store.sheet = .stash }
