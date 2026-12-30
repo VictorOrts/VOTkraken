@@ -1,9 +1,10 @@
 name: Tests
 
 # Only on pull requests, and on demand: not on every push, to save minutes and emails.
+# Paused on pull requests while the account is at its Actions limit: uncomment to bring it back.
 on:
-  pull_request:
-    paths-ignore: ["**.md"]
+  # pull_request:
+  #   paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
       interfaz:
