@@ -39,6 +39,26 @@ import Testing
         #expect(Set(map.tree(at: "py").children.map(\.path)) == ["py/app"])
     }
 
+    @Test func readsEveryKindOfImport() async {
+        let found = await DependencyAnalyzer.analyze([
+            "a.ts": Data("""
+            // import x from './no'
+            import x from './one'
+            const y = require( "./two" ), z = await import('./three')
+            const text = "important './no'"; reimport './no'
+            """.utf8),
+            "one.ts": Data(), "two.ts": Data(), "three.ts": Data(), "no.ts": Data(),
+            "s.scss": Data("@use './colors.scss';\n@forward \"./sizes.scss\";".utf8), "colors.scss": Data(), "sizes.scss": Data(),
+            "m.c": Data("  #  include \"m.h\"\n#include <stdio.h>\n//#include \"n.h\"".utf8), "m.h": Data(), "n.h": Data(),
+            "p/main.py": Data("from .tools import cut\nimport p.other as o\n# import p.no\nimportant = 1\n    from .late import x\r\n".utf8),
+            "p/tools.py": Data(), "p/other.py": Data(), "p/no.py": Data(), "p/late.py": Data(),
+        ])
+        #expect(found["a.ts"] == ["one.ts", "two.ts", "three.ts"])
+        #expect(found["s.scss"] == ["colors.scss", "sizes.scss"])
+        #expect(found["m.c"] == ["m.h"])
+        #expect(found["p/main.py"] == ["p/tools.py", "p/other.py", "p/late.py"])
+    }
+
     @Test func ignoresNamesThatOtherFilesCannotMean() async {
         let files = [
             // SwiftUI has a `Group` too: a nested or private one says nothing about who uses it.

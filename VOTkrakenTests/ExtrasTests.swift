@@ -75,6 +75,65 @@ import Testing
         return try #require(try await repo.status().headHash)
     }
 
+    @Test func searchesWithoutABranch() async throws {
+        #expect(try await client.search("a", scope: .message).isEmpty)
+        #expect(try await client.search("a", scope: .file).isEmpty)
+        try write("uno\n", "f.txt")
+        try await commit("uno")
+        try await GitRunner.run(["checkout", "-q", "--detach"], in: client.root)
+        try write("dos\n", "suelto.txt")
+        let loose = try await commit("suelto")
+        for scope in [CommitSearchScope.message, .file] { #expect(try await client.search("suelto", scope: scope) == [loose], "\(scope)") }
+        #expect(try await client.search("dos", scope: .content) == [loose])
+    }
+
+    @Test func searchesContentAndFilesInOrder() async throws {
+        try write("clave = 1\nlinea\nlinea\nlinea\n", "a.txt")
+        let first = try await commit("crear")
+        try await GitRunner.run(["mv", "a.txt", "b.txt"], in: client.root)
+        try await GitRunner.run(["commit", "-q", "-m", "mover"], in: client.root)
+        let moved = try #require(try await client.status().headHash)
+        try write("otra\n", "b.txt")
+        let removed = try await commit("quitar")
+        // Moving a file does not add nor remove what it says.
+        #expect(try await client.search("clave", scope: .content) == [removed, first])
+        #expect(try await client.search("B.TXT", scope: .file) == [removed, moved])
+        #expect(try await client.search(".txt", scope: .file, limit: 2) == [removed, moved])
+    }
+
+    @Test func readsTheFilesOfEachCommit() {
+        let output = Data("aaa\0src/Uno.swift\0otro\0bbb\0ccc\0uno.txt\0uno.md\0".utf8)
+        #expect(GitClient.commits(["aaa", "bbb", "ccc"], touching: "UNO", in: output) == ["aaa", "ccc"])
+        #expect(GitClient.commits(["aaa", "bbb", "ccc"], touching: "bbb", in: output).isEmpty)
+        #expect(GitClient.commits(["aaa"], touching: "", in: output).isEmpty)
+    }
+
+    @Test func savesWhatItCheckedOnlyWhenAsked() async throws {
+        try write("1\n", "f.txt")
+        try await commit("uno")
+        let index = client.root.appendingPathComponent(".git/index")
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-500)],
+                                              ofItemAtPath: client.root.appendingPathComponent("f.txt").path)
+        let before = try Data(contentsOf: index)
+        #expect(try await client.status().changedFileCount == 0)
+        #expect(try Data(contentsOf: index) == before)
+        #expect(try await client.status(savingChecks: true).changedFileCount == 0)
+        #expect(try Data(contentsOf: index) != before)
+    }
+
+    @Test func indexesTheHistoryUnlessToldNotTo() async throws {
+        try write("1\n", "f.txt")
+        let hash = try await commit("uno")
+        let graph = client.root.appendingPathComponent(".git/objects/info/commit-graphs/commit-graph-chain")
+        try await GitRunner.run(["config", "core.commitGraph", "false"], in: client.root)
+        await client.indexHistory()
+        #expect(!FileManager.default.fileExists(atPath: graph.path))
+        try await GitRunner.run(["config", "--unset", "core.commitGraph"], in: client.root)
+        await client.indexHistory()
+        #expect(FileManager.default.fileExists(atPath: graph.path))
+        #expect(try await client.search("uno", scope: .message) == [hash])
+    }
+
     @Test func addsListsAndRemovesWorktrees() async throws {
         try write("1\n", "f.txt")
         try await commit("uno")

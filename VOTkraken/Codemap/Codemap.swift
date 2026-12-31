@@ -25,18 +25,17 @@ struct Codemap: Sendable {
         async let pathsTask = client.projectFiles()
         async let activityTask = client.fileActivity(days: activityDays)
         let (paths, activity) = try await (pathsTask, activityTask)
-        var sizes: [String: Int] = [:], sources: [String: Data] = [:]
+        var sizes: [String: Int] = [:], sources: [String] = []
         for path in paths {
             try Task.checkCancellation()
             let url = client.root.appendingPathComponent(path)
             guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
                   values.isRegularFile == true, let size = values.fileSize else { continue }
             sizes[path] = size
-            if size < 512_000, sources.count < 8000, DependencyAnalyzer.supports(path) {
-                sources[path] = try? Data(contentsOf: url)
-            }
+            if size < 512_000, sources.count < 40_000, DependencyAnalyzer.supports(path) { sources.append(path) }
         }
-        let dependencies = await DependencyAnalyzer.analyze(sources)
+        let root = client.root
+        let dependencies = await DependencyAnalyzer.analyze(sources) { try? Data(contentsOf: root.appendingPathComponent($0)) }
         try Task.checkCancellation()
         return Codemap(sizes: sizes, activity: activity, dependencies: dependencies)
     }
@@ -237,24 +236,28 @@ enum DependencyAnalyzer {
         return scan
     }
 
-    /// Reads the files in several groups at the same time.
-    private static func scan(_ sources: [String: Data]) async -> [Scan] {
-        let files = Array(sources), size = max(files.count / (ProcessInfo.processInfo.activeProcessorCount * 4), 16)
+    /// Reads the files in several groups at the same time, and keeps none of them in memory.
+    private static func scan(_ files: [String], _ read: @escaping @Sendable (String) -> Data?) async -> [Scan] {
+        let size = max(files.count / (ProcessInfo.processInfo.activeProcessorCount * 4), 16)
         return await withTaskGroup(of: [Scan].self) { group in
             for start in stride(from: 0, to: files.count, by: size) {
                 let part = files[start..<min(start + size, files.count)]
-                group.addTask { part.compactMap { Task.isCancelled ? nil : scan($0.key, $0.value) } }
+                group.addTask { part.compactMap { path in Task.isCancelled ? nil : read(path).map { scan(path, $0) } } }
             }
             return await group.reduce(into: []) { $0 += $1 }
         }
     }
 
     static func analyze(_ sources: [String: Data]) async -> [String: Set<String>] {
-        let paths = Paths(sources.keys)
+        await analyze(Array(sources.keys)) { sources[$0] }
+    }
+
+    static func analyze(_ files: [String], read: @escaping @Sendable (String) -> Data?) async -> [String: Set<String>] {
+        let paths = Paths(files)
         var result: [String: Set<String>] = [:]
         var declarations: [String: Set<String>] = [:], references: [String: Set<String>] = [:]
 
-        for file in await scan(sources) {
+        for file in await scan(files, read) {
             let path = file.path, ext = fileExtension(path)
             for name in file.declared { declarations["\(ext):\(name)", default: []].insert(path) }
             references[path] = file.used
@@ -369,22 +372,58 @@ enum DependencyAnalyzer {
         return (declared, used)
     }
 
-    /// `from './a'`, `require("./a")`, `import './a'`, `@use './a'`, `#include "a.h"`
+    private static func isWord(_ byte: UInt8) -> Bool {
+        switch byte {
+        case 0x30...0x39, 0x41...0x5a, 0x61...0x7a, 0x5f, 0x80...: true
+        default: false
+        }
+    }
+
+    private static func isSpace(_ byte: UInt8) -> Bool { byte == 0x20 || (0x09...0x0d).contains(byte) }
+
+    private static let importKeywords = ["from", "import", "require", "include", "@use", "@forward"].map { Array($0.utf8) }
+
+    /// `from './a'`, `require("./a")`, `import './a'`, `@use './a'`, `#include "a.h"`, except in lines that are a comment.
+    /// By hand and not with a regular expression, which took most of the time in projects with thousands of files.
     private static func quotedImports(_ data: Data) -> [String] {
-        String(decoding: data, as: UTF8.self)
-            .replacing(/(?m)^\s*\/\/.*$/, with: "")
-            .matches(of: /(?:\bfrom|\bimport|\brequire|\binclude|@use|@forward)\s*\(?\s*["']([^"'\n]+)["']/)
-            .map { String($0.output.1) }
+        let bytes = [UInt8](data), quote = UInt8(ascii: "\""), apostrophe = UInt8(ascii: "'")
+        var result: [String] = [], index = 0, isLineStart = true
+        func skipSpaces(_ index: inout Int) { while index < bytes.count, isSpace(bytes[index]) { index += 1 } }
+
+        while index < bytes.count {
+            let byte = bytes[index]
+            if isLineStart, byte == UInt8(ascii: "/"), index + 1 < bytes.count, bytes[index + 1] == byte {
+                while index < bytes.count, bytes[index] != 0x0a { index += 1 }
+                continue
+            }
+            if byte == 0x0a { isLineStart = true } else if !isSpace(byte) { isLineStart = false }
+            // Hardly any byte starts one of the words.
+            guard byte == 0x66 || byte == 0x69 || byte == 0x72 || byte == 0x40,
+                  byte == 0x40 || index == 0 || !isWord(bytes[index - 1]),
+                  let word = importKeywords.first(where: { bytes[index...].starts(with: $0) }) else { index += 1; continue }
+            var end = index + word.count
+            skipSpaces(&end)
+            if end < bytes.count, bytes[end] == UInt8(ascii: "(") { end += 1; skipSpaces(&end) }
+            guard end < bytes.count, bytes[end] == quote || bytes[end] == apostrophe else { index += word.count; continue }
+            let start = end + 1
+            end = start
+            while end < bytes.count, bytes[end] != quote, bytes[end] != apostrophe, bytes[end] != 0x0a { end += 1 }
+            if end > start, end < bytes.count, bytes[end] != 0x0a { result.append(String(decoding: bytes[start..<end], as: UTF8.self)) }
+            index = end
+        }
+        return result
     }
 
     private static func resolve(_ name: String, from path: String, in paths: Paths) -> String? {
         let isNative = native.contains(fileExtension(path))
         let folder = (path as NSString).deletingLastPathComponent
         func find(_ base: String) -> String? {
+            if paths.contains(base) { return base }
+            if isNative { return nil }
             // TypeScript may name the compiled file: './a.js' for a.ts.
             let source = base.replacing(/\.(?:m|c)?jsx?$/, with: "")
             let types = ["ts", "tsx", "js", "jsx", "mjs", "css", "scss"]
-            return ([base] + types.flatMap { ["\(base).\($0)", "\(base)/index.\($0)", "\(source).\($0)"] }).first(where: paths.contains)
+            return (types.flatMap { ["\(base).\($0)", "\(base)/index.\($0)", "\(source).\($0)"] }).first(where: paths.contains)
         }
         if !isNative, let alias = name.prefixMatch(of: /[@~]\//) {
             // The usual aliases of a project's own sources, looked up from the closest folder.
@@ -404,9 +443,17 @@ enum DependencyAnalyzer {
         return paths.only(endingIn: name)
     }
 
+    /// `import a.b` and `from .a import b`, at the start of a line.
     private static func pythonImports(_ data: Data) -> [String] {
-        String(decoding: data, as: UTF8.self).matches(of: /(?m)^\s*(?:from\s+([.\w]+)\s+import|import\s+([.\w]+))/)
-            .compactMap { ($0.output.1 ?? $0.output.2).map(String.init) }
+        data.split(separator: 0x0a).compactMap { line in
+            let words = line.split(maxSplits: 3, whereSeparator: isSpace)
+            guard words.count >= 2 else { return nil }
+            let isFrom = words[0].elementsEqual("from".utf8)
+            guard isFrom ? words.count >= 3 && words[2].starts(with: "import".utf8) : words[0].elementsEqual("import".utf8) else { return nil }
+            let name = words[1].prefix { isWord($0) || $0 == UInt8(ascii: ".") }
+            guard !name.isEmpty, !isFrom || name.count == words[1].count else { return nil }
+            return String(decoding: name, as: UTF8.self)
+        }
     }
 
     private static func resolvePython(_ module: String, from path: String, in paths: Paths) -> String? {

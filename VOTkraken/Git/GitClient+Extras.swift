@@ -140,19 +140,96 @@ extension GitClient {
 
     /// Commits reachable from any branch, remote or tag, newest first.
     func search(_ text: String, scope: CommitSearchScope, limit: Int = 1000) async throws -> [String] {
-        let filter: [String] = switch scope {
-        case .message: ["-i", "-F", "--grep=\(text)"]
-        case .author: ["-i", "-F", "--author=\(text)"]
-        case .content: ["-S\(text)"]
-        case .file: []
+        // Without a branch, HEAD is in none of them. In an empty repository there is no HEAD.
+        let origin = ["--branches", "--remotes", "--tags"] + ((try? await resolve("HEAD")).map { [$0] } ?? [])
+        let filter: String
+        switch scope {
+        case .message: filter = "--grep=\(text)"
+        case .author: filter = "--author=\(text)"
+        case .content:
+            // Follows renames, as `git log` does: moving a file does not add what it says.
+            return try await searchChanges(["-s", "-M", "-S\(text)"], from: origin, limit: limit) { output, _ in
+                output.fields(separatedBy: 0x0a).filter { !$0.isEmpty }
+            }
+        case .file:
+            return try await searchChanges(["-c", "--always", "--name-only", "-z"], from: origin, limit: limit) { output, commits in
+                Self.commits(commits, touching: text, in: output)
+            }
         }
-        var arguments = ["log", "--date-order", "--format=%H", "-n", "\(limit)", "--branches", "--remotes", "--tags"] + filter
-        // No "--" on purpose: it would switch the runner to literal paths and disable the wildcards.
-        if scope == .file {
-            let escaped = text.replacing(/[\\*?\[\]]/) { "\\\($0.output)" }
-            arguments += ["--full-history", ":(top,icase,glob)**/*\(escaped)*", ":(top,icase,glob)**/*\(escaped)*/**"]
-        }
+        let arguments = ["log", "--date-order", "--format=%H", "-n", "\(limit)", "-i", "-F", filter] + origin + ["--"]
         return try await GitRunner.run(arguments, in: root).fields(separatedBy: 0x0a).filter { !$0.isEmpty }
+    }
+
+    /// Looks inside every commit, newest first. A single git takes minutes in a long history, so several share it out.
+    private func searchChanges(_ options: [String], from origin: [String], limit: Int,
+                               _ matches: @escaping @Sendable (_ output: Data, _ commits: [String]) -> [String]) async throws -> [String] {
+        let all = try await GitRunner.run(["rev-list", "--date-order"] + origin + ["--"], in: root)
+            .fields(separatedBy: 0x0a).filter { !$0.isEmpty }
+        let size = 2000, starts = Array(stride(from: 0, to: all.count, by: size))
+        // Half of the processor: the rest of the Mac goes on working.
+        let workers = max(ProcessInfo.processInfo.activeProcessorCount / 2, 2)
+        return try await withThrowingTaskGroup(of: (Int, [String]).self) { group in
+            func add(_ index: Int) {
+                guard starts.indices.contains(index) else { return }
+                let commits = Array(all[starts[index]..<min(starts[index] + size, all.count)])
+                group.addTask {
+                    let output = try await GitRunner.run(["diff-tree", "--stdin", "-r", "--root"] + options, in: root,
+                                                         input: Data(commits.joined(separator: "\n").utf8 + [0x0a]))
+                    return (index, matches(output, commits))
+                }
+            }
+            for index in 0..<workers { add(index) }
+            var next = workers, done: [Int: [String]] = [:], found: [String] = [], position = 0
+            while let (index, hashes) = try await group.next() {
+                done[index] = hashes
+                while let ready = done.removeValue(forKey: position) {
+                    found += ready
+                    position += 1
+                }
+                if found.count >= limit { group.cancelAll(); break }
+                add(next)
+                next += 1
+            }
+            return Array(found.prefix(limit))
+        }
+    }
+
+    /// Reads `git diff-tree --stdin --always --name-only -z`: each commit, in the order they were given, and its files.
+    static func commits(_ commits: [String], touching text: String, in output: Data) -> [String] {
+        func lowercase(_ byte: UInt8) -> UInt8 { (0x41...0x5a).contains(byte) ? byte + 32 : byte }
+        let bytes = output.map(lowercase), wanted = text.utf8.map(lowercase)
+        guard !wanted.isEmpty else { return [] }
+        var result: [String] = [], next = 0, isFound = false
+        bytes.withUnsafeBytes { buffer in
+            guard let base = buffer.baseAddress else { return }
+            var start = 0
+            while start < buffer.count {
+                let end = memchr(base + start, 0, buffer.count - start).map { base.distance(to: UnsafeRawPointer($0)) } ?? buffer.count
+                let record = UnsafeRawBufferPointer(start: base + start, count: end - start)
+                if next < commits.count, record.elementsEqual(commits[next].utf8) {
+                    next += 1
+                    isFound = false
+                } else if !isFound, next > 0, memmem(base + start, end - start, wanted, wanted.count) != nil {
+                    result.append(commits[next - 1])
+                    isFound = true
+                }
+                start = end + 1
+            }
+        }
+        return result
+    }
+
+    /// Makes git's own index of the commits, or brings it up to date. It only adds a file inside `.git/objects`, the same one
+    /// that `git gc` leaves, and git goes on without it if it is missing.
+    func indexHistory() async {
+        guard let folder = try? await commonDirectory().appendingPathComponent("objects/info"),
+              await config("--type=bool", "--get", "core.commitGraph") != "false" else { return }
+        let dates = ["commit-graph", "commit-graphs/commit-graph-chain"].compactMap {
+            try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent($0).path)[.modificationDate] as? Date
+        }
+        // Commits newer than the index are read the slow way, but they are few.
+        if let last = dates.max(), last.timeIntervalSinceNow > -7 * 24 * 3600 { return }
+        _ = try? await GitRunner.run(["commit-graph", "write", "--reachable", "--split", "--no-progress"], in: root)
     }
 
     // MARK: Bisect

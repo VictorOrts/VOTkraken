@@ -353,14 +353,15 @@ private struct NoticeBar: View {
     }
 }
 
-private struct ActivityBar: View {
+struct ActivityBar: View {
     let store: RepositoryStore
     let activity: String
     @State private var isVisible = false
 
     var body: some View {
         // Most commands finish at once; wait a moment so the bar does not flicker.
-        Group {
+        // A stack and not a `Group`: inside another stack, an empty group never starts its task.
+        VStack(spacing: 0) {
             if isVisible {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)

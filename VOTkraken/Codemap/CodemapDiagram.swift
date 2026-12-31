@@ -63,6 +63,8 @@ struct CodemapDiagram: Sendable {
     private static let rowGap: CGFloat = 16
     private static let columnGap: CGFloat = 64
 
+    /// Another one each time it is arranged.
+    let id = UUID()
     /// Parents come before their children.
     private(set) var nodes: [Node] = []
     /// Between the boxes on screen, one by one.
@@ -92,7 +94,10 @@ struct CodemapDiagram: Sendable {
             }
         }
 
-        let layout = Self.arrange(root, expanded: expanded, notes: notes, links: overview, depth: 0)
+        // Both ends of each relation are in the same folder, and each folder only looks at its own.
+        var links: [Substring: [Edge: Int]] = [:]
+        for (edge, count) in overview { links[Self.folder(of: edge.source), default: [:]][edge] = count }
+        let layout = Self.arrange(root, expanded: expanded, notes: notes, links: links, depth: 0)
         nodes = layout.nodes
         size = layout.size
         cycles = layout.cycles
@@ -104,6 +109,8 @@ struct CodemapDiagram: Sendable {
         let shared = zip(a, b).prefix { $0 == $1 }.count
         return Edge(source: a.prefix(shared + 1).joined(separator: "/"), target: b.prefix(shared + 1).joined(separator: "/"))
     }
+
+    private static func folder(of path: String) -> Substring { path.lastIndex(of: "/").map { path[..<$0] } ?? "" }
 
     /// Opens whole levels while the map stays readable, so it starts as an overview of the architecture.
     /// Tests and folders without code start closed.
@@ -143,7 +150,7 @@ struct CodemapDiagram: Sendable {
     }
 
     private static func arrange(_ node: CodemapNode, expanded: Set<String>, notes: [String: String],
-                                links: [Edge: Int], depth: Int) -> (nodes: [Node], size: CGSize, cycles: Set<Edge>) {
+                                links: [Substring: [Edge: Int]], depth: Int) -> (nodes: [Node], size: CGSize, cycles: Set<Edge>) {
         let children = node.children.sorted { $0.path < $1.path }
         var inner: [String: [Node]] = [:], sizes: [String: CGSize] = [:], cycles: Set<Edge> = []
         for child in children {
@@ -160,7 +167,7 @@ struct CodemapDiagram: Sendable {
 
         let names = Set(children.map(\.path))
         var weights: [String: [String: Int]] = [:]
-        for (edge, count) in links where names.contains(edge.source) && names.contains(edge.target) {
+        for (edge, count) in links[node.path[...]] ?? [:] where names.contains(edge.source) && names.contains(edge.target) {
             weights[edge.source, default: [:]][edge.target] = count
         }
         let placed = place(children.map(\.path), sizes: sizes, links: weights)

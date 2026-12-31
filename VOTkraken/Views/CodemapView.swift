@@ -3,6 +3,7 @@ import SwiftUI
 struct CodemapView: View {
     let store: RepositoryStore
 
+    private struct SearchKey: Equatable { let map: UUID; let text: String }
     private struct DiagramKey: Equatable { let version: Int; let expanded: Set<String>; let notes: [String: String] }
 
     @State private var tree: CodemapNode?
@@ -10,6 +11,8 @@ struct CodemapView: View {
     @State private var version = 0
     @State private var diagrams = Memo<DiagramKey, CodemapDiagram>()
     @State private var outlines = Memo<UUID, [CodemapNode]>()
+    @State private var results = Memo<SearchKey, [String]>()
+    @State private var suggestions = Memo<UUID, CodemapTour?>()
     @State private var categories: [FileCategory] = []
     @State private var revealed: String?
     @State private var search = ""
@@ -146,7 +149,7 @@ struct CodemapView: View {
                 Button("Recorrido sugerido") {
                     if let map = store.codemap, let tour = CodemapTour.suggested(for: map) { play(tour) }
                 }
-                .disabled(store.codemap.flatMap(CodemapTour.suggested) == nil)
+                .disabled(store.codemap.flatMap { map in suggestions(map.id) { CodemapTour.suggested(for: map) } } == nil)
                 Button("Nuevo recorrido…") {
                     editedTour = CodemapTour(name: "", steps: state.selected.flatMap { store.codemap?.files[$0] }.map { [.init(path: $0.path)] } ?? [])
                 }
@@ -247,7 +250,7 @@ struct CodemapView: View {
                 .accessibilityLabel("Archivos")
                 .scrollContentBackground(.hidden).background(Theme.panel)
         } else {
-            let matches = map.files.keys.filter { $0.localizedStandardContains(search) }.sorted()
+            let matches = results(SearchKey(map: map.id, text: search)) { map.files.keys.filter { $0.localizedStandardContains(search) }.sorted() }
             List(matches.prefix(200), id: \.self) { row($0, name: $0) }
                 .accessibilityLabel("Archivos")
                 .scrollContentBackground(.hidden).background(Theme.panel)

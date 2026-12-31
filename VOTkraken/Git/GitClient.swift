@@ -25,8 +25,12 @@ struct GitClient: Sendable {
 
     // MARK: Reading
 
-    func status() async throws -> WorkingTreeStatus {
-        GitParser.status(try await git("status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"))
+    /// After a clone or a checkout git does not trust the dates of the files, and reads them all again every time until
+    /// somebody lets it write down that they have not changed. With `savingChecks` it may: once is enough. The rest of
+    /// the times it does not, because the lock would get in the way of a command in a terminal.
+    func status(savingChecks: Bool = false) async throws -> WorkingTreeStatus {
+        GitParser.status(try await GitRunner.run(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], in: root,
+                                                 extraEnvironment: savingChecks ? ["GIT_OPTIONAL_LOCKS": "1"] : [:]))
     }
 
     /// Branch and whether there are changes. New folders count as one, which is quicker in big repositories.

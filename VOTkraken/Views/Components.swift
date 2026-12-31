@@ -157,9 +157,10 @@ struct FileList: View, Equatable {
         LazyVStack(spacing: 1) {
             if asTree {
                 let byPath = Dictionary(files.map { ($0.file.path, $0) }) { first, _ in first }
+                let inside = Self.byFolder(files)
                 ForEach(FileListRow.tree(files.map(\.file.path), closed: closed)) { row in
                     if row.isFolder {
-                        FolderRow(store: store, row: row, files: files.filter { $0.file.path.hasPrefix(row.id) }, isClosed: closed.contains(row.id)) {
+                        FolderRow(store: store, row: row, files: inside[row.id[...]] ?? [], isClosed: closed.contains(row.id)) {
                             closed.formSymmetricDifference([row.id])
                         }
                     } else if let file = byPath[row.id] {
@@ -170,6 +171,20 @@ struct FileList: View, Equatable {
                 ForEach(files, id: \.self) { FileRow(store: store, selection: $0) }
             }
         }
+    }
+
+    /// Everything inside each folder, however deep. All at once: looking through every file for each folder is slow with thousands of them.
+    nonisolated static func byFolder(_ files: [FileSelection]) -> [Substring: [FileSelection]] {
+        var result: [Substring: [FileSelection]] = [:]
+        for file in files {
+            let path = file.file.path
+            var end = path.startIndex
+            while let slash = path[end...].firstIndex(of: "/") {
+                end = path.index(after: slash)
+                result[path[..<end], default: []].append(file)
+            }
+        }
+        return result
     }
 }
 

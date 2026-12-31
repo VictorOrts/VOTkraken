@@ -113,8 +113,15 @@ private struct CloneSheet: View {
             }
             .disabled(app.isWorking)
             Text(options.history.help).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            // On its own line: next to the buttons, the size and the speed did not fit.
+            if app.isWorking {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(app.cloneProgress ?? tr("Clonando…")).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
             HStack {
-                if app.isWorking { ProgressView().controlSize(.small); Text(app.cloneProgress ?? tr("Clonando…")).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer()
                 Button("Cancelar", role: .cancel) { app.isWorking ? app.cancelClone() : dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Clonar") {

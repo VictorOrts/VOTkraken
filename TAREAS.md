@@ -4,7 +4,7 @@
 
 ## 1. Fiabilidad
 - [x] Cancelar comandos en curso
-- [~] Mostrar el progreso de clone, fetch, pull y push
+- [x] Mostrar el progreso de clone, fetch, pull y push (probado a mano con el repositorio de Godot, de 88.773 commits)
 - [x] Actualizar en tiempo real con FSEvents
 - [x] Tests de fetch, pull, clone, rebase, cherry-pick, revert y reset
 - [x] Deshacer y rehacer commits, merges, resets y cambios de rama
@@ -155,6 +155,10 @@ Rendimiento y calidad
 - [x] Codemap y búsqueda de claves en paralelo
 - [x] Notas, recorridos y revisiones ilegibles se guardan aparte en vez de sobrescribirse
 - [x] Aviso al salir con una operación de git en marcha
+- [x] Repositorios enormes, medido con Godot (88.773 commits y 14.498 archivos): abrir, actualizar, el codemap y buscar por autor, archivo o contenido tardan entre 4 y 34 veces menos
+- [x] Diagrama del codemap: colores y curvas se calculan una vez y no con cada movimiento del ratón (probado a mano)
+- [x] Las búsquedas encuentran también los commits de un HEAD suelto, y la de archivos ya no se llena de merges
+- [x] Progreso de git en el idioma de la app y sin cortar al clonar (probado a mano)
 
 ## 13. Uso diario
 

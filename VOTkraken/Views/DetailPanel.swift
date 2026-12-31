@@ -139,11 +139,7 @@ private struct StagingPanel: View {
     @State private var template: String?
 
     /// Other people in the loaded history, most recent first.
-    private var coauthors: [String] {
-        var seen: Set<String> = []
-        return store.graph.rows.lazy.map(\.commit).filter { !$0.isWIP && seen.insert($0.email).inserted }
-            .prefix(15).map { "\($0.author) <\($0.email)>" }
-    }
+    private var coauthors: [String] { Commit.authors(of: store.graph.rows.lazy.map(\.commit), limit: 15) }
 
     private func addCoauthor(_ person: String) {
         let line = "Co-authored-by: \(person)"

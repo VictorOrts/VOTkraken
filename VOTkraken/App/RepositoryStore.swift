@@ -254,6 +254,7 @@ final class RepositoryStore: Identifiable {
     var isLoadingMore = false
     var limit = 1500
     private var refreshGeneration = 0
+    private var hasIndexedHistory = false
     /// What the loaded commits were read with. Commits never change, so the same references give the same list.
     private var loadedLog: LogRequest?
     // Moving fast through the graph or the files must not leave git working for what is no longer on screen.
@@ -337,7 +338,9 @@ final class RepositoryStore: Identifiable {
         refreshGeneration += 1
         let generation = refreshGeneration
         do {
-            async let statusTask = client.status()
+            // Only when something was asked for: the watcher sees that git has written, and it would never end.
+            let savesChecks = reportingErrors || !hasLoaded
+            async let statusTask = client.status(savingChecks: savesChecks)
             async let remotesTask = client.remotes()
             async let stashesTask = client.stashes()
             async let operationTask = client.pendingOperation()
@@ -414,6 +417,7 @@ final class RepositoryStore: Identifiable {
             show(graph, folded)
             canLoadMore = commits.count == limit
             hasLoaded = true
+            indexHistory()
             if isGone, let head = status.headHash { await select(.commit(head)) }
             await reconcileSelection()
             await predictConflicts()
@@ -424,6 +428,13 @@ final class RepositoryStore: Identifiable {
             hasLoaded = true
             if reportingErrors { errorMessage = error.localizedDescription }
         }
+    }
+
+    /// Reading a long history takes git ten times less with an index of its commits, which it does not make when cloning.
+    private func indexHistory() {
+        guard canLoadMore, !hasIndexedHistory else { return }
+        hasIndexedHistory = true
+        Task(priority: .utility) { [client] in await client.indexHistory() }
     }
 
     /// Runs only when one of the two tips has moved.
@@ -590,7 +601,7 @@ final class RepositoryStore: Identifiable {
         let start = undo == nil ? nil : try? await self.client.position()
         var client = client
         client.onProgress = { [weak self] line in
-            Task { @MainActor in if self?.activity != nil { self?.progress = line } }
+            Task { @MainActor in if self?.activity != nil { self?.progress = GitProgress.text(line) } }
         }
         let task = Task { [client] in try await work(client) }
         runningTask = task

@@ -51,6 +51,43 @@ struct CodemapPalette {
     }
 }
 
+/// What drawing needs and only changes with the diagram, not each time the mouse moves.
+@MainActor
+private final class CodemapDrawing {
+    struct Key: Equatable { let diagram: UUID; let coloring: CodemapColoring; let changed: Set<String> }
+
+    let nodes: [String: CodemapDiagram.Node]
+    let colors: [String: Color]
+    /// To notice which folders open and close.
+    let shape: [String]
+    private let cards: [CGRect]
+    private var detours: [CodemapDiagram.Edge: CGFloat] = [:]
+
+    init(_ diagram: CodemapDiagram, _ palette: CodemapPalette) {
+        nodes = Dictionary(uniqueKeysWithValues: diagram.nodes.map { ($0.path, $0) })
+        colors = Dictionary(uniqueKeysWithValues: diagram.nodes.map { ($0.path, palette.color($0.path, isFolder: $0.isFolder)) })
+        shape = diagram.nodes.map { $0.isExpanded ? $0.path + "/" : $0.path }
+        cards = diagram.nodes.filter { !$0.isExpanded }.map(\.rect)
+    }
+
+    /// How far a line must bend to avoid the cards on its way: up or down, whichever is shorter.
+    func detour(_ edge: CodemapDiagram.Edge, from start: CGPoint, to end: CGPoint) -> CGFloat {
+        if let known = detours[edge] { return known }
+        let left = min(start.x, end.x) + 1, right = max(start.x, end.x) - 1
+        var above: CGFloat = 0, below: CGFloat = 0
+        for rect in cards where rect.minX > left && rect.maxX < right {
+            let y = start.y + (end.y - start.y) * (rect.midX - start.x) / (end.x - start.x)
+            guard rect.minY - 3 < y, rect.maxY + 3 > y else { continue }
+            above = max(above, y - rect.minY + 10)
+            below = max(below, rect.maxY - y + 10)
+        }
+        // The middle of the curve only reaches three quarters of the way to its control points.
+        let result = (above <= below ? -above : below) / 0.75
+        detours[edge] = result
+        return result
+    }
+}
+
 struct CodemapDiagramView: View {
     let diagram: CodemapDiagram
     let palette: CodemapPalette
@@ -59,6 +96,7 @@ struct CodemapDiagramView: View {
     @Binding var revealed: String?
     let toggle: (String) -> Void
 
+    @State private var drawings = Memo<CodemapDrawing.Key, CodemapDrawing>()
     @State private var offset = CGSize.zero
     @State private var scale: CGFloat = 1
     @State private var hovered: String?
@@ -72,15 +110,15 @@ struct CodemapDiagramView: View {
     private var focus: String? { selected ?? hovered }
 
     var body: some View {
-        let byPath = Dictionary(uniqueKeysWithValues: diagram.nodes.map { ($0.path, $0) })
-        let colors = Dictionary(uniqueKeysWithValues: diagram.nodes.map { ($0.path, palette.color($0.path, isFolder: $0.isFolder)) })
+        let drawing = drawings(.init(diagram: diagram.id, coloring: palette.coloring, changed: palette.changed)) { CodemapDrawing(diagram, palette) }
+        let byPath = drawing.nodes, colors = drawing.colors
         Canvas { context, size in
             context.translateBy(x: offset.width, y: offset.height)
             context.scaleBy(x: scale, y: scale)
             let shown = CGRect(x: -offset.width / scale, y: -offset.height / scale,
                                width: size.width / scale, height: size.height / scale)
             // Without a selection only siblings are joined; the exact relations appear for the chosen box.
-            let edges = diagram.edges.filter { belongs($0.source, to: focus) != belongs($0.target, to: focus) }
+            let edges = focus == nil ? [] : diagram.edges.filter { belongs($0.source, to: focus) != belongs($0.target, to: focus) }
             let related = Set(edges.flatMap { [$0.source, $0.target] })
             let isFocused = !related.isEmpty
 
@@ -89,13 +127,13 @@ struct CodemapDiagramView: View {
                 for (edge, count) in diagram.overview {
                     guard let source = byPath[edge.source]?.rect, let target = byPath[edge.target]?.rect else { continue }
                     let isCycle = diagram.cycles.contains(edge)
-                    draw(from: source, to: target, color: isCycle ? Theme.removed.opacity(0.65) : Theme.ink.opacity(0.32),
+                    draw(edge, drawing, from: source, to: target, color: isCycle ? Theme.removed.opacity(0.65) : Theme.ink.opacity(0.32),
                          width: 1 + min(log2(CGFloat(count)), 4) * 0.55, goesBack: isCycle, in: context)
                 }
             }
             for edge in edges {
                 guard let source = byPath[edge.source]?.rect, let target = byPath[edge.target]?.rect else { continue }
-                draw(from: source, to: target, color: belongs(edge.source, to: focus) ? Theme.accent : Theme.warning, width: 1.8, in: context)
+                draw(edge, drawing, from: source, to: target, color: belongs(edge.source, to: focus) ? Theme.accent : Theme.warning, width: 1.8, in: context)
             }
             for node in diagram.nodes where !node.isExpanded && node.rect.intersects(shown) {
                 var layer = context
@@ -121,7 +159,7 @@ struct CodemapDiagramView: View {
             if !hasMoved { fit() }
         }
         .onChange(of: revealed) { reveal(byPath) }
-        .onChange(of: diagram.nodes.map { $0.isExpanded ? $0.path + "/" : $0.path }) { old, new in
+        .onChange(of: drawing.shape) { old, new in
             let opened = Set(new.filter { $0.hasSuffix("/") }).subtracting(old)
             if revealed != nil {
                 reveal(byPath)
@@ -249,7 +287,8 @@ struct CodemapDiagramView: View {
     }
 
     /// Lines go from side to side and pass around the boxes in between. Those that close a cycle go back underneath.
-    private func draw(from source: CGRect, to target: CGRect, color: Color, width: CGFloat, goesBack: Bool = false, in context: GraphicsContext) {
+    private func draw(_ edge: CodemapDiagram.Edge, _ drawing: CodemapDrawing, from source: CGRect, to target: CGRect, color: Color, width: CGFloat,
+                      goesBack: Bool = false, in context: GraphicsContext) {
         var start: CGPoint, end: CGPoint, first: CGVector, second: CGVector
         if goesBack {
             start = CGPoint(x: source.midX, y: source.maxY)
@@ -260,7 +299,7 @@ struct CodemapDiagramView: View {
             let direction: CGFloat = target.minX >= source.maxX ? 1 : -1
             start = CGPoint(x: direction > 0 ? source.maxX : source.minX, y: source.midY)
             end = CGPoint(x: direction > 0 ? target.minX : target.maxX, y: target.midY)
-            let reach = direction * max(abs(end.x - start.x) * 0.45, 20), detour = detour(from: start, to: end)
+            let reach = direction * max(abs(end.x - start.x) * 0.45, 20), detour = drawing.detour(edge, from: start, to: end)
             // Leaves from the edge closest to the detour, so it does not cross its own box.
             start.y += min(max(detour, -source.height / 3), source.height / 3)
             end.y += min(max(detour, -target.height / 3), target.height / 3)
@@ -285,19 +324,5 @@ struct CodemapDiagramView: View {
         head.addLine(to: CGPoint(x: end.x - ux * 8 + uy * 4, y: end.y - uy * 8 - ux * 4))
         head.closeSubpath()
         context.fill(head, with: .color(color))
-    }
-
-    /// How far a line must bend to avoid the cards on its way: up or down, whichever is shorter.
-    private func detour(from start: CGPoint, to end: CGPoint) -> CGFloat {
-        let left = min(start.x, end.x) + 1, right = max(start.x, end.x) - 1
-        var above: CGFloat = 0, below: CGFloat = 0
-        for node in diagram.nodes where !node.isExpanded && node.rect.minX > left && node.rect.maxX < right {
-            let y = start.y + (end.y - start.y) * (node.rect.midX - start.x) / (end.x - start.x)
-            guard node.rect.insetBy(dx: 0, dy: -3).minY < y, node.rect.maxY + 3 > y else { continue }
-            above = max(above, y - node.rect.minY + 10)
-            below = max(below, node.rect.maxY - y + 10)
-        }
-        // The middle of the curve only reaches three quarters of the way to its control points.
-        return (above <= below ? -above : below) / 0.75
     }
 }

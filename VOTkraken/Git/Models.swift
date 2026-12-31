@@ -14,6 +14,17 @@ struct Commit: Identifiable, Hashable, Sendable {
     /// Pseudo commit used to draw uncommitted changes on top of the graph.
     static let wipHash = "WIP"
     var isWIP: Bool { hash == Self.wipHash }
+
+    /// Each author once, as "Name <email>", in the order of the commits.
+    /// A loop and not a lazy `filter`: that one may ask about the same commit twice, and the second time it is already seen.
+    static func authors(of commits: some Sequence<Commit>, limit: Int) -> [String] {
+        var seen: Set<String> = [], authors: [String] = []
+        for commit in commits where !commit.isWIP {
+            if authors.count == limit { break }
+            if seen.insert(commit.email).inserted { authors.append("\(commit.author) <\(commit.email)>") }
+        }
+        return authors
+    }
 }
 
 struct CommitDetail: Sendable {

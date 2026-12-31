@@ -213,7 +213,7 @@ final class AppModel {
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let task = Task { [weak self] in
             try await GitClient.clone(address, into: parent, name: name, options: options) { line in
-                Task { @MainActor in self?.cloneProgress = line }
+                Task { @MainActor in self?.cloneProgress = GitProgress.text(line) }
             }
         }
         cloneTask = task

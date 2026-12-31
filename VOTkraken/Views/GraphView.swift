@@ -148,11 +148,11 @@ struct GraphView: View {
     }
 
     private var rows: some View {
-        let columns = columns
+        let columns = columns, visible = visibleRows
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(visibleRows) { row in
+                    ForEach(visible) { row in
                         CommitRow(
                             row: row, labels: store.labels[row.commit.hash] ?? [],
                             graphWidth: max(graphWidth, 44),
@@ -185,7 +185,7 @@ struct GraphView: View {
                         .modifier(CommitDragging(store: store, commit: row.commit))
                     }
                     if store.canLoadMore {
-                        if visibleRows.count < store.graph.rows.count {
+                        if visible.count < store.graph.rows.count {
                             Button("Cargar más commits") { Task { await store.loadMore() } }.padding()
                         } else {
                             // A new identity after each page makes it load again if it is still on screen.

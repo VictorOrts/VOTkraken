@@ -11926,6 +11926,86 @@
           }
         }
       }
+    },
+    "Preparando objetos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing objects"
+          }
+        }
+      }
+    },
+    "Contando objetos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counting objects"
+          }
+        }
+      }
+    },
+    "Comprimiendo objetos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compressing objects"
+          }
+        }
+      }
+    },
+    "Recibiendo objetos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receiving objects"
+          }
+        }
+      }
+    },
+    "Enviando objetos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending objects"
+          }
+        }
+      }
+    },
+    "Resolviendo diferencias": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolving deltas"
+          }
+        }
+      }
+    },
+    "Escribiendo archivos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing files"
+          }
+        }
+      }
+    },
+    "Descargando contenido": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading contents"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

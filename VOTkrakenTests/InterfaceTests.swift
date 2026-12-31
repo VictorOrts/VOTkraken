@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 import Testing
@@ -37,6 +38,49 @@ struct InterfaceTests {
         #expect(last.wrappedValue.name == "b")
         last.wrappedValue.name = "d"
         #expect(box.commands.map(\.name) == ["a"])
+    }
+
+    /// With many authors the app closed, and with few the menu was empty.
+    @Test func explainsTheProgressOfGit() {
+        #expect(GitProgress.text("Receiving objects:  26% (1/4), 1.20 GiB | 9 MiB/s") == tr("Recibiendo objetos") + ": 26% (1/4), 1.20 GiB | 9 MiB/s")
+        #expect(GitProgress.text("remote: Counting objects: 100% (4/4), done.") == tr("Contando objetos") + ": 100% (4/4)")
+        #expect(GitProgress.text("Algo nuevo de git") == "Algo nuevo de git")
+    }
+
+    @Test func groupsFilesByEveryFolderAbove() {
+        let files = ["a/b/1", "a/2", "ab/3", "4"].map { FileSelection(file: FileChange(path: $0, kind: .modified), source: .unstaged) }
+        let folders = FileList.byFolder(files).mapValues { $0.map(\.file.path) }
+        #expect(folders == ["a/": ["a/b/1", "a/2"], "a/b/": ["a/b/1"], "ab/": ["ab/3"]])
+    }
+
+    @Test func offersEachAuthorOnce() {
+        func commit(_ author: Int, _ hash: String = "a") -> Commit {
+            Commit(hash: hash, parents: [], author: "P\(author)", email: "p\(author)@e.com", date: .now, subject: "")
+        }
+        // As the graph gives them: lazily, and with the uncommitted changes first.
+        let few = [commit(9, Commit.wipHash), commit(1), commit(2), commit(1), commit(3)]
+        #expect(Commit.authors(of: few.lazy.map { $0 }, limit: 15) == ["P1 <p1@e.com>", "P2 <p2@e.com>", "P3 <p3@e.com>"])
+        let many = (0..<1500).map { commit($0 / 2 % 100) }
+        #expect(Commit.authors(of: many.lazy.map { $0 }, limit: 15) == (0..<15).map { "P\($0) <p\($0)@e.com>" })
+    }
+
+    /// The bar with git's progress never came out, however long the command took.
+    @MainActor @Test func showsTheProgressOfLongCommands() async throws {
+        let store = RepositoryStore(client: GitClient(root: FileManager.default.temporaryDirectory))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        // Inside a stack, as in the window: on its own it did come out.
+        let bar = NSHostingView(rootView: VStack(spacing: 0) {
+            ActivityBar(store: store, activity: "Fetch")
+            Color.clear.frame(height: 10)
+        })
+        window.contentView = bar
+        window.orderBack(nil)
+        defer { window.close() }
+        // Not at once, so that quick commands do not make it flicker.
+        #expect(bar.fittingSize.height == 10)
+        for _ in 0..<50 where bar.fittingSize.height == 10 { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(bar.fittingSize.height == 44)
     }
 
     @Test func countsChangesByKind() {
