@@ -76,24 +76,6 @@ extension RepositoryStore {
         ) { await self.discard(file.path, tr("Descartando cambios")) { try await $0.discard(file) } }
     }
 
-    private func discardMessage(_ path: String) -> String {
-        canPutBack(path) ? tr("Los cambios sin preparar se quitarán. Podrás recuperarlos mientras siga el aviso.")
-            : tr("Los cambios sin preparar se perderán. No se puede deshacer.")
-    }
-
-    /// Neither links nor files too big to keep in memory.
-    private func canPutBack(_ path: String) -> Bool {
-        guard let details = try? FileManager.default.attributesOfItem(atPath: client.url(path).path) else { return false }
-        return details[.type] as? FileAttributeType == .typeRegular && details[.size] as? Int ?? .max <= 50_000_000
-    }
-
-    /// Not one of git's changes, so its undo knows nothing about it: the window offers to put it back.
-    func discard(_ path: String, _ title: String, _ work: @escaping @Sendable (GitClient) async throws -> Void) async {
-        let before = canPutBack(path) ? try? client.readFile(path) : nil
-        guard await perform(title, work), let before, let after = try? client.readFile(path), after != before else { return }
-        reverted = RevertedChange(path: path, before: before, after: after)
-    }
-
     /// Amending rewrites a commit that may already be on the remote, where a plain push would be rejected.
     var canPushAfterCommit: Bool { !remotes.isEmpty && status.branch != nil && !isAmending }
 

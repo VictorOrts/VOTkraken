@@ -7,13 +7,17 @@ import Foundation
 //   Por bloques    `toggleStaging` y `revert` hacen un parche con las líneas del bloque y git lo aplica.
 //   Entero         `save` sustituye el archivo por el resultado de combinar.
 //
-// Lo que cambia tu archivo guarda antes una copia en `reverted`, para el aviso «Deshacer el cambio». Solo se guarda la
-// última y en memoria: se pierde al hacer otro cambio, al descartar el aviso o al cerrar la app.
+// Lo que cambia tu archivo guarda antes cómo era, en dos sitios:
+//
+//   `reverted`           En memoria y solo el último, para el aviso «Deshacer el cambio».
+//   `DiscardedChanges`   En la carpeta de git y durante un mes, para «Recuperar trabajo…». Ver RepositoryStore+Discarded.swift.
 /// What a file was before the comparator changed it, kept so it can be put back.
 struct RevertedChange: Equatable, Sendable {
     let path: String
     let before: Data
     let after: Data
+    /// The one that stays for later, if there is one.
+    var copy: DiscardedChange?
 }
 
 /// Two versions of a file face to face, filling the window.
@@ -72,7 +76,7 @@ extension RepositoryStore {
         case .staged, .commit, .range:
             // The other side is not the user's file, which may have more changes.
             confirmation = Confirmation(title: tr("¿Guardar el resultado en «\(selection.file.fileName)»?"),
-                                        message: tr("Sustituye todo el contenido de tu archivo. Podrás recuperarlo mientras siga el aviso."), button: tr("Guardar")) {
+                                        message: tr("Sustituye todo el contenido de tu archivo. Podrás recuperar el que tiene ahora."), button: tr("Guardar")) {
                 await self.write(data, to: path, expecting: nil)
             }
         }
@@ -86,14 +90,13 @@ extension RepositoryStore {
             return
         }
         guard before != data else { return isMerging = false }
-        guard await perform(tr("Guardando el resultado"), { client in
+        guard await discard(path, tr("Guardando el resultado"), { client in
             let now = try client.readFile(path)
             guard now == before, expected == nil || now == expected else {
                 throw GitError(command: "", message: tr("El archivo ha cambiado en disco. Vuelve a abrirlo antes de guardar."))
             }
             try client.overwrite(path, with: data)
         }) else { return }
-        reverted = RevertedChange(path: path, before: before, after: data)
         isMerging = false
         await reloadFiles()
     }
@@ -102,12 +105,13 @@ extension RepositoryStore {
     func undoRevert() async {
         guard let change = reverted else { return }
         reverted = nil
-        await perform(tr("Recuperando el cambio")) { client in
+        let isBack = await perform(tr("Recuperando el cambio")) { client in
             guard try client.readFile(change.path) == change.after else {
                 throw GitError(command: "", message: tr("El archivo ha cambiado desde entonces, así que no se ha tocado."))
             }
             try client.overwrite(change.path, with: change.before)
         }
+        if isBack, let copy = change.copy { await forget([copy]) }
         await reloadFiles()
     }
 

@@ -331,7 +331,7 @@ struct GitClient: Sendable {
         try handle.write(contentsOf: data)
     }
 
-    private static func linkError(_ path: String) -> GitError {
+    static func linkError(_ path: String) -> GitError {
         GitError(command: "", message: tr("«\(path)» pasa por un enlace simbólico, así que no se escribe en él."))
     }
 

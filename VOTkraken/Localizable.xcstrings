@@ -6315,16 +6315,6 @@
         }
       }
     },
-    "Los cambios sin preparar se quitarán. Podrás recuperarlos mientras siga el aviso.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The unstaged changes will be removed. You can bring them back while the notice is there."
-          }
-        }
-      }
-    },
     "Los cambios sin preparar se perderán. No se puede deshacer.": {
       "localizations": {
         "en": {
@@ -9974,16 +9964,6 @@
         }
       }
     },
-    "Sustituye todo el contenido de tu archivo. Podrás recuperarlo mientras siga el aviso.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It replaces everything in your file. You can get it back while the notice is showing."
-          }
-        }
-      }
-    },
     "Taller de commits": {
       "localizations": {
         "en": {
@@ -12003,6 +11983,136 @@
           "stringUnit": {
             "state": "translated",
             "value": "Downloading contents"
+          }
+        }
+      }
+    },
+    "Los cambios sin preparar se quitarán. Quedará una copia %lld días en Repositorio > Recuperar trabajo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The unstaged changes will be removed. A copy stays for %lld days in Repository > Recover Work…"
+          }
+        }
+      }
+    },
+    "No se pudo guardar una copia, así que no se ha quitado nada: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A copy could not be saved, so nothing was removed: %@"
+          }
+        }
+      }
+    },
+    "Se quitarán todos los cambios sin commit de archivos con seguimiento. Quedará una copia de cada archivo, tal como está ahora, %lld días en Repositorio > Recuperar trabajo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All uncommitted changes in tracked files will be removed. A copy of each file, as it is now, stays for %lld days in Repository > Recover Work…"
+          }
+        }
+      }
+    },
+    "«%@» ya tiene ese contenido.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already has those contents."
+          }
+        }
+      }
+    },
+    "El archivo vuelve a como estaba en %@. El contenido que tiene ahora se puede recuperar en Repositorio > Recuperar trabajo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file goes back to how it was in %@. Its current contents can be recovered in Repository > Recover Work…"
+          }
+        }
+      }
+    },
+    "Sustituye todo el contenido de tu archivo. Podrás recuperar el que tiene ahora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It replaces the whole contents of your file. You will be able to recover the current ones."
+          }
+        }
+      }
+    },
+    "Qué recuperar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to recover"
+          }
+        }
+      }
+    },
+    "Cambios descartados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discarded changes"
+          }
+        }
+      }
+    },
+    "Copias de lo que has descartado o sustituido desde la app. Se borran solas a los %lld días.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies of what you have discarded or replaced from the app. They are deleted by themselves after %lld days."
+          }
+        }
+      }
+    },
+    "No hay cambios descartados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No discarded changes"
+          }
+        }
+      }
+    },
+    "Borrar copia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete copy"
+          }
+        }
+      }
+    },
+    "Compara la copia con tu archivo para recuperar solo una parte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compares the copy with your file, to recover only a part"
+          }
+        }
+      }
+    },
+    "Recuperar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recover"
           }
         }
       }

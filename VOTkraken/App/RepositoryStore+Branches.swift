@@ -158,11 +158,7 @@ extension RepositoryStore {
             await perform(tr("Reset"), undo: mode == .soft ? .soft : .mixed) { try await $0.reset(to: commit.hash, mode: mode) }
             return
         }
-        confirmation = Confirmation(
-            title: tr("¿Reset hard a \(commit.shortHash)?"),
-            message: tr("Se perderán todos los cambios sin commit de archivos con seguimiento. No se puede deshacer."),
-            button: tr("Reset hard")
-        ) { await self.perform(tr("Reset"), undo: .keep) { try await $0.reset(to: commit.hash, mode: .hard) } }
+        confirmHardReset(to: commit)
     }
 
     func continueOperation() async {

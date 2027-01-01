@@ -1,6 +1,88 @@
 import SwiftUI
 
-struct ReflogSheet: View {
+/// Commits that no branch leads to, and changes that were never in a commit.
+struct RecoverySheet: View {
+    let store: RepositoryStore
+    @State private var showsDiscarded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Recuperar trabajo").font(.title2.bold())
+                Spacer()
+                Picker("Qué recuperar", selection: $showsDiscarded) {
+                    Text("Commits").tag(false)
+                    Text("Cambios descartados").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            if showsDiscarded { DiscardedList(store: store) } else { ReflogList(store: store) }
+        }
+        .padding(20)
+        .frame(width: 640, height: 480)
+    }
+}
+
+private struct DiscardedList: View {
+    let store: RepositoryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var changes: [DiscardedChange]?
+    @State private var selected: DiscardedChange.ID?
+
+    var body: some View {
+        let change = changes?.first { $0.id == selected }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Copias de lo que has descartado o sustituido desde la app. Se borran solas a los \(DiscardedChanges.days) días.")
+                .foregroundStyle(.secondary)
+            List(changes ?? [], selection: $selected) { change in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: change.fileName).lineLimit(1)
+                        Text(verbatim: change.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                    }
+                    Spacer()
+                    Text(verbatim: change.size.formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(.secondary)
+                    Text(change.date, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .accessibilityElement(children: .combine)
+            }
+            .listWell()
+            .overlay {
+                if changes == nil { ProgressView() } else if changes?.isEmpty == true {
+                    ContentUnavailableView("No hay cambios descartados", systemImage: "checkmark.circle")
+                }
+            }
+            HStack {
+                Button("Borrar copia", role: .destructive) {
+                    guard let change else { return }
+                    Task {
+                        await store.forget([change])
+                        changes = await store.discardedChanges()
+                    }
+                }
+                .disabled(change == nil)
+                Spacer()
+                Button("Cerrar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Comparar") { leave { await store.compare($0) } }
+                    .disabled(change.map { !FileManager.default.fileExists(atPath: store.client.url($0.path).path) } ?? true)
+                    .help("Compara la copia con tu archivo para recuperar solo una parte")
+                Button("Recuperar") { leave { await store.recover($0) } }
+                    .mainButton()
+                    .disabled(change == nil || store.isBusy)
+            }
+        }
+        .task { changes = await store.discardedChanges() }
+    }
+
+    private func leave(_ action: @escaping (DiscardedChange) async -> Void) {
+        guard let change = changes?.first(where: { $0.id == selected }) else { return }
+        dismiss()
+        Task { await action(change) }
+    }
+}
+
+private struct ReflogList: View {
     let store: RepositoryStore
     @Environment(\.dismiss) private var dismiss
     @State private var entries: [ReflogEntry]?
@@ -18,7 +100,6 @@ struct ReflogSheet: View {
         let shown = shown
         let entry = shown.first { $0.id == selected }
         VStack(alignment: .leading, spacing: 12) {
-            Text("Recuperar trabajo").font(.title2.bold())
             Text("Todo por lo que ha pasado HEAD. Los commits perdidos ya no están en ninguna rama; git los borra al cabo de semanas.")
                 .foregroundStyle(.secondary)
             Toggle("Solo commits perdidos", isOn: $onlyLost)
@@ -59,8 +140,6 @@ struct ReflogSheet: View {
                 .disabled(entry == nil)
             }
         }
-        .padding(20)
-        .frame(width: 640, height: 480)
         .task {
             do { entries = try await store.client.reflog() } catch { entries = []; store.errorMessage = error.localizedDescription; dismiss() }
         }

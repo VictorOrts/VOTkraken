@@ -94,7 +94,7 @@ struct RepositoryView: View {
                 switch sheet {
                 case .stash: StashSheet(store: store)
                 case .lfs: LFSSheet(store: store)
-                case .reflog: ReflogSheet(store: store)
+                case .reflog: RecoverySheet(store: store)
                 case .cleanup: CleanupSheet(store: store)
                 case .identity: IdentitySheet(store: store)
                 case .remote: RemoteSheet(store: store, edit: RemoteEdit(remote: nil))
