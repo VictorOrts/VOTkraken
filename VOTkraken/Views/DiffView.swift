@@ -177,7 +177,7 @@ private struct DiffView: View {
             if !Task.isCancelled { states = found }
         }
         // Line IDs belong to one diff; a reload invalidates them.
-        .onChange(of: store.diff) { selectedLines = []; commentingLine = nil; match = 0; currentHunk = 0 }
+        .onChange(of: store.diff) { selectedLines = []; commentingLine = nil; match = 0; currentHunk = 0; scrollTarget = nil }
         .onChange(of: selection) { showsHuge = false }
     }
 

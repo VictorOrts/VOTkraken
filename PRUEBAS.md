@@ -38,7 +38,7 @@ Crea un token de API de Bitbucket con caducidad corta y estos permisos:
 
 En **Ajustes (⌘,)**, escríbelo como `correo:token`.
 
-La app no presta esta sesión a git: `GitCredentialHelper` solo cubre github.com y gitlab.com. Para push y clone, git pedirá la contraseña una vez en la terminal. El usuario es `x-bitbucket-api-token-auth` y la contraseña, el token.
+Cuando se hicieron estas pruebas, la app no prestaba este token a git, que pedía la contraseña una vez en la terminal. Ahora sí lo hace si git no tiene otra credencial; falta probarlo con una cuenta real.
 
 ### Comprobaciones previas (C)
 

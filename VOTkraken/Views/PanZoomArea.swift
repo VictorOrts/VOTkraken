@@ -16,6 +16,7 @@ struct PanZoomArea: NSViewRepresentable {
     final class InputView: NSView {
         var area: PanZoomArea?
         private var isDragging = false
+        private var travelled = CGSize.zero
 
         override var isFlipped: Bool { true }
 
@@ -40,11 +41,16 @@ struct PanZoomArea: NSViewRepresentable {
         override func magnify(with event: NSEvent) { area?.onZoom(1 + event.magnification, point(event)) }
         override func mouseMoved(with event: NSEvent) { area?.onHover(point(event)) }
         override func mouseExited(with event: NSEvent) { area?.onHover(nil) }
-        override func mouseDown(with event: NSEvent) { isDragging = false }
+        override func mouseDown(with event: NSEvent) { (isDragging, travelled) = (false, .zero) }
 
         override func mouseDragged(with event: NSEvent) {
+            travelled.width += event.deltaX
+            travelled.height += event.deltaY
+            // A hand that shakes a little is still clicking.
+            guard isDragging || hypot(travelled.width, travelled.height) > 3 else { return }
             isDragging = true
-            area?.onPan(CGSize(width: event.deltaX, height: event.deltaY))
+            area?.onPan(travelled)
+            travelled = .zero
         }
 
         override func mouseUp(with event: NSEvent) {

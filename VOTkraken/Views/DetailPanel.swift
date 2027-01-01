@@ -202,7 +202,7 @@ private struct StagingPanel: View {
             writerButton
             Menu("Mensajes recientes", systemImage: "clock") {
                 ForEach(recentMessages, id: \.self) { message in
-                    Button(String(message.prefix { $0 != "\n" }.prefix(70))) { store.commitMessage = message }
+                    Button(String(message.prefix { !$0.isNewline }.prefix(70))) { store.commitMessage = message }
                 }
             }
             .disabled(recentMessages.isEmpty).help("Mensajes recientes")

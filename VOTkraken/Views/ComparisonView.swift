@@ -256,7 +256,9 @@ struct ComparisonView: View {
                     .toggleStyle(.button).labelStyle(.titleAndIcon).help("Ver cómo era antes de que cambiaran las dos ramas")
             }
             if let loaded, canMerge(loaded) {
-                Toggle("Combinar", systemImage: "arrow.triangle.merge", isOn: Binding(get: { store.isMerging }, set: { store.isMerging = $0; choices = [:]; edited = nil }))
+                Toggle("Combinar", systemImage: "arrow.triangle.merge", isOn: Binding(get: { store.isMerging }, set: { isOn in
+                    leave { store.isMerging = isOn; choices = [:]; edited = nil }
+                }))
                     .toggleStyle(.button).labelStyle(.titleAndIcon)
                     .help("Elegir qué coger de cada lado y guardar el resultado")
             }
@@ -270,12 +272,19 @@ struct ComparisonView: View {
                 }
             }
             .menuIndicator(.hidden).labelStyle(.iconOnly).fixedSize().help("Opciones de la comparación")
-            Button("Cerrar comparación", systemImage: "xmark") { if isFinding { stopFinding() } else { store.closeComparison() } }
+            Button("Cerrar comparación", systemImage: "xmark") { if isFinding { stopFinding() } else { leave { store.closeComparison() } } }
                 .keyboardShortcut(.cancelAction).labelStyle(.iconOnly).help("Volver (Esc)")
         }
         .padding(.horizontal, 12)
         .frame(height: 44)
         .background(Theme.panel)
+    }
+
+    /// What was written by hand is nowhere else. What was chosen takes one click to choose again.
+    private func leave(_ action: @escaping @MainActor () -> Void) {
+        guard edited != nil else { return action() }
+        store.confirmation = Confirmation(title: tr("¿Salir sin guardar?"), message: tr("Se perderá lo que has escrito en el resultado."),
+                                          button: tr("Salir sin guardar")) { action() }
     }
 
     private func copy(_ lines: ArraySlice<Comparison.Line>) { ExternalApp.copy(lines.map(\.text).joined(separator: "\n")) }
@@ -286,10 +295,10 @@ struct ComparisonView: View {
         let all = store.filesToCompare
         if all.count > 1, let index = all.firstIndex(of: selection) {
             HStack(spacing: 4) {
-                Button("Archivo anterior", systemImage: "chevron.left") { Task { await store.compareNext(-1) } }
+                Button("Archivo anterior", systemImage: "chevron.left") { leave { Task { await store.compareNext(-1) } } }
                     .keyboardShortcut(.leftArrow, modifiers: [.command, .option]).disabled(index == 0).help("Archivo anterior (⌥⌘←)")
                 Text("\(index + 1) de \(all.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
-                Button("Archivo siguiente", systemImage: "chevron.right") { Task { await store.compareNext(1) } }
+                Button("Archivo siguiente", systemImage: "chevron.right") { leave { Task { await store.compareNext(1) } } }
                     .keyboardShortcut(.rightArrow, modifiers: [.command, .option]).disabled(index == all.count - 1).help("Archivo siguiente (⌥⌘→)")
             }
             .labelStyle(.iconOnly).controlSize(.small)

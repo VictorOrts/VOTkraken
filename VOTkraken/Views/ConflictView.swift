@@ -6,6 +6,8 @@ struct ConflictView: View {
 
     private enum Content {
         case loading, unsupported(String), markers
+        /// Another program took the markers away, or git remembered the solution.
+        case solved([String])
     }
 
     @State private var content = Content.loading
@@ -22,6 +24,11 @@ struct ConflictView: View {
             case .unsupported(let reason):
                 ContentUnavailableView("Elige un lado para todo el archivo", systemImage: "arrow.triangle.merge",
                                        description: Text(reason))
+            case .solved(let lines):
+                Label("Ya no hay marcadores de conflicto: lo has resuelto fuera de aquí o git ha repetido una solución anterior. Revisa el resultado antes de prepararlo.",
+                      systemImage: "checkmark.circle")
+                    .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                text(lines)
             case .markers:
                 if conflict?.isUTF8 == false {
                     Label("Este archivo no está en UTF-8. Puedes elegir una versión de cada conflicto, pero no editarla aquí: se estropearían las tildes.",
@@ -47,6 +54,10 @@ struct ConflictView: View {
                     .keyboardShortcut("d").help("Las dos versiones enteras y el resultado (⌘D)")
             }
             Spacer()
+            if case .solved = content {
+                Button("Volver a resolver") { Task { await store.reopenConflict(file) } }.help("Trae de nuevo los marcadores de conflicto")
+                Button("Preparar") { Task { await store.stage([file]) } }.mainButton()
+            }
             if let conflict {
                 Text(conflict.unresolvedCount == 0 ? "Todo resuelto"
                      : "Pendientes: \(conflict.unresolvedCount) de \(conflict.conflicts.count)")
@@ -75,10 +86,25 @@ struct ConflictView: View {
         } else {
             content = .loading
             // A huge file must not freeze the window.
-            let parsed = await Task.detached { [client = store.client, file] in (try? client.readFile(file.path)).flatMap { ConflictFile($0) } }.value
+            let (parsed, solved) = await Task.detached { [client = store.client, file] in
+                let data = try? client.readFile(file.path)
+                return (data.flatMap { ConflictFile($0) }, data.flatMap { ConflictFile.solvedLines($0, code: file.conflictCode) })
+            }.value
             guard !Task.isCancelled else { return }
             conflict = parsed
-            content = parsed == nil ? .unsupported(tr("El archivo es binario o ya no contiene marcadores de conflicto.")) : .markers
+            content = parsed != nil ? .markers : solved.map(Content.solved)
+                ?? .unsupported(tr("El archivo es binario o sus marcadores de conflicto no están claros."))
+        }
+    }
+
+    private func text(_ lines: [String]) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(lines.indices, id: \.self) { index in
+                    Text(verbatim: lines[index]).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
+                }
+            }
         }
     }
 
@@ -103,7 +129,7 @@ private struct CommonSegment: View {
     @State private var isExpanded = false
 
     var body: some View {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = text.textLines
         if lines.count > 12 && !isExpanded {
             code(lines.prefix(4))
             Button("Mostrar \(lines.count - 8) líneas sin conflicto") { isExpanded = true }
@@ -180,7 +206,7 @@ private struct ConflictBlock: View {
                 Spacer()
                 Button(isChosen ? "Elegido" : "Usar", action: choose).controlSize(.small)
             }
-            Text(text.isEmpty ? "(vacío)" : text)
+            Text(verbatim: text.isEmpty ? tr("(vacío)") : text)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(text.isEmpty ? .secondary : .primary)
                 .textSelection(.enabled)

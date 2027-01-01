@@ -81,6 +81,9 @@ extension GitClient {
              // Other files with settings. One may only apply later, on another branch, and bring any of these.
              ("include", "path"), ("includeif", "path"):
             return true
+        case ("alias", _):
+            // Git's own commands cannot be replaced, but the app also calls `git lfs`, which may not be installed.
+            return value.hasPrefix("!") || parts[1] == "lfs"
         case ("lfs", _):
             return parts.count > 2 && ["customtransfer", "extension"].contains(parts[1])
         default:

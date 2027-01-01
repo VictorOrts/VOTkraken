@@ -29,6 +29,7 @@ VOTkraken usa el `git` que ya tienes instalado, con tu configuración, tus hooks
 - **Grafo de commits** con sus ramas y etiquetas. Se busca por mensaje, autor, archivo o contenido, y carga más commits al bajar.
 - **Preparar por archivos, fragmentos o líneas sueltas**, con las palabras cambiadas resaltadas y el diff unificado o a dos lados.
 - **Deshacer y rehacer** commits, merges, resets, rebases y cambios de rama, con aviso si ya los habías enviado.
+- **Lo que descartas no se pierde**: queda una copia 30 días, para compararla o recuperarla. También de los stashes eliminados.
 - **Arrastrar una rama sobre otra** para fusionarla o hacer rebase, y commits sobre commits para ordenarlos o unirlos.
 - **Avisos a tiempo**: conflictos antes de fusionar o hacer rebase, y contraseñas o archivos enormes antes de hacer commit.
 - Stash parcial, worktrees, submódulos, Git LFS, Git Flow, bisect guiado, reflog, parches, `.gitignore` y firma de commits.
@@ -128,7 +129,7 @@ votkraken .
 
 - **Sin telemetría ni servidores propios.** La app solo se conecta a los servicios de tus remotos y a los que configures en Ajustes.
 - **Los tokens se guardan en el llavero de macOS**, nunca en un archivo de preferencias.
-- **Las contraseñas de git no pasan por la app.** Se usan el *credential helper* de git y el agente SSH. Si has iniciado sesión en GitHub o GitLab, esa sesión sirve también para push, pull y clonar.
+- **Las contraseñas de git no pasan por la app.** Se usan el *credential helper* de git y el agente SSH. Si no hay ninguna para un servidor, sirve la sesión o el token que tengas en la app: también para push, pull y clonar.
 - **Pregunta antes de confiar.** Un repositorio puede traer hooks y ajustes que ejecutan programas con solo abrirlo, o que dejan las credenciales al descubierto. Si los encuentra en una carpeta que no has abierto antes, los enseña y no abre nada hasta que lo decidas.
 - **Nada se sobrescribe a ciegas.** El *force push* usa `--force-with-lease` y `--force-if-includes`, y una pull request solo se fusiona en el commit que has revisado.
 

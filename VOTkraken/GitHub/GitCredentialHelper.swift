@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-/// Lets git use the session of the app for github.com or gitlab.com when the Mac has no other credentials for it.
+/// Lets git use the session or the token that the app has for a server when the Mac has no other credentials for it.
 /// Git asks this same program, which reads the keychain: the token is never in arguments, variables or files.
 /// Like `gh auth token`, it answers to any program of the same user. That is not a barrier it could hold: such a program
 /// can also choose which git the app runs.
@@ -9,12 +9,29 @@ enum GitCredentialHelper {
     static let flag = "--git-credential"
     private static let commands: Set<String> = ["fetch", "pull", "push", "clone", "submodule", "lfs"]
 
-    /// What git reads from a credential helper. Only for servers where the app signs in, over HTTPS, and only to `get`: git's other requests are ignored.
-    static func answer(to operation: String?, _ input: String, token: (String) -> String?) -> String {
+    /// The servers the app knows, with their port if it is not the usual one.
+    private static var servers: [(host: String, kind: ForgeKind)] { ForgeHost.known + ForgeHost.custom.map { ($0.host.lowercased(), $0.kind) } }
+
+    /// What git reads from a credential helper. Only for servers the app knows, over HTTPS, and only to `get`: git's other requests are ignored.
+    static func answer(to operation: String?, _ input: String, servers: [(host: String, kind: ForgeKind)] = servers, token: (String) -> String?) -> String {
         let fields = input.split(separator: "\n")
-        guard operation == "get", fields.contains("protocol=https"), let service = ForgeLogin.Service.all.first(where: { fields.contains("host=\($0.host)") }),
-              let token = token(service.host) else { return "" }
-        return "username=\(service.gitUser)\npassword=\(token)\n"
+        guard operation == "get", fields.contains("protocol=https"), let server = servers.first(where: { fields.contains("host=\($0.host)") }),
+              let token = token(server.host), let (user, password) = login(token, server.kind) else { return "" }
+        return "username=\(user)\npassword=\(password)\n"
+    }
+
+    /// The user is a fixed name: what counts is the token.
+    private static func login(_ token: String, _ kind: ForgeKind) -> (user: String, password: String)? {
+        // Another line would be another field for git.
+        guard !token.isEmpty, !token.contains(where: \.isNewline) else { return nil }
+        switch kind {
+        case .gitHub: return (ForgeLogin.Service.gitHub.gitUser, token)
+        case .gitLab: return (ForgeLogin.Service.gitLab.gitUser, token)
+        case .bitbucket:
+            // "me@example.com:token" is of a person; without the email, of a repository.
+            guard let colon = token.firstIndex(of: ":") else { return ("x-token-auth", token) }
+            return ("x-bitbucket-api-token-auth", String(token[token.index(after: colon)...]))
+        }
     }
 
     /// Runs instead of the app when git calls. Returns false when this is a normal launch.
@@ -51,7 +68,7 @@ enum GitCredentialHelper {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
               let program = Bundle.main.executablePath else { return [] }
         var found: [String] = []
-        for host in ForgeLogin.Service.all.map(\.host) where TokenStore.exists(host) {
+        for host in servers.map(\.host) where TokenStore.exists(host) {
             let own = try? await GitRunner.run(["credential", "fill"], in: directory, input: Data("protocol=https\nhost=\(host)\n\n".utf8),
                                                extraEnvironment: ["GIT_ASKPASS": "", "GCM_INTERACTIVE": "never"])
             guard own == nil else { continue }

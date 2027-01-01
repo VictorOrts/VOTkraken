@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Staging, committing, and talking to the remotes.
 extension RepositoryStore {
@@ -50,7 +51,17 @@ extension RepositoryStore {
     }
 
     func resolve(_ file: FileChange, using side: ConflictSide) async {
-        await perform(tr("Resolviendo conflicto")) { try await $0.resolve(file, using: side) }
+        // Resolved by hand or by git from what it remembers, and about to be replaced.
+        if let data = try? client.readFile(file.path), ConflictFile.solvedLines(data, code: file.conflictCode) != nil {
+            await discard(file.path, tr("Resolviendo conflicto")) { try await $0.resolve(file, using: side) }
+        } else {
+            await perform(tr("Resolviendo conflicto")) { try await $0.resolve(file, using: side) }
+        }
+    }
+
+    /// What the file has now goes to the copies of what was discarded.
+    func reopenConflict(_ file: FileChange) async {
+        await discard(file.path, tr("Recuperando el conflicto")) { try await $0.reopenConflict(file.path) }
     }
 
     func save(_ conflict: ConflictFile, to path: String) async {
@@ -74,24 +85,6 @@ extension RepositoryStore {
                 : discardMessage(file.path),
             button: isUntracked ? tr("Mover a la Papelera") : tr("Descartar")
         ) { await self.discard(file.path, tr("Descartando cambios")) { try await $0.discard(file) } }
-    }
-
-    private func discardMessage(_ path: String) -> String {
-        canPutBack(path) ? tr("Los cambios sin preparar se quitarán. Podrás recuperarlos mientras siga el aviso.")
-            : tr("Los cambios sin preparar se perderán. No se puede deshacer.")
-    }
-
-    /// Neither links nor files too big to keep in memory.
-    private func canPutBack(_ path: String) -> Bool {
-        guard let details = try? FileManager.default.attributesOfItem(atPath: client.url(path).path) else { return false }
-        return details[.type] as? FileAttributeType == .typeRegular && details[.size] as? Int ?? .max <= 50_000_000
-    }
-
-    /// Not one of git's changes, so its undo knows nothing about it: the window offers to put it back.
-    func discard(_ path: String, _ title: String, _ work: @escaping @Sendable (GitClient) async throws -> Void) async {
-        let before = canPutBack(path) ? try? client.readFile(path) : nil
-        guard await perform(title, work), let before, let after = try? client.readFile(path), after != before else { return }
-        reverted = RevertedChange(path: path, before: before, after: after)
     }
 
     /// Amending rewrites a commit that may already be on the remote, where a plain push would be rejected.
@@ -152,12 +145,22 @@ extension RepositoryStore {
     func fetch() async { await perform(tr("Fetch")) { try await $0.fetch() } }
     /// Background fetch: stays silent when offline.
     func autoFetch() async {
-        guard !isBusy, backgroundFetch == nil, !remotes.isEmpty else { return }
-        let task = Task { [client] in _ = try? await client.fetch() }
+        guard !remotes.isEmpty else { return }
+        try? await fetchQuietly()
+    }
+
+    /// Without taking over the window. Whatever the user asks for meanwhile goes first, and then there is no need to go on.
+    func fetchQuietly() async throws {
+        guard !isBusy, backgroundFetch == nil else { return }
+        let result = Mutex<(any Error)?>(nil)
+        let task = Task { [client] in
+            do { try await client.fetch() } catch is CancellationError {} catch { result.withLock { $0 = error } }
+        }
         backgroundFetch = task
         await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         backgroundFetch = nil
         if !isBusy { await refresh(reportingErrors: false) }
+        if let error = result.withLock({ $0 }) { throw error }
     }
 
     func pull(_ mode: PullMode = .preferred) async { 

@@ -65,9 +65,21 @@ struct GitClient: Sendable {
     }
 
     /// Without a commit, blames the working tree so uncommitted lines show up too.
-    func blame(_ path: String, at hash: String?) async throws -> [BlameLine] {
-        let arguments = ["blame", "--porcelain"] + (hash.map { [$0] } ?? []) + ["--", path]
-        return GitParser.blame(try await GitRunner.run(arguments, in: root))
+    /// The commits that only changed the format, which many projects list in a file, do not count as authors unless asked.
+    func blame(_ path: String, at hash: String?, countingFormatting: Bool = false) async throws -> [BlameLine] {
+        func lines(_ options: [String]) async throws -> [BlameLine] {
+            GitParser.blame(try await GitRunner.run(["blame", "--porcelain"] + options + (hash.map { [$0] } ?? []) + ["--", path], in: root))
+        }
+        // Since 2.98 git reads the list on its own, and an empty name makes it forget every one.
+        let none = ["--ignore-revs-file="], list = root.appendingPathComponent(".git-blame-ignore-revs")
+        if countingFormatting { return try await lines(none) }
+        // Never through a link, which may lead to any file of the user.
+        guard let isRegular = try? list.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile else { return try await lines([]) }
+        guard isRegular else { return try await lines(none) }
+        do { return try await lines(["--ignore-revs-file=" + list.path]) } catch is GitError {
+            // Git refuses a list with a mistake.
+            return try await lines(none)
+        }
     }
 
     func references(remotes: [String]) async throws -> References {
@@ -116,7 +128,10 @@ struct GitClient: Sendable {
             ("rebase-merge", .rebase), ("rebase-apply", .rebase), ("MERGE_HEAD", .merge),
             ("CHERRY_PICK_HEAD", .cherryPick), ("REVERT_HEAD", .revert), ("BISECT_START", .bisect),
         ]
-        return markers.first { FileManager.default.fileExists(atPath: "\(path)/\($0.0)") }?.1
+        if let found = markers.first(where: { FileManager.default.fileExists(atPath: "\(path)/\($0.0)") }) { return found.1 }
+        // Of several commits, the one with conflicts may have been committed apart. The rest are still waiting.
+        let waiting = try? String(contentsOfFile: path + "/sequencer/todo", encoding: .utf8)
+        return waiting.flatMap { $0.hasPrefix("pick ") ? .cherryPick : $0.hasPrefix("revert ") ? .revert : nil }
     }
 
     func diff(_ selection: FileSelection, options diffOptions: DiffOptions = DiffOptions()) async throws -> FileDiff {
@@ -272,6 +287,13 @@ struct GitClient: Sendable {
         }
     }
 
+    /// Brings the markers back, and forgets the resolution git had kept for this conflict.
+    func reopenConflict(_ path: String) async throws {
+        // It fails when there was none.
+        _ = try? await git("rerere", "forget", "--", path)
+        try await git("checkout", "--merge", "--", path)
+    }
+
     func readFile(_ path: String) throws -> Data { try Data(contentsOf: url(path)) }
 
     /// Files outside the repository have the whole path.
@@ -331,7 +353,7 @@ struct GitClient: Sendable {
         try handle.write(contentsOf: data)
     }
 
-    private static func linkError(_ path: String) -> GitError {
+    static func linkError(_ path: String) -> GitError {
         GitError(command: "", message: tr("«\(path)» pasa por un enlace simbólico, así que no se escribe en él."))
     }
 
@@ -356,7 +378,14 @@ struct GitClient: Sendable {
     }
 
     func deleteBranch(_ name: String) async throws { try await git("branch", "-D", "--", name) }
-    func createTag(_ name: String, at hash: String) async throws {
+    /// With a message, the tag also keeps who made it and when.
+    func createTag(_ name: String, at hash: String, message: String = "") async throws {
+        let message = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard message.isEmpty else {
+            // By default git would take the headings of the notes, "## New", for comments.
+            try await GitRunner.run(["tag", "-a", "--cleanup=whitespace", "-F", "-", "--", name, hash], in: root, input: Data(message.utf8))
+            return
+        }
         // A signed tag needs a message, and git would ask for it in an editor.
         let isSigned = await config("--type=bool", "--get", "tag.gpgsign") == "true"
         try await GitRunner.run(["tag"] + (isSigned ? ["-m", name] : []) + ["--", name, hash], in: root)
@@ -412,7 +441,7 @@ struct GitClient: Sendable {
             }
             let file = folder.appendingPathComponent("message-\(index)")
             try Data(step.message.utf8).write(to: file)
-            todo += "pick \(step.commit.hash)\nexec git commit --amend -F \(Self.shellQuoted(file.path))\n"
+            todo += "pick \(step.commit.hash)\nexec git commit --amend --allow-empty -F \(Self.shellQuoted(file.path))\n"
         }
         todo += waiting.joined()
         let todoFile = folder.appendingPathComponent("todo")
@@ -452,7 +481,7 @@ struct GitClient: Sendable {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard messages.count > 1 else { return messages.first }
         let name = ref.dropping(prefix: "refs/heads/") ?? ref.dropping(prefix: "refs/remotes/") ?? ref
-        return tr("Fusiona \(name)") + "\n\n" + messages.map { "- " + $0.prefix { $0 != "\n" } }.joined(separator: "\n")
+        return tr("Fusiona \(name)") + "\n\n" + messages.map { "- " + $0.prefix { !$0.isNewline } }.joined(separator: "\n")
     }
     func rebase(onto ref: String) async throws { try await GitRunner.run(["rebase"] + Self.updateRefs + [ref], in: root, onProgress: onProgress) }
 
@@ -462,10 +491,17 @@ struct GitClient: Sendable {
 
     func cherryPick(_ hash: String) async throws { try await git("cherry-pick", hash) }
     func revert(_ hash: String) async throws { try await git("revert", "--no-edit", hash) }
+    /// Takes out what the other branch brought.
+    func revertMerge(_ hash: String) async throws { try await git("revert", "--no-edit", "-m", "1", hash) }
     func reset(to hash: String, mode: ResetMode) async throws { try await git("reset", "--\(mode.rawValue)", hash) }
 
     func continueOperation(_ operation: PendingOperation) async throws {
         try await git(operation.rawValue, "--continue")
+    }
+
+    /// Leaves out the commit it stopped at and goes on with the rest.
+    func skipCommit(_ operation: PendingOperation) async throws {
+        try await git(operation.rawValue, "--skip")
     }
 
     func abortOperation(_ operation: PendingOperation) async throws {
@@ -557,7 +593,11 @@ struct GitClient: Sendable {
 
     func dropStash(_ stash: Stash) async throws {
         try await verify(stash)
-        try await git("stash", "drop", stash.ref)
+        let kept = try await keep(stash)
+        do { try await git("stash", "drop", stash.ref) } catch {
+            try? await forget(kept)
+            throw error
+        }
     }
 
     /// Stash positions shift when another tool edits the list; never act on the wrong one.

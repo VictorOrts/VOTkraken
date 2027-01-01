@@ -144,9 +144,9 @@ struct StatisticsSheet: View {
                         charts(statistics)
                     }
                 }
-            } else {
+            } else if failure == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            } else { Spacer() }
             HStack {
                 Text("Rama actual, sin merges.").font(.caption).foregroundStyle(.secondary)
                 Spacer()

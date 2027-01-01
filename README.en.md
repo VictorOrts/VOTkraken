@@ -29,6 +29,7 @@ VOTkraken uses the `git` you already have, with your settings, hooks and keys. I
 - **Commit graph** with its branches and tags. Search by message, author, file or content; more commits load as you scroll.
 - **Stage files, hunks or single lines**, with the changed words highlighted and the diff unified or side by side.
 - **Undo and redo** commits, merges, resets, rebases and branch switches, with a warning if they were already pushed.
+- **What you discard is not lost**: a copy stays for 30 days, to compare it or bring it back. Deleted stashes too.
 - **Drag a branch onto another** to merge or rebase it, and commits onto commits to reorder or join them.
 - **Early warnings**: conflicts before you merge or rebase, and passwords or huge files before you commit.
 - Partial stash, worktrees, submodules, Git LFS, Git Flow, guided bisect, reflog, patches, `.gitignore` and commit signing.
@@ -128,7 +129,7 @@ votkraken .
 
 - **No telemetry and no servers of our own.** The app only connects to the services of your remotes and to those you add in Settings.
 - **Tokens are kept in the macOS keychain**, never in a preferences file.
-- **Git passwords do not go through the app.** It uses git's credential helper and the SSH agent. If you have signed in to GitHub or GitLab, that session also works for push, pull and clone.
+- **Git passwords do not go through the app.** It uses git's credential helper and the SSH agent. If there is none for a server, the session or token you have in the app is used: also for push, pull and clone.
 - **It asks before trusting.** A repository can bring hooks and settings that run programs just by opening it, or that expose your credentials. If it finds any in a folder you have not opened before, it shows them and opens nothing until you decide.
 - **Nothing is overwritten blindly.** Force push uses `--force-with-lease` and `--force-if-includes`, and a pull request is only merged at the commit you reviewed.
 

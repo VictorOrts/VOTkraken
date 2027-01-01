@@ -50,6 +50,38 @@ import Testing
         #expect(app.summaries.count == 2)
     }
 
+    @Test func fetchingAllSaysWhatIsMissing() async throws {
+        let remote = folder.appendingPathComponent("remoto.git"), other = folder.appendingPathComponent("otra")
+        func git(_ arguments: String..., in place: URL) async throws { try await GitRunner.run(arguments, in: place) }
+        try await git("init", "--bare", "-b", "main", remote.path, in: folder)
+        try await git("commit", "--allow-empty", "-m", "Uno", in: client.root)
+        try await git("remote", "add", "origin", remote.path, in: client.root)
+        try await git("push", "-u", "origin", "main", in: client.root)
+        try await git("clone", remote.path, other.path, in: folder)
+        try await git("-c", "user.name=Otra", "-c", "user.email=o@example.com", "commit", "--allow-empty", "-m", "Dos", in: other)
+        try await git("push", in: other)
+        try await git("commit", "--allow-empty", "-m", "Tres", in: client.root)
+
+        let path = client.root.path, broken = try await ExtrasTests.makeRepository(folder.appendingPathComponent("roto")), stranger = other.path
+        try await git("remote", "add", "origin", folder.appendingPathComponent("no existe").path, in: broken.root)
+        defaults.set([path, broken.root.path].map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }, forKey: RepositoryTrust.key)
+        let app = AppModel(defaults: defaults)
+        await app.fetchAll([path, broken.root.path, stranger, folder.appendingPathComponent("borrado").path])
+        #expect(app.summaries[path] == .ready(head: "main", hasChanges: false, ahead: 1, behind: 1))
+        #expect(app.fetchFailures[path] == nil && app.fetchFailures[broken.root.path] != nil && app.fetching.isEmpty)
+        // Nothing runs in one that was not accepted.
+        #expect(app.summaries[stranger] == nil && app.fetchFailures[stranger] != nil)
+
+        // With a tab of its own it goes through it.
+        try await git("commit", "--allow-empty", "-m", "Cuatro", in: other)
+        try await git("push", in: other)
+        await app.open(client.root)
+        app.selected?.stopWatching()
+        await app.selected?.refresh()
+        await app.fetchAll([path])
+        #expect(app.selected?.currentBranch?.behind == 2 && app.summaries[path] == .ready(head: "main", hasChanges: false, ahead: 1, behind: 2))
+    }
+
     @Test func remembersWhenEachOneWasOpened() async throws {
         let path = client.root.path
         defaults.set([path], forKey: RepositoryTrust.key)

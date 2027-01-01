@@ -1,5 +1,10 @@
 import Foundation
 
+extension StringProtocol {
+    /// Swift takes the ending of Windows as one character, so looking for `"\n"` alone never finds it.
+    var textLines: [SubSequence] { split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" } }
+}
+
 enum GitParser {
     static let logFormat = "%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s"
     static let refFormat = ["%(refname)", "%(objectname)", "%(*objectname)", "%(upstream:short)",
@@ -27,7 +32,11 @@ enum GitParser {
         let remotesByLength = remotes.sorted { $0.count > $1.count }
         for line in data.split(separator: 0x0a) {
             let f = Data(line).fields(separatedBy: 0x1f)
-            guard f.count == 7, f[6].isEmpty else { continue } // Skip symrefs such as origin/HEAD.
+            guard f.count == 7 else { continue }
+            guard f[6].isEmpty else { // A symref is not one more branch.
+                if f[0] == "refs/remotes/origin/HEAD" { result.remoteHead = f[6].dropping(prefix: "refs/remotes/") }
+                continue
+            }
             let hash = f[2].isEmpty ? f[1] : f[2] // Annotated tags: use the target commit.
             // Git refuses to create these, but a server can send them, and later they would be read as options.
             guard !["refs/heads/-", "refs/tags/-"].contains(where: f[0].hasPrefix) else { continue }
@@ -64,6 +73,10 @@ enum GitParser {
                 status.headHash = oid == "(initial)" ? nil : oid
             } else if let head = record.dropping(prefix: "# branch.head ") {
                 status.branch = head == "(detached)" ? nil : head
+            } else if let counts = record.dropping(prefix: "# branch.ab ") {
+                // "+1 -2"
+                let numbers = counts.split(separator: " ").compactMap { Int($0) }
+                if numbers.count == 2 { (status.ahead, status.behind) = (numbers[0], -numbers[1]) }
             } else if let path = record.dropping(prefix: "? ") {
                 status.unstaged.append(FileChange(path: path, kind: .untracked))
             } else if record.hasPrefix("u ") {
@@ -153,8 +166,10 @@ enum GitParser {
     /// Parses `git remote -v`, keeping the fetch address. Without the names that git would read as options.
     static func remotes(_ data: Data) -> [Remote] {
         data.fields(separatedBy: 0x0a).compactMap { line in
-            guard line.hasSuffix(" (fetch)"), !line.hasPrefix("-"), let tab = line.firstIndex(of: "\t") else { return nil }
-            return Remote(name: String(line[..<tab]), address: String(line[line.index(after: tab)...].dropLast(8)))
+            // In a repository downloaded on demand, what it leaves out comes at the end: ` (fetch) [blob:none]`.
+            guard !line.hasPrefix("-"), let tab = line.firstIndex(of: "\t"),
+                  let match = line[line.index(after: tab)...].wholeMatch(of: /(.*) \(fetch\)(?: \[[^\]]*\])?/) else { return nil }
+            return Remote(name: String(line[..<tab]), address: String(match.output.1))
         }
     }
 

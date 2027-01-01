@@ -515,6 +515,24 @@ import Testing
         #expect(await NewRepository.existing(in: inner).parent?.lastPathComponent == "mi app")
     }
 
+    @Test func tagsKeepTheirMessage() async throws {
+        try write("a", "a.txt")
+        try await commit("feat: algo nuevo")
+        let notes = ReleaseNotes.tagMessage(version: "v1", titles: ["feat: algo nuevo", "fix: un fallo"])
+        #expect(notes.hasPrefix("v1\n\n### ") && notes.contains("- Algo nuevo\n"))
+        try await client.createTag("v1/beta", at: "HEAD~0")
+        try await client.createTag("v2", at: "HEAD", message: notes)
+        let message = try #require(try await client.message(of: Tag(name: "v2", hash: "")))
+        // The headings are not comments.
+        #expect(message.text == notes.trimmingCharacters(in: .whitespacesAndNewlines) && message.author == "Test")
+        #expect(try #require(message.date).timeIntervalSinceNow > -60)
+        #expect(try await client.message(of: Tag(name: "v1/beta", hash: "")) == nil)
+        #expect(try await client.message(of: Tag(name: "v1", hash: "")) == nil)
+        // It still counts as a tag of that commit.
+        let head = try await client.resolve("HEAD")
+        #expect(try await client.references(remotes: []).tags.allSatisfy { $0.hash == head })
+    }
+
     @Test func writesTheNotesOfAVersion() async throws {
         try write("1", "a.txt"); try await commit("Crea la app")
         #expect(try await client.earlierTags(than: "HEAD").isEmpty)
@@ -557,6 +575,8 @@ import Testing
         options = CloneOptions(choosesFolders: true)
         let part = try await GitClient.open(try await GitClient.clone(address, into: folder, name: "parte", options: options))
         #expect(try await part.partialState() == PartialState(isOnDemand: true, folders: []))
+        // Git adds what was left out to the address.
+        #expect(try await part.remotes().map(\.address) == [address])
         #expect(exists("raiz.txt", in: part) && !exists("app/a.txt", in: part))
         #expect(try await part.foldersToChoose() == ["app", "app/ios", "docs", "web \"x\""])
         try await part.setFolders(["app/ios", "web \"x\""])

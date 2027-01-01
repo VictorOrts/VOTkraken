@@ -57,12 +57,13 @@ import Testing
     @Test func knowsWhichSettingsRunPrograms() {
         for (key, value) in [("core.fsmonitor", "/tmp/x"), ("core.sshCommand", "x"), ("core.hooksPath", ".husky"), ("filter.lfs.clean", "git-lfs clean -- %f; x"),
                              ("credential.helper", "!x"), ("credential.helper", "store"), ("credential.https://a.b.helper", "/tmp/x"), ("submodule.a.b.update", "!x"), ("hook.x.command", "x"),
-                             ("protocol.ext.allow", "always"), ("protocol.allow", "always"), ("remote.o.uploadpack", "x"), ("lfs.customtransfer.x.path", "x")] {
+                             ("protocol.ext.allow", "always"), ("protocol.allow", "always"), ("remote.o.uploadpack", "x"), ("lfs.customtransfer.x.path", "x"),
+                             ("alias.lfs", "!x"), ("alias.lfs", "submodule foreach x"), ("alias.lfs.command", "x"), ("alias.otro", "!x")] {
             #expect(GitClient.runsProgram(key, value), "\(key)")
         }
         for (key, value) in [("core.fsmonitor", "true"), ("core.fsmonitor", nil), ("filter.lfs.process", "git-lfs filter-process"), ("filter.lfs.required", "true"),
                              ("filter.lfs.smudge", "git-lfs smudge --skip -- %f"), ("credential.helper", "osxkeychain"), ("submodule.a.update", "rebase"),
-                             ("protocol.file.allow", "always"), ("remote.origin.url", "https://github.com/o/r.git"), ("user.name", "Ana"), ("core.hookspath", "")] {
+                             ("protocol.file.allow", "always"), ("remote.origin.url", "https://github.com/o/r.git"), ("user.name", "Ana"), ("core.hookspath", ""), ("alias.st", "status -sb")] {
             #expect(!GitClient.runsProgram(key, value), "\(key)")
         }
     }

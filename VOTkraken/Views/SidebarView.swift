@@ -66,6 +66,9 @@ struct SidebarView: View {
         RoundedRectangle(cornerRadius: 7).fill(color?.opacity(0.18) ?? .clear).padding(.horizontal, 10).padding(.vertical, 1)
     }
 
+    /// What has been found must be seen, also in a closed section.
+    private func opened(_ section: Binding<Bool>) -> Binding<Bool> { filter.isEmpty ? section : .constant(true) }
+
     private func matches(_ name: String) -> Bool { filter.isEmpty || name.localizedStandardContains(filter) }
 
     /// Folders by slashes, or a flat list while filtering.
@@ -115,14 +118,14 @@ struct SidebarView: View {
                     ForEach(pinnedRemote) { remoteRow($0, title: $0.fullName) }
                 }
             }
-            Section("Local · \(local.count)", isExpanded: $showLocal) {
+            Section("Local · \(local.count)", isExpanded: opened($showLocal)) {
                 RefTree(nodes: nodes(store.references.branches.map(\.name)), prefix: "local:", collapsed: $collapsed) { node in
                     if let branch = local[node.id] { branchRow(branch, title: node.name) }
                 }
             }
-            Section("Remotos · \(remote.count)", isExpanded: $showRemote) { remotes(remote) }
+            Section("Remotos · \(remote.count)", isExpanded: opened($showRemote)) { remotes(remote) }
             if !store.references.tags.isEmpty {
-            Section("Etiquetas · \(store.references.tags.count)", isExpanded: $showTags) {
+            Section("Etiquetas · \(store.references.tags.count)", isExpanded: opened($showTags)) {
                 ForEach(store.references.tags.filter { matches($0.name) }) { tag in
                     row(ref: tag.fullRef, hash: tag.hash) { Task { await store.checkout(commit: tag.hash) } } label: {
                         TintedLabel(tag.name, "tag", Theme.yellow).lineLimit(1)
@@ -130,6 +133,7 @@ struct SidebarView: View {
                     .contextMenu {
                         visibilityButtons(tag.fullRef)
                         Button("Enviar al remoto") { Task { await store.push(tag) } }
+                        Button("Ver mensaje") { Task { await store.showMessage(of: tag) } }
                         Button("Notas de la versión…") { store.sheet = .notes(of: tag) }
                         Button("Exportar como .zip…") { Task { await store.exportZip(of: tag.fullRef, named: tag.name) } }
                         Divider()

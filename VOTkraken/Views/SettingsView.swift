@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(AppLanguage.defaultsKey) private var language = AppLanguage.system
     @AppStorage("diff.sideBySide") private var sideBySide = false
     @AppStorage(GitClient.updateRefsKey) private var updateRefs = false
+    @AppStorage(GitRunner.remembersResolutionsKey) private var remembersResolutions = false
     @AppStorage("pullAutostash") private var pullAutostash = false
     @AppStorage(ExternalApp.editorKey) private var editor = ""
     @AppStorage(ExternalApp.terminalKey) private var terminal = "com.apple.Terminal"
@@ -95,6 +96,10 @@ struct SettingsView: View {
             Toggle(isOn: $updateRefs) {
                 Text("Mover las ramas intermedias al hacer rebase")
                 Text("Útil con ramas apiladas (--update-refs).")
+            }
+            Toggle(isOn: $remembersResolutions) {
+                Text("Recordar cómo resuelves los conflictos")
+                Text("Si el mismo conflicto vuelve a salir, por ejemplo al repetir un rebase, git escribe la misma solución y tú la revisas antes de prepararla (rerere).")
             }
         }
         GlobalFilesSection()
@@ -285,7 +290,7 @@ private struct ForgeSettings: View {
         switch kind {
         case .gitHub: note("Si usas un token: Pull requests, Issues y Contents (lectura y escritura) y Actions (lectura).")
         case .gitLab: note("Si usas un token: permiso «api».")
-        case .bitbucket: note("Escribe correo:token, o el token del repositorio.")
+        case .bitbucket: note("Escribe correo:token, o el token del repositorio. Git también lo usa para push y pull por HTTPS si no tiene otra credencial.")
         }
     }
 }

@@ -91,7 +91,12 @@ struct WelcomeView: View {
                 ForEach(groups) { group in groupSection(group) }
                 if !recents.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Recientes").font(.headline).padding(.bottom, 6)
+                        HStack {
+                            Text("Recientes").font(.headline)
+                            Spacer()
+                            fetchButton(recents)
+                        }
+                        .padding(.bottom, 6)
                         ForEach(recents, id: \.self) { path in
                             row(path) { Button("Quitar de recientes") { app.removeRecent(path) } }
                         }
@@ -130,6 +135,7 @@ struct WelcomeView: View {
             HStack {
                 Text(verbatim: group.name).font(.headline)
                 Spacer()
+                fetchButton(app.groups.first { $0.id == group.id }?.paths ?? group.paths)
                 Button("Abrir todo") { Task { await app.openAll(app.groups.first { $0.id == group.id } ?? group) } }.controlSize(.small)
                 Button("Eliminar grupo", systemImage: "trash") { groupToDelete = app.groups.first { $0.id == group.id } }
                     .labelStyle(.iconOnly).controlSize(.small).help("Eliminar el grupo; los repositorios no se tocan")
@@ -147,6 +153,12 @@ struct WelcomeView: View {
         }
     }
 
+    private func fetchButton(_ paths: [String]) -> some View {
+        Button("Actualizar todo") { Task { await app.fetchAll(paths) } }.controlSize(.small)
+            .disabled(paths.isEmpty || paths.contains(where: app.fetching.contains))
+            .help("Busca commits nuevos en los remotos (fetch). No cambia tus ramas ni tus archivos.")
+    }
+
     private func row(_ path: String, @ViewBuilder menu: () -> some View) -> some View {
         let summary = app.summaries[path], isMissing = summary == .missing
         return HoverRow { open(path) } content: {
@@ -158,12 +170,20 @@ struct WelcomeView: View {
                         .font(.subheadline).foregroundStyle(Theme.ink.opacity(0.65))
                         .lineLimit(1).truncationMode(.middle)
                 }
-                .layoutPriority(1)
+                .frame(minWidth: 200, alignment: .leading)
                 Spacer(minLength: 16)
+                if app.fetching.contains(path) {
+                    ProgressView().controlSize(.mini).accessibilityLabel("Buscando commits nuevos")
+                } else if let failure = app.fetchFailures[path] {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                        .help(Text(verbatim: failure)).accessibilityLabel(Text("No se pudo actualizar: \(failure)"))
+                }
                 VStack(alignment: .trailing, spacing: 2) {
                     switch summary {
-                    case .ready(let head, let hasChanges):
+                    case .ready(let head, let hasChanges, let ahead, let behind):
                         HStack(spacing: 6) {
+                            if behind > 0 { count("\(behind)↓", Theme.blue).help("Commits por recibir").accessibilityLabel("\(behind) commits por recibir") }
+                            if ahead > 0 { count("\(ahead)↑", Theme.added).help("Commits por enviar").accessibilityLabel("\(ahead) commits por enviar") }
                             if hasChanges { Circle().fill(Theme.warning).frame(width: 7, height: 7).help("Con cambios sin commit").accessibilityLabel("Con cambios sin commit") }
                             Label { Text(verbatim: head).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName: "arrow.triangle.branch") }
                                 .labelStyle(.titleAndIcon).font(.callout)
@@ -176,6 +196,8 @@ struct WelcomeView: View {
                             .help("Última vez que lo abriste")
                     }
                 }
+                // A long path gives way, not the branch nor the counts.
+                .layoutPriority(1)
             }
             .frame(height: 34)
         }
@@ -187,6 +209,10 @@ struct WelcomeView: View {
             }
             menu()
         }
+    }
+
+    private func count(_ text: String, _ color: Color) -> some View {
+        Text(verbatim: text).font(.callout.weight(.medium)).monospacedDigit().foregroundStyle(color)
     }
 
     /// The main one stands out; the others are used now and then.

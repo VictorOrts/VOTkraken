@@ -86,9 +86,9 @@ private struct PullRequestRow: View {
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            if store.forgeFeatures?.people == true, pull.isOpen {
+            if let features = store.forgeFeatures, pull.isOpen || features.reopensPullRequests && pull.state != "merged" {
                 ItemEditMenu(store: store, item: .pullRequest(pull), labels: pull.labels.map(\.name), assignees: pull.assignees ?? [],
-                             reviewers: pull.requestedReviewers ?? [], isOpen: nil)
+                             reviewers: pull.requestedReviewers ?? [], isOpen: pull.isOpen)
             }
             Button(pull.isOpen ? "Revisar y fusionar" : "Revisar") { Task { await store.review(pull) } }.disabled(store.isBusy)
             Link("Abrir en \(store.forgeName)", destination: pull.htmlUrl)
@@ -216,21 +216,26 @@ struct ItemEditMenu: View {
     let labels: [String]
     let assignees: [PullRequest.User]
     var reviewers: [PullRequest.User]?
-    /// `nil` hides the option.
-    let isOpen: Bool?
+    let isOpen: Bool
 
     var body: some View {
         Menu("Editar") {
-            Menu("Etiquetas") {
-                ForEach(store.knownLabels ?? labels, id: \.self) { label in
-                    toggle(label, labels.contains(label)) { ItemEdit(labels: $0 ? labels + [label] : labels.filter { $0 != label }) }
+            if store.forgeFeatures?.labels == true {
+                Menu("Etiquetas") {
+                    ForEach(store.knownLabels ?? labels, id: \.self) { label in
+                        toggle(label, labels.contains(label)) { ItemEdit(labels: $0 ? labels + [label] : labels.filter { $0 != label }) }
+                    }
                 }
             }
-            people("Asignados", assignees) { ItemEdit(assignees: $0) }
-            if let reviewers { people("Revisores", reviewers) { ItemEdit(reviewers: $0) } }
-            if let isOpen {
+            if store.forgeFeatures?.people == true {
+                people("Asignados", assignees) { ItemEdit(assignees: $0) }
+                if let reviewers { people("Revisores", reviewers) { ItemEdit(reviewers: $0) } }
                 Divider()
-                Button(isOpen ? "Cerrar la issue" : "Reabrir la issue") { Task { await store.edit(item, ItemEdit(isOpen: !isOpen)) } }
+            }
+            switch item {
+            case .issue: Button(isOpen ? "Cerrar la issue" : "Reabrir la issue") { Task { await store.edit(item, ItemEdit(isOpen: !isOpen)) } }
+            case .pullRequest(let pull):
+                Button(isOpen ? "Cerrar la pull request" : "Reabrir la pull request") { Task { await store.setOpen(!isOpen, pull) } }
             }
         }
         .fixedSize()
@@ -308,7 +313,10 @@ private struct CreatePullRequestSheet: View {
         .padding(20)
         .frame(width: 520)
         .onAppear {
-            base = ["main", "master", "develop"].first(where: bases.contains) ?? bases.first ?? ""
+            let references = store.references, current = store.currentBranch?.name
+            let main = references.defaultBranch.map { name in references.remoteBranches.first { $0.fullName == name }?.name ?? name }
+            let others = bases.filter { $0 != current }
+            base = ([main].compactMap { $0 } + ["main", "master", "develop"]).first(where: others.contains) ?? others.first ?? ""
             title = store.graph.rows.first { $0.commit.hash == store.status.headHash }?.commit.subject ?? ""
         }
     }

@@ -1,6 +1,129 @@
 import SwiftUI
 
-struct ReflogSheet: View {
+/// Commits that no branch leads to, and changes that were never in a commit.
+struct RecoverySheet: View {
+    let store: RepositoryStore
+    @State private var showsDiscarded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Recuperar trabajo").font(.title2.bold())
+                Spacer()
+                Picker("Qué recuperar", selection: $showsDiscarded) {
+                    Text("Commits").tag(false)
+                    Text("Cambios descartados").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            if showsDiscarded { DiscardedList(store: store) } else { ReflogList(store: store) }
+        }
+        .padding(20)
+        .frame(width: 640, height: 480)
+    }
+}
+
+private struct DiscardedList: View {
+    private enum Copy: Identifiable {
+        case file(DiscardedChange), stash(DroppedStash)
+
+        var id: String {
+            switch self {
+            case .file(let change): change.id.uuidString
+            case .stash(let stash): stash.id
+            }
+        }
+        var date: Date {
+            switch self {
+            case .file(let change): change.date
+            case .stash(let stash): stash.date
+            }
+        }
+        var file: DiscardedChange? { if case .file(let change) = self { change } else { nil } }
+    }
+
+    let store: RepositoryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var copies: [Copy]?
+    @State private var selected: Copy.ID?
+
+    var body: some View {
+        let copy = copies?.first { $0.id == selected }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Copias de lo que has descartado, sustituido o eliminado desde la app. Se borran solas a los \(DiscardedChanges.days) días.")
+                .foregroundStyle(.secondary)
+            List(copies ?? [], selection: $selected) { copy in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        switch copy {
+                        case .file(let change):
+                            Text(verbatim: change.fileName).lineLimit(1)
+                            Text(verbatim: change.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                        case .stash(let stash):
+                            Text(verbatim: stash.message).lineLimit(1)
+                            Text("Stash eliminado").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if let change = copy.file {
+                        Text(verbatim: change.size.formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(copy.date, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .accessibilityElement(children: .combine)
+            }
+            .listWell()
+            .overlay {
+                if copies == nil { ProgressView() } else if copies?.isEmpty == true {
+                    ContentUnavailableView("No hay cambios descartados", systemImage: "checkmark.circle")
+                }
+            }
+            HStack {
+                Button("Borrar copia", role: .destructive) {
+                    guard let copy else { return }
+                    Task {
+                        switch copy {
+                        case .file(let change): await store.forget([change])
+                        case .stash(let stash): await store.forget(stash)
+                        }
+                        await load()
+                    }
+                }
+                .disabled(copy == nil)
+                Spacer()
+                Button("Cerrar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Comparar") {
+                    guard let change = copy?.file else { return }
+                    dismiss()
+                    Task { await store.compare(change) }
+                }
+                .disabled(copy?.file.map { !FileManager.default.fileExists(atPath: store.client.url($0.path).path) } ?? true)
+                .help("Compara la copia con tu archivo para recuperar solo una parte")
+                Button("Recuperar") {
+                    guard let copy else { return }
+                    dismiss()
+                    Task {
+                        switch copy {
+                        case .file(let change): await store.recover(change)
+                        case .stash(let stash): await store.recover(stash)
+                        }
+                    }
+                }
+                .mainButton()
+                .disabled(copy == nil || store.isBusy)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        let files = await store.discardedChanges().map(Copy.file), stashes = await store.droppedStashes().map(Copy.stash)
+        copies = (files + stashes).sorted { $0.date > $1.date }
+    }
+}
+
+private struct ReflogList: View {
     let store: RepositoryStore
     @Environment(\.dismiss) private var dismiss
     @State private var entries: [ReflogEntry]?
@@ -18,7 +141,6 @@ struct ReflogSheet: View {
         let shown = shown
         let entry = shown.first { $0.id == selected }
         VStack(alignment: .leading, spacing: 12) {
-            Text("Recuperar trabajo").font(.title2.bold())
             Text("Todo por lo que ha pasado HEAD. Los commits perdidos ya no están en ninguna rama; git los borra al cabo de semanas.")
                 .foregroundStyle(.secondary)
             Toggle("Solo commits perdidos", isOn: $onlyLost)
@@ -59,8 +181,6 @@ struct ReflogSheet: View {
                 .disabled(entry == nil)
             }
         }
-        .padding(20)
-        .frame(width: 640, height: 480)
         .task {
             do { entries = try await store.client.reflog() } catch { entries = []; store.errorMessage = error.localizedDescription; dismiss() }
         }

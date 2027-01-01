@@ -169,6 +169,8 @@ struct References: Equatable, Sendable {
     var branches: [Branch] = []
     var remoteBranches: [RemoteBranch] = []
     var tags: [Tag] = []
+    /// What the server says is its main branch, such as "origin/trunk".
+    var remoteHead: String?
 
     var fullNames: Set<String> {
         Set(branches.map(\.fullRef) + remoteBranches.map(\.fullRef) + tags.map(\.fullRef))
@@ -184,6 +186,7 @@ struct References: Equatable, Sendable {
 
     /// The branch others are usually merged into.
     var defaultBranch: String? {
+        if let remoteHead, remoteBranches.contains(where: { $0.fullName == remoteHead }) { return remoteHead }
         for name in ["main", "master", "develop"] {
             if let remote = remoteBranches.first(where: { $0.fullName == "origin/\(name)" }) { return remote.fullName }
             if branches.contains(where: { $0.name == name }) { return name }
@@ -226,6 +229,9 @@ struct WorkingTreeStatus: Equatable, Sendable {
     var branch: String?
     /// `nil` before the first commit.
     var headHash: String?
+    /// Commits to push and to pull, as of the last fetch.
+    var ahead = 0
+    var behind = 0
     var staged: [FileChange] = []
     var unstaged: [FileChange] = []
 

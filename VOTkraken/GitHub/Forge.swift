@@ -68,6 +68,8 @@ struct ForgeFeatures: Sendable {
     var people = true
     var resolvesThreads = true
     var logs = true
+    /// Closing a pull request can be undone.
+    var reopensPullRequests = true
     var verdicts = ReviewVerdict.allCases
     var mergeMethods = MergeMethod.allCases
 }

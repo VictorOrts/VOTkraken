@@ -21,7 +21,7 @@ struct CommitContext: Equatable, Sendable {
 
     init(patch: String, recentMessages: [String], fallbackLanguage: String = Locale.preferredLanguages.first ?? "en") {
         files = Self.files(in: patch)
-        let titles = recentMessages.map { $0.prefix { $0 != "\n" } }
+        let titles = recentMessages.map { $0.prefix { !$0.isNewline } }
         let prefixed = titles.count { $0.prefixMatch(of: #/[a-z]+(?:\([^)]*\))?!?: /#) != nil }
         usesPrefixes = prefixed > 0 && prefixed * 2 >= titles.count
         let recognizer = NLLanguageRecognizer()
@@ -104,7 +104,7 @@ struct CommitContext: Equatable, Sendable {
             guard !path.isEmpty else { return }
             files.append(File(path: path, kind: kind, added: added, removed: removed, lines: isGenerated(path) ? [] : lines))
         }
-        for line in patch.split(separator: "\n", omittingEmptySubsequences: false) {
+        for line in patch.textLines {
             if line.hasPrefix("diff --git ") {
                 close()
                 // "a/x b/x": both halves are the same unless it is a rename, which says so below.

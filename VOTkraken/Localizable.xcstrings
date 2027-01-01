@@ -6315,16 +6315,6 @@
         }
       }
     },
-    "Los cambios sin preparar se quitarán. Podrás recuperarlos mientras siga el aviso.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The unstaged changes will be removed. You can bring them back while the notice is there."
-          }
-        }
-      }
-    },
     "Los cambios sin preparar se perderán. No se puede deshacer.": {
       "localizations": {
         "en": {
@@ -9974,16 +9964,6 @@
         }
       }
     },
-    "Sustituye todo el contenido de tu archivo. Podrás recuperarlo mientras siga el aviso.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It replaces everything in your file. You can get it back while the notice is showing."
-          }
-        }
-      }
-    },
     "Taller de commits": {
       "localizations": {
         "en": {
@@ -11917,16 +11897,6 @@
         }
       }
     },
-    "Escribe correo:token, o el token del repositorio.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type email:token, or the token of the repository."
-          }
-        }
-      }
-    },
     "Preparando objetos": {
       "localizations": {
         "en": {
@@ -12003,6 +11973,546 @@
           "stringUnit": {
             "state": "translated",
             "value": "Downloading contents"
+          }
+        }
+      }
+    },
+    "Los cambios sin preparar se quitarán. Quedará una copia %lld días en Repositorio > Recuperar trabajo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The unstaged changes will be removed. A copy stays for %lld days in Repository > Recover Work…"
+          }
+        }
+      }
+    },
+    "No se pudo guardar una copia, así que no se ha quitado nada: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A copy could not be saved, so nothing was removed: %@"
+          }
+        }
+      }
+    },
+    "Se quitarán todos los cambios sin commit de archivos con seguimiento. Quedará una copia de cada archivo, tal como está ahora, %lld días en Repositorio > Recuperar trabajo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All uncommitted changes in tracked files will be removed. A copy of each file, as it is now, stays for %lld days in Repository > Recover Work…"
+          }
+        }
+      }
+    },
+    "«%@» ya tiene ese contenido.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already has those contents."
+          }
+        }
+      }
+    },
+    "El archivo vuelve a como estaba en %@. El contenido que tiene ahora se puede recuperar en Repositorio > Recuperar trabajo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file goes back to how it was in %@. Its current contents can be recovered in Repository > Recover Work…"
+          }
+        }
+      }
+    },
+    "Sustituye todo el contenido de tu archivo. Podrás recuperar el que tiene ahora.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It replaces the whole contents of your file. You will be able to recover the current ones."
+          }
+        }
+      }
+    },
+    "Qué recuperar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to recover"
+          }
+        }
+      }
+    },
+    "Cambios descartados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discarded changes"
+          }
+        }
+      }
+    },
+    "No hay cambios descartados": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No discarded changes"
+          }
+        }
+      }
+    },
+    "Borrar copia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete copy"
+          }
+        }
+      }
+    },
+    "Compara la copia con tu archivo para recuperar solo una parte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compares the copy with your file, to recover only a part"
+          }
+        }
+      }
+    },
+    "Recuperar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recover"
+          }
+        }
+      }
+    },
+    "Ábrelo antes una vez para confirmar que confías en él.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open it once first to confirm that you trust it."
+          }
+        }
+      }
+    },
+    "Actualizar todo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch all"
+          }
+        }
+      }
+    },
+    "Busca commits nuevos en los remotos (fetch). No cambia tus ramas ni tus archivos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looks for new commits in the remotes (fetch). It changes neither your branches nor your files."
+          }
+        }
+      }
+    },
+    "Buscando commits nuevos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for new commits"
+          }
+        }
+      }
+    },
+    "No se pudo actualizar: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not fetch: %@"
+          }
+        }
+      }
+    },
+    "%lld commits por recibir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld commits to pull"
+          }
+        }
+      }
+    },
+    "%lld commits por enviar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld commits to push"
+          }
+        }
+      }
+    },
+    "Esta etiqueta no tiene mensaje: solo es un nombre para su commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This tag has no message: it is only a name for its commit."
+          }
+        }
+      }
+    },
+    "Ver mensaje": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Message"
+          }
+        }
+      }
+    },
+    "Mensaje (opcional)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message (optional)"
+          }
+        }
+      }
+    },
+    "Usar las notas de la versión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the release notes"
+          }
+        }
+      }
+    },
+    "Los cambios desde la versión anterior, para corregirlos antes de crear la etiqueta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The changes since the previous version, to correct them before creating the tag"
+          }
+        }
+      }
+    },
+    "Mensaje de la etiqueta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag message"
+          }
+        }
+      }
+    },
+    "¿Rechazar la pull request #%lld?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline pull request #%lld?"
+          }
+        }
+      }
+    },
+    "%@ no permite volver a abrirla. La rama se conserva.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ does not allow reopening it. The branch stays."
+          }
+        }
+      }
+    },
+    "Rechazar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline"
+          }
+        }
+      }
+    },
+    "Cerrar la pull request": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close pull request"
+          }
+        }
+      }
+    },
+    "Reabrir la pull request": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen pull request"
+          }
+        }
+      }
+    },
+    "Escribe correo:token, o el token del repositorio. Git también lo usa para push y pull por HTTPS si no tiene otra credencial.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type email:token, or the token of the repository. Git also uses it to push and pull over HTTPS when it has no other credentials."
+          }
+        }
+      }
+    },
+    "Recuperando el conflicto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bringing the conflict back"
+          }
+        }
+      }
+    },
+    "Recordar cómo resuelves los conflictos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember how you resolve conflicts"
+          }
+        }
+      }
+    },
+    "Si el mismo conflicto vuelve a salir, por ejemplo al repetir un rebase, git escribe la misma solución y tú la revisas antes de prepararla (rerere).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the same conflict comes up again, for example when repeating a rebase, git writes the same solution and you review it before staging it (rerere)."
+          }
+        }
+      }
+    },
+    "Ya no hay marcadores de conflicto: lo has resuelto fuera de aquí o git ha repetido una solución anterior. Revisa el resultado antes de prepararlo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no conflict markers left: you resolved it elsewhere or git repeated an earlier solution. Review the result before staging it."
+          }
+        }
+      }
+    },
+    "Volver a resolver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve again"
+          }
+        }
+      }
+    },
+    "Trae de nuevo los marcadores de conflicto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brings the conflict markers back"
+          }
+        }
+      }
+    },
+    "El archivo es binario o sus marcadores de conflicto no están claros.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is binary or its conflict markers are not clear."
+          }
+        }
+      }
+    },
+    "Omitiendo commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipping commit"
+          }
+        }
+      }
+    },
+    "¿Omitir este commit?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip this commit?"
+          }
+        }
+      }
+    },
+    "Sus cambios no se aplicarán y se perderá lo que hayas resuelto en él. Se sigue con el siguiente, si lo hay.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its changes will not be applied, and whatever you resolved in it will be lost. Git goes on with the next one, if any."
+          }
+        }
+      }
+    },
+    "Omitir commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip commit"
+          }
+        }
+      }
+    },
+    "No queda ningún cambio que aplicar: omite el commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no changes left to apply: skip the commit."
+          }
+        }
+      }
+    },
+    "Deja fuera este commit y sigue con el siguiente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaves this commit out and goes on with the next one"
+          }
+        }
+      }
+    },
+    "«%@» se podrá recuperar durante %lld días en Repositorio > Recuperar trabajo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” can be recovered for %lld days in Repository > Recover Work…"
+          }
+        }
+      }
+    },
+    "Copias de lo que has descartado, sustituido o eliminado desde la app. Se borran solas a los %lld días.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies of what you have discarded, replaced or deleted from the app. They go away by themselves after %lld days."
+          }
+        }
+      }
+    },
+    "Stash eliminado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted stash"
+          }
+        }
+      }
+    },
+    "¿Salir sin guardar?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave without saving?"
+          }
+        }
+      }
+    },
+    "Se perderá lo que has escrito en el resultado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you have written in the result will be lost."
+          }
+        }
+      }
+    },
+    "Salir sin guardar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave Without Saving"
+          }
+        }
+      }
+    },
+    "¿Revertir esta fusión?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert this merge?"
+          }
+        }
+      }
+    },
+    "Un commit nuevo quita lo que trajo la otra rama. Git la seguirá dando por fusionada: para volver a traer esos cambios tendrás que revertir ese commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new commit takes out what the other branch brought. Git will still see it as merged: to bring those changes back you will have to revert that commit."
+          }
+        }
+      }
+    },
+    "Revertir la fusión…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert Merge…"
+          }
+        }
+      }
+    },
+    "(vacío)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(empty)"
           }
         }
       }

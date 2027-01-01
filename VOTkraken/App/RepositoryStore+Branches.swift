@@ -59,10 +59,10 @@ extension RepositoryStore {
         }
     }
 
-    func create(_ prompt: NamePrompt, named name: String) async {
+    func create(_ prompt: NamePrompt, named name: String, message: String = "") async {
         switch prompt {
         case .branch(let start): await perform(tr("Creando rama"), undo: .keep) { try await $0.createBranch(name, at: start) }
-        case .tag(let hash): await perform(tr("Creando etiqueta")) { try await $0.createTag(name, at: hash) }
+        case .tag(let hash): await perform(tr("Creando etiqueta")) { try await $0.createTag(name, at: hash, message: message) }
         case .rename(let branch):
             await perform(tr("Renombrando rama")) { try await $0.renameBranch(branch.name, to: name) }
         }
@@ -74,6 +74,17 @@ extension RepositoryStore {
             message: tr("Solo se elimina la rama local. Los commits sin fusionar dejarán de verse en el grafo."),
             button: tr("Eliminar")
         ) { await self.perform(tr("Eliminando rama")) { try await $0.deleteBranch(branch.name) } }
+    }
+
+    func showMessage(of tag: Tag) async {
+        do {
+            guard let message = try await client.message(of: tag) else {
+                commandOutput = CommandOutput(title: tag.name, text: tr("Esta etiqueta no tiene mensaje: solo es un nombre para su commit."))
+                return
+            }
+            let date = message.date?.formatted(date: .long, time: .shortened) ?? ""
+            commandOutput = CommandOutput(title: tag.name, text: "\(message.author) · \(date)\n\n\(message.text)")
+        } catch { errorMessage = error.localizedDescription }
     }
 
     func confirmDelete(_ tag: Tag) {
@@ -153,21 +164,42 @@ extension RepositoryStore {
     }
     func revert(_ hash: String) async { await perform(tr("Revirtiendo commit"), undo: .keep) { try await $0.revert(hash) } }
 
+    func confirmRevertMerge(_ commit: Commit) {
+        confirmation = Confirmation(title: tr("¿Revertir esta fusión?"),
+                                    message: tr("Un commit nuevo quita lo que trajo la otra rama. Git la seguirá dando por fusionada: para volver a traer esos cambios tendrás que revertir ese commit."),
+                                    button: tr("Revertir")) {
+            await self.perform(tr("Revirtiendo commit"), undo: .keep) { try await $0.revertMerge(commit.hash) }
+        }
+    }
+
     func reset(to commit: Commit, mode: ResetMode) async {
         guard mode == .hard else {
             await perform(tr("Reset"), undo: mode == .soft ? .soft : .mixed) { try await $0.reset(to: commit.hash, mode: mode) }
             return
         }
-        confirmation = Confirmation(
-            title: tr("¿Reset hard a \(commit.shortHash)?"),
-            message: tr("Se perderán todos los cambios sin commit de archivos con seguimiento. No se puede deshacer."),
-            button: tr("Reset hard")
-        ) { await self.perform(tr("Reset"), undo: .keep) { try await $0.reset(to: commit.hash, mode: .hard) } }
+        confirmHardReset(to: commit)
     }
 
     func continueOperation() async {
         guard let operation else { return }
         await perform(tr("Continuando \(operation.rawValue)")) { try await $0.continueOperation(operation) }
+    }
+
+    /// A merge has no commits to leave out.
+    var canSkipCommit: Bool { [.rebase, .cherryPick, .revert].contains(operation) }
+
+    /// What the commit brought was already there, and git refuses to go on with nothing to commit.
+    var isCommitEmpty: Bool { [.cherryPick, .revert].contains(operation) && status.staged.isEmpty && !status.hasConflicts }
+
+    func skipCommit() async {
+        guard let operation, canSkipCommit else { return }
+        let run: @MainActor @Sendable () async -> Void = {
+            _ = await self.perform(tr("Omitiendo commit")) { try await $0.skipCommit(operation) }
+        }
+        guard !status.isClean else { return await run() }
+        confirmation = Confirmation(title: tr("¿Omitir este commit?"),
+                                    message: tr("Sus cambios no se aplicarán y se perderá lo que hayas resuelto en él. Se sigue con el siguiente, si lo hay."),
+                                    button: tr("Omitir commit"), action: run)
     }
 
     func confirmAbortOperation() {
@@ -249,7 +281,9 @@ extension RepositoryStore {
     func pop(_ stash: Stash) async { await perform(tr("Recuperando stash")) { try await $0.popStash(stash) } }
 
     func confirmDrop(_ stash: Stash) {
-        confirmation = Confirmation(title: tr("¿Eliminar este stash?"), message: stash.message, button: tr("Eliminar")) {
+        confirmation = Confirmation(title: tr("¿Eliminar este stash?"),
+                                    message: tr("«\(stash.message)» se podrá recuperar durante \(DiscardedChanges.days) días en Repositorio > Recuperar trabajo…"),
+                                    button: tr("Eliminar")) {
             await self.perform(tr("Eliminando stash")) { try await $0.dropStash(stash) }
         }
     }

@@ -140,9 +140,11 @@ extension RepositoryStore {
 
     func confirmRestore(_ path: String, from hash: String) {
         confirmation = Confirmation(title: tr("¿Restaurar «\((path as NSString).lastPathComponent)»?"),
-                                    message: tr("El archivo vuelve a como estaba en \(hash.prefix(7)). Se pierden sus cambios sin commit."),
+                                    message: canKeep(path)
+                                        ? tr("El archivo vuelve a como estaba en \(hash.prefix(7)). El contenido que tiene ahora se puede recuperar en Repositorio > Recuperar trabajo…")
+                                        : tr("El archivo vuelve a como estaba en \(hash.prefix(7)). Se pierden sus cambios sin commit."),
                                     button: tr("Restaurar")) {
-            await self.perform(tr("Restaurando archivo")) { try await $0.restore(path, from: hash) }
+            await self.discard(path, tr("Restaurando archivo")) { try await $0.restore(path, from: hash) }
         }
     }
 
@@ -184,7 +186,7 @@ extension RepositoryStore {
                     errorMessage = tr("El portapapeles no contiene un parche de git.")
                     return
                 }
-                patch = Data((text.hasSuffix("\n") ? text : text + "\n").utf8)
+                patch = Data((text.last?.isNewline == true ? text : text + "\n").utf8)
             } else {
                 let panel = NSOpenPanel()
                 guard panel.runModal() == .OK, let url = panel.url else { return }

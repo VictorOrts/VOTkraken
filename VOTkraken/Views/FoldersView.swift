@@ -21,7 +21,7 @@ struct FoldersView: View {
     }
 
     var body: some View {
-        let entries = shown, byPath = Dictionary(uniqueKeysWithValues: entries.map { ($0.path, $0) })
+        let entries = shown, byPath = Dictionary(entries.map { ($0.path, $0) }) { first, _ in first }
         let rows = FileListRow.tree(entries.map(\.path), closed: closed), folders = nodes(entries)
         VStack(spacing: 0) {
             header

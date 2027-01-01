@@ -13,6 +13,34 @@ struct GitCredentialHelperTests {
         #expect(GitCredentialHelper.answer(to: "get", "protocol=https\nhost=github.com\n") { _ in nil }.isEmpty)
     }
 
+    @Test func lendsTypedTokensToo() {
+        let servers: [(host: String, kind: ForgeKind)] = ForgeHost.known + [("git.example.com:8443", .gitHub), ("lab.example.com", .gitLab)]
+        func answer(_ host: String, _ token: String) -> String {
+            GitCredentialHelper.answer(to: "get", "protocol=https\nhost=\(host)\nusername=ana\n", servers: servers) { _ in token }
+        }
+        // Of a person, with the email in front, and of a repository.
+        #expect(answer("bitbucket.org", "a@example.com:se:creto") == "username=x-bitbucket-api-token-auth\npassword=se:creto\n")
+        #expect(answer("bitbucket.org", "secreto") == "username=x-token-auth\npassword=secreto\n")
+        #expect(answer("git.example.com:8443", "secreto") == "username=x-access-token\npassword=secreto\n")
+        #expect(answer("lab.example.com", "secreto") == "username=oauth2\npassword=secreto\n")
+        // Another port is another server.
+        #expect(answer("git.example.com", "secreto").isEmpty)
+        #expect(answer("github.com", "secreto\nhost=otro.com").isEmpty && answer("github.com", "").isEmpty)
+    }
+
+    /// Bitbucket puts the name of the user in the addresses it gives; the one of the token has to win.
+    @Test func theUserOfTheAnswerReplacesTheOneInTheAddress() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vot \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let program = folder.appendingPathComponent("ayudante")
+        try Data("#!/bin/sh\necho username=x-token-auth; echo password=clave\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        let output = try await GitRunner.run(GitCredentialHelper.options(program: program.path, host: "bitbucket.org") + ["credential", "fill"], in: folder,
+                                             input: Data("url=https://ana@bitbucket.org/o/r.git\n\n".utf8)).trimmedString
+        #expect(output.contains("username=x-token-auth") && output.contains("password=clave"))
+    }
+
     /// Git runs a program with a difficult path and uses its answer, ignoring the user's other helpers.
     @Test func gitUnderstandsTheOptions() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("l'app \(UUID().uuidString)")
