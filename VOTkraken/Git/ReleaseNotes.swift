@@ -24,6 +24,12 @@ enum ReleaseNotes {
         return result
     }
 
+    /// For the message of a tag, whose first line is the title and not a heading.
+    static func tagMessage(version: String, titles: [String]) -> String {
+        let notes = markdown(version: version, titles: titles)
+        return version + "\n" + notes.drop { $0 != "\n" }.dropFirst()
+    }
+
     /// Reads Conventional Commits: «feat(graph)!: text».
     private static func read(_ title: String) -> (kind: String, text: String) {
         guard let match = title.wholeMatch(of: #/(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]*\))?!?: +(.+)/#) else { return ("", title) }
@@ -32,7 +38,24 @@ enum ReleaseNotes {
     }
 }
 
+/// What an annotated tag says, besides the commit it points to.
+struct TagMessage: Equatable, Sendable {
+    let text: String
+    let author: String
+    let date: Date?
+}
+
 extension GitClient {
+    /// `nil` when the tag is only a name for a commit.
+    func message(of tag: Tag) async throws -> TagMessage? {
+        let format = ["%(refname)", "%(objecttype)", "%(taggername)", "%(taggerdate:unix)", "%(contents:subject)", "%(contents:body)"].joined(separator: "%1f")
+        // The pattern also brings "v1/beta" when asking for "v1", always later.
+        let fields = try await GitRunner.run(["for-each-ref", "--count=1", "--format=\(format)", tag.fullRef], in: root).fields(separatedBy: 0x1f)
+        guard fields.count == 6, fields[0] == tag.fullRef, fields[1] == "tag" else { return nil }
+        return TagMessage(text: (fields[4] + "\n\n" + fields[5]).trimmingCharacters(in: .whitespacesAndNewlines), author: fields[2],
+                          date: TimeInterval(fields[3]).map(Date.init(timeIntervalSince1970:)))
+    }
+
     /// The versions `ref` comes after, nearest first. Tags on the same commit are the same version.
     func earlierTags(than ref: String) async throws -> [String] {
         func tags(_ filter: String) async throws -> [String] {

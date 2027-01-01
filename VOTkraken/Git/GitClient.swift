@@ -356,7 +356,14 @@ struct GitClient: Sendable {
     }
 
     func deleteBranch(_ name: String) async throws { try await git("branch", "-D", "--", name) }
-    func createTag(_ name: String, at hash: String) async throws {
+    /// With a message, the tag also keeps who made it and when.
+    func createTag(_ name: String, at hash: String, message: String = "") async throws {
+        let message = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard message.isEmpty else {
+            // By default git would take the headings of the notes, "## New", for comments.
+            try await GitRunner.run(["tag", "-a", "--cleanup=whitespace", "-F", "-", "--", name, hash], in: root, input: Data(message.utf8))
+            return
+        }
         // A signed tag needs a message, and git would ask for it in an editor.
         let isSigned = await config("--type=bool", "--get", "tag.gpgsign") == "true"
         try await GitRunner.run(["tag"] + (isSigned ? ["-m", name] : []) + ["--", name, hash], in: root)

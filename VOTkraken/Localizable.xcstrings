@@ -12186,6 +12186,66 @@
           }
         }
       }
+    },
+    "Esta etiqueta no tiene mensaje: solo es un nombre para su commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This tag has no message: it is only a name for its commit."
+          }
+        }
+      }
+    },
+    "Ver mensaje": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Message"
+          }
+        }
+      }
+    },
+    "Mensaje (opcional)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message (optional)"
+          }
+        }
+      }
+    },
+    "Usar las notas de la versión": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the release notes"
+          }
+        }
+      }
+    },
+    "Los cambios desde la versión anterior, para corregirlos antes de crear la etiqueta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The changes since the previous version, to correct them before creating the tag"
+          }
+        }
+      }
+    },
+    "Mensaje de la etiqueta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag message"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

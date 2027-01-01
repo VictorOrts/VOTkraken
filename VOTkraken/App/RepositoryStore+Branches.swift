@@ -59,10 +59,10 @@ extension RepositoryStore {
         }
     }
 
-    func create(_ prompt: NamePrompt, named name: String) async {
+    func create(_ prompt: NamePrompt, named name: String, message: String = "") async {
         switch prompt {
         case .branch(let start): await perform(tr("Creando rama"), undo: .keep) { try await $0.createBranch(name, at: start) }
-        case .tag(let hash): await perform(tr("Creando etiqueta")) { try await $0.createTag(name, at: hash) }
+        case .tag(let hash): await perform(tr("Creando etiqueta")) { try await $0.createTag(name, at: hash, message: message) }
         case .rename(let branch):
             await perform(tr("Renombrando rama")) { try await $0.renameBranch(branch.name, to: name) }
         }
@@ -74,6 +74,17 @@ extension RepositoryStore {
             message: tr("Solo se elimina la rama local. Los commits sin fusionar dejarán de verse en el grafo."),
             button: tr("Eliminar")
         ) { await self.perform(tr("Eliminando rama")) { try await $0.deleteBranch(branch.name) } }
+    }
+
+    func showMessage(of tag: Tag) async {
+        do {
+            guard let message = try await client.message(of: tag) else {
+                commandOutput = CommandOutput(title: tag.name, text: tr("Esta etiqueta no tiene mensaje: solo es un nombre para su commit."))
+                return
+            }
+            let date = message.date?.formatted(date: .long, time: .shortened) ?? ""
+            commandOutput = CommandOutput(title: tag.name, text: "\(message.author) · \(date)\n\n\(message.text)")
+        } catch { errorMessage = error.localizedDescription }
     }
 
     func confirmDelete(_ tag: Tag) {

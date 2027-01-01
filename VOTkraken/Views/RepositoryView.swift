@@ -464,7 +464,12 @@ private struct NameSheet: View {
     let prompt: NamePrompt
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
+    @State private var message = ""
+    @State private var isReadingNotes = false
+    @State private var failure: String?
 
+    /// The commit of a new tag.
+    private var tagged: String? { if case .tag(let hash) = prompt { hash } else { nil } }
     private var isRenaming: Bool { if case .rename = prompt { true } else { false } }
 
     init(store: RepositoryStore, prompt: NamePrompt) {
@@ -494,6 +499,17 @@ private struct NameSheet: View {
             Text(title).font(.title3.bold())
             Text(origin).foregroundStyle(.secondary)
             TextField("Nombre", text: $name).accessibilityLabel("Nombre").textFieldStyle(.roundedBorder).onSubmit(create)
+            if let tagged {
+                HStack {
+                    Text("Mensaje (opcional)")
+                    Spacer()
+                    Button("Usar las notas de la versión") { Task { await writeNotes(to: tagged) } }.controlSize(.small)
+                        .disabled(name.isEmpty || isReadingNotes)
+                        .help("Los cambios desde la versión anterior, para corregirlos antes de crear la etiqueta")
+                }
+                TextEditor(text: $message).accessibilityLabel("Mensaje de la etiqueta").font(.body.monospaced()).padding(6).frame(height: 150).listWell()
+                if let failure { Text(verbatim: failure).font(.callout).foregroundStyle(Theme.warning) }
+            }
             HStack {
                 Spacer()
                 Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
@@ -501,12 +517,24 @@ private struct NameSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 360)
+        .frame(width: tagged == nil ? 360 : 480)
+    }
+
+    private func writeNotes(to hash: String) async {
+        isReadingNotes = true
+        defer { isReadingNotes = false }
+        do {
+            let previous = try await store.client.earlierTags(than: hash).first
+            let notes = ReleaseNotes.tagMessage(version: name, titles: try await store.client.titles(from: previous, to: hash))
+            // What was already written stays.
+            message = message.isEmpty ? notes : message + "\n\n" + notes
+            failure = nil
+        } catch { failure = error.localizedDescription }
     }
 
     private func create() {
         guard !name.isEmpty else { return }
         dismiss()
-        Task { await store.create(prompt, named: name) }
+        Task { await store.create(prompt, named: name, message: message) }
     }
 }

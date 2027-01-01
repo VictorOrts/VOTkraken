@@ -130,6 +130,7 @@ struct SidebarView: View {
                     .contextMenu {
                         visibilityButtons(tag.fullRef)
                         Button("Enviar al remoto") { Task { await store.push(tag) } }
+                        Button("Ver mensaje") { Task { await store.showMessage(of: tag) } }
                         Button("Notas de la versión…") { store.sheet = .notes(of: tag) }
                         Button("Exportar como .zip…") { Task { await store.exportZip(of: tag.fullRef, named: tag.name) } }
                         Divider()
