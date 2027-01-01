@@ -367,6 +367,21 @@ import Testing
         #expect(try read("g.txt") == "g\n" && read("f.txt") == "resuelto\n")
     }
 
+    @Test func theServerSaysWhichIsTheMainBranch() async throws {
+        #expect(store.references.defaultBranch == "main")
+        try await git("remote", "add", "origin", client.root.path)
+        try await git("update-ref", "refs/remotes/origin/main", "HEAD")
+        try await git("update-ref", "refs/remotes/origin/trunk", "HEAD")
+        try await git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        await store.refresh()
+        #expect(store.references.defaultBranch == "origin/trunk")
+        #expect(store.references.remoteBranches.map(\.name).sorted() == ["main", "trunk"])
+        // The branch may be gone since then.
+        try await git("update-ref", "-d", "refs/remotes/origin/trunk")
+        await store.refresh()
+        #expect(store.references.defaultBranch == "origin/main")
+    }
+
     @Test func revertsAMerge() async throws {
         try await git("switch", "-c", "rama")
         try write("g\n", "g.txt")

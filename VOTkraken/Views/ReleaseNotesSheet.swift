@@ -30,16 +30,15 @@ struct ReleaseNotesSheet: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack {
-                Button("Guardar como…") { save() }
+                Button("Guardar como…") { save() }.disabled(earlier == nil)
                 Spacer()
                 Button("Cerrar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Copiar") {
                     ExternalApp.copy(text)
                     dismiss()
                 }
-                .mainButton()
+                .mainButton().disabled(earlier == nil)
             }
-            .disabled(earlier == nil)
         }
         .padding(20)
         .frame(width: 600, height: 500)

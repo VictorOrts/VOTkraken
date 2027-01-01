@@ -32,7 +32,11 @@ enum GitParser {
         let remotesByLength = remotes.sorted { $0.count > $1.count }
         for line in data.split(separator: 0x0a) {
             let f = Data(line).fields(separatedBy: 0x1f)
-            guard f.count == 7, f[6].isEmpty else { continue } // Skip symrefs such as origin/HEAD.
+            guard f.count == 7 else { continue }
+            guard f[6].isEmpty else { // A symref is not one more branch.
+                if f[0] == "refs/remotes/origin/HEAD" { result.remoteHead = f[6].dropping(prefix: "refs/remotes/") }
+                continue
+            }
             let hash = f[2].isEmpty ? f[1] : f[2] // Annotated tags: use the target commit.
             // Git refuses to create these, but a server can send them, and later they would be read as options.
             guard !["refs/heads/-", "refs/tags/-"].contains(where: f[0].hasPrefix) else { continue }

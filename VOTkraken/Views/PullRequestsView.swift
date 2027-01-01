@@ -313,7 +313,10 @@ private struct CreatePullRequestSheet: View {
         .padding(20)
         .frame(width: 520)
         .onAppear {
-            base = ["main", "master", "develop"].first(where: bases.contains) ?? bases.first ?? ""
+            let references = store.references, current = store.currentBranch?.name
+            let main = references.defaultBranch.map { name in references.remoteBranches.first { $0.fullName == name }?.name ?? name }
+            let others = bases.filter { $0 != current }
+            base = ([main].compactMap { $0 } + ["main", "master", "develop"]).first(where: others.contains) ?? others.first ?? ""
             title = store.graph.rows.first { $0.commit.hash == store.status.headHash }?.commit.subject ?? ""
         }
     }

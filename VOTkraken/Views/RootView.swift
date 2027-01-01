@@ -31,7 +31,7 @@ struct TabStrip: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollViewReader { proxy in ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(app.repositories) { store in
                         let isSelected = store.id == app.selectedID
@@ -68,6 +68,9 @@ struct TabStrip: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
+            // With many tabs, the current one could be out of sight.
+            .onChange(of: app.selectedID, initial: true) { _, id in if let id { proxy.scrollTo(id) } }
+            }
             Button { app.selectedID = nil } label: {
                 Image(systemName: "plus").frame(width: 28, height: 28).contentShape(.rect)
             }

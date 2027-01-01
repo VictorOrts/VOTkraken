@@ -224,3 +224,10 @@ Rendimiento y calidad
 - [~] Push, pull y clonar en Bitbucket y en servidores propios con el token de la app (con test; falta una cuenta real)
 - [x] Recordar cómo se resolvió un conflicto (rerere), revisar el resultado y volver a resolverlo
 - [x] Autoría sin los commits de formato de `.git-blame-ignore-revs`, con cualquier versión de git
+- [x] Recuperar stashes eliminados durante 30 días
+- [x] Omitir un commit en un cherry-pick, una reversión o un rebase, y aviso cuando se queda vacío
+- [x] Revertir una fusión, con la explicación de lo que implica
+- [x] Preguntar antes de perder un resultado escrito a mano, en los conflictos y en Tentáculo
+- [x] Archivos y mensajes con finales de línea de Windows
+- [x] La rama principal es la que diga el servidor, no solo `main`, `master` o `develop`
+- [x] Revisión completa del código: fallos corregidos en filtros, pestañas, mapa, notas y estadísticas

@@ -206,7 +206,7 @@ private struct ConflictBlock: View {
                 Spacer()
                 Button(isChosen ? "Elegido" : "Usar", action: choose).controlSize(.small)
             }
-            Text(text.isEmpty ? "(vacío)" : text)
+            Text(verbatim: text.isEmpty ? tr("(vacío)") : text)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(text.isEmpty ? .secondary : .primary)
                 .textSelection(.enabled)
