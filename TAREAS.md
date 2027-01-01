@@ -36,20 +36,20 @@
 - [x] Rebase interactivo: reordenar, reescribir mensaje, squash, fixup y drop
 
 ## 5. App
-- [~] Ajustes: ruta de git, pull por defecto y fetch automático
-- [~] Ajustes: abrir el gitignore y la configuración globales de git
+- [x] Ajustes: ruta de git, pull por defecto y fetch automático (probado a mano)
+- [x] Ajustes: abrir el gitignore y la configuración globales de git (probado a mano)
 - [x] Icono: un kraken con commits en los tentáculos (originales en `docs/icon`)
 - [x] Reabrir las pestañas de la sesión anterior
 - [x] Paleta de comandos
 - [x] Localización: español e inglés, según el idioma del sistema
-- [~] Tema claro, oscuro o el del sistema
+- [x] Tema claro, oscuro o el del sistema (probado a mano)
 - [x] Medir `git log` con 50.000 commits: 137 ms; 16 ms con `git commit-graph write --reachable`
 - [x] Medir la interfaz con 50.000 commits: abrir 115 ms; mover la selección 75 ms en Debug, igual con 1.500 que con 9.000 filas cargadas
 
 ## 6. Git avanzado
 - [x] Submódulos: estado, descargar y actualizar
 - [x] Worktrees: crear, abrir en pestaña y quitar
-- [~] Git LFS: patrones, archivos y descarga (sin probar: `git lfs` no está instalado en este Mac)
+- [~] Git LFS: patrones, archivos y descarga (no se va a probar: no se usa, sin archivos pesados)
 - [x] Git Flow
 - [x] Bisect guiado
 - [x] Stash con nombre
@@ -74,8 +74,6 @@
 - [x] Iniciar sesión en GitLab desde el navegador, con renovación automática y push por HTTPS (probado con una cuenta real)
 - [x] Mensajes de commit con IA, con el modelo de Apple y sin enviar nada fuera del Mac
 - [ ] Revisión de código con IA, y mensajes con un modelo externo (requiere elegir proveedor y clave de API)
-- [ ] Firma con Developer ID y notarización (requiere cuenta de Apple Developer)
-- [ ] Actualizaciones automáticas (requiere un sitio donde publicar versiones)
 
 ## 9. Mejoras encontradas al revisar el código y la app
 Datos y seguridad
@@ -90,7 +88,7 @@ Uso diario
 - [x] Comparar dos commits o ramas cualesquiera
 - [x] Cherry-pick y revert de varios commits a la vez (⌘ o ⇧ y clic)
 - [x] Añadir a `.gitignore` desde el menú de un archivo
-- [~] Abrir en el editor, en la terminal, en el navegador o en una herramienta de diff externa
+- [x] Abrir en el editor, en la terminal, en el navegador o en una herramienta de diff externa (probado a mano)
 - [x] Plantilla de commit, coautores y contador de longitud del título
 - [x] Identidad de git por repositorio; firma visible en el detalle del commit (en el grafo obligaría a comprobar miles)
 - [x] Pull con autostash y limpieza de ramas ya fusionadas
@@ -100,7 +98,7 @@ GitHub
 - [x] Editar etiquetas, revisores y asignados; cerrar y reabrir issues (probado en GitHub y GitLab con cuentas reales)
 - [x] Marcar hilos como resueltos (probado en GitHub con una cuenta real) y aplicar sugerencias de código (con test)
 - [x] Ver los registros de los checks que fallan (probado en GitHub con una cuenta real)
-- [~] GitHub Enterprise
+- [~] GitHub Enterprise (sin probar: requiere un servidor propio)
 - [x] Notificaciones de revisiones pedidas y checks terminados (probadas en GitHub con cuentas reales)
 
 Rendimiento y calidad
@@ -114,17 +112,17 @@ Rendimiento y calidad
 - [x] Ramas agrupadas en carpetas, filtro y ramas fijadas en la barra lateral
 - [x] Árbol de archivos de cualquier commit y restaurar una versión
 - [x] Mensajes de commit recientes
-- [~] Copiar, guardar y aplicar parches
+- [x] Copiar, guardar y aplicar parches (probado a mano)
 - [x] Commits pendientes en los botones Pull y Push
-- [~] Comandos propios
-- [~] Reabrir pestañas cerradas y marcar las que tienen cambios
+- [x] Comandos propios (probado a mano)
+- [x] Reabrir pestañas cerradas y marcar las que tienen cambios (probado a mano)
 - [x] Grafo visible junto al archivo, con los detalles a la derecha o abajo
 - [x] Plegar merges en el grafo
 - [x] Reordenar y hacer squash arrastrando commits en el grafo
 - [x] Rebase con `--update-refs` y aviso previo de conflictos en rebase y cherry-pick
 - [x] Historial de un fragmento de código
 - [x] Estadísticas del repositorio
-- [~] Grupos de repositorios
+- [x] Grupos de repositorios (probado a mano)
 
 ## 11. Codemap e interfaz
 
@@ -132,7 +130,7 @@ Rendimiento y calidad
 - [x] Vista general por carpetas, siempre de izquierda (quien usa) a derecha (lo usado), con las dependencias circulares marcadas
 - [x] A qué archivos puede afectar un cambio, y relaciones de carpetas enteras
 - [x] Archivos nuevos sin `git add`, solo código, y recordar lo abierto al cambiar de pantalla
-- [~] Un clic selecciona y doble clic abre la carpeta, con zoom hacia ella
+- [x] Un clic selecciona y doble clic abre la carpeta, con zoom hacia ella (probado a mano)
 - [x] Barra lateral: ramas remotas dentro de su remoto y sin secciones vacías
 - [x] Ajustes en pestañas y revisión sin panel vacío
 - [x] ⌘1 a ⌘6 para cambiar de pantalla; buscar commits lleva al grafo
@@ -175,7 +173,6 @@ Rendimiento y calidad
 - [x] Cherry-pick sin crear el commit, exportar como `.zip` y eliminar etiquetas también del remoto
 - [x] Publicar un repositorio en GitHub o GitLab y clonar desde la lista de los tuyos (probado en los dos con una cuenta real)
 - [x] Al clonar, repositorios de GitHub, GitLab y Bitbucket con filtro por cuenta (probado en los tres con cuentas reales)
-- [ ] Terminal integrada
 - [x] La sesión de GitHub de la app sirve también para push, pull y clonar (probado con una cuenta real)
 - [x] La versión de la app sale de la última etiqueta
 - [x] Explicar un commit o una rama con el modelo de Apple, sin enviar nada fuera del Mac
@@ -214,6 +211,6 @@ Rendimiento y calidad
 - [x] Repositorio público, con `main` protegida contra borrado y force push, y avisos privados de seguridad activados
 - [x] Versión 1.6 etiquetada y subida a GitHub
 - [x] Código de Tentáculo comentado en español, con una explicación general al principio de `ComparisonView.swift`
-- [~] Ventana de inicio: rama, cambios y última apertura de cada repositorio, buscador, atajos y arrastrar una carpeta (falta probar a mano arrastrar)
+- [x] Ventana de inicio: rama, cambios y última apertura de cada repositorio, buscador, atajos y arrastrar una carpeta (probado a mano)
 - [x] Rediseño de Ajustes: explicaciones a la vista, cuentas por servicio, solo las apps de comparar que hay en el Mac y deshacer al quitar un comando (revisado a mano)
-- [~] Ajustes: aviso cuando macOS bloquea las notificaciones y botón para elegir el ejecutable de git (falta probarlos a mano)
+- [x] Ajustes: aviso cuando macOS bloquea las notificaciones y botón para elegir el ejecutable de git (probados a mano)
