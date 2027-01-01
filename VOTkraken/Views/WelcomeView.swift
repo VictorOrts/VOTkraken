@@ -170,18 +170,18 @@ struct WelcomeView: View {
                         .font(.subheadline).foregroundStyle(Theme.ink.opacity(0.65))
                         .lineLimit(1).truncationMode(.middle)
                 }
-                .layoutPriority(1)
+                .frame(minWidth: 200, alignment: .leading)
                 Spacer(minLength: 16)
+                if app.fetching.contains(path) {
+                    ProgressView().controlSize(.mini).accessibilityLabel("Buscando commits nuevos")
+                } else if let failure = app.fetchFailures[path] {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                        .help(Text(verbatim: failure)).accessibilityLabel(Text("No se pudo actualizar: \(failure)"))
+                }
                 VStack(alignment: .trailing, spacing: 2) {
                     switch summary {
                     case .ready(let head, let hasChanges, let ahead, let behind):
                         HStack(spacing: 6) {
-                            if app.fetching.contains(path) {
-                                ProgressView().controlSize(.mini).accessibilityLabel("Buscando commits nuevos")
-                            } else if let failure = app.fetchFailures[path] {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
-                                    .help(Text(verbatim: failure)).accessibilityLabel(Text("No se pudo actualizar: \(failure)"))
-                            }
                             if behind > 0 { count("\(behind)↓", Theme.blue).help("Commits por recibir").accessibilityLabel("\(behind) commits por recibir") }
                             if ahead > 0 { count("\(ahead)↑", Theme.added).help("Commits por enviar").accessibilityLabel("\(ahead) commits por enviar") }
                             if hasChanges { Circle().fill(Theme.warning).frame(width: 7, height: 7).help("Con cambios sin commit").accessibilityLabel("Con cambios sin commit") }
@@ -196,6 +196,8 @@ struct WelcomeView: View {
                             .help("Última vez que lo abriste")
                     }
                 }
+                // A long path gives way, not the branch nor the counts.
+                .layoutPriority(1)
             }
             .frame(height: 34)
         }
