@@ -575,6 +575,8 @@ import Testing
         options = CloneOptions(choosesFolders: true)
         let part = try await GitClient.open(try await GitClient.clone(address, into: folder, name: "parte", options: options))
         #expect(try await part.partialState() == PartialState(isOnDemand: true, folders: []))
+        // Git adds what was left out to the address.
+        #expect(try await part.remotes().map(\.address) == [address])
         #expect(exists("raiz.txt", in: part) && !exists("app/a.txt", in: part))
         #expect(try await part.foldersToChoose() == ["app", "app/ios", "docs", "web \"x\""])
         try await part.setFolders(["app/ios", "web \"x\""])

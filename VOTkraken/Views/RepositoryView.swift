@@ -448,10 +448,15 @@ private struct OperationBanner: View {
 
     private var standard: some View {
         Group {
-            Text(store.status.hasConflicts ? "Resuelve los conflictos y prepara los archivos." : "Listo para continuar.")
+            Text(store.status.hasConflicts ? "Resuelve los conflictos y prepara los archivos."
+                : store.isCommitEmpty ? "No queda ningún cambio que aplicar: omite el commit." : "Listo para continuar.")
                 .foregroundStyle(.secondary)
             Spacer()
             Button("Abortar") { store.confirmAbortOperation() }
+            if store.canSkipCommit {
+                Button("Omitir commit") { Task { await store.skipCommit() } }
+                    .help("Deja fuera este commit y sigue con el siguiente")
+            }
             Button("Continuar") { Task { await store.continueOperation() } }
                 .mainButton()
                 .disabled(store.status.hasConflicts)

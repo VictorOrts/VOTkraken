@@ -128,7 +128,10 @@ struct GitClient: Sendable {
             ("rebase-merge", .rebase), ("rebase-apply", .rebase), ("MERGE_HEAD", .merge),
             ("CHERRY_PICK_HEAD", .cherryPick), ("REVERT_HEAD", .revert), ("BISECT_START", .bisect),
         ]
-        return markers.first { FileManager.default.fileExists(atPath: "\(path)/\($0.0)") }?.1
+        if let found = markers.first(where: { FileManager.default.fileExists(atPath: "\(path)/\($0.0)") }) { return found.1 }
+        // Of several commits, the one with conflicts may have been committed apart. The rest are still waiting.
+        let waiting = try? String(contentsOfFile: path + "/sequencer/todo", encoding: .utf8)
+        return waiting.flatMap { $0.hasPrefix("pick ") ? .cherryPick : $0.hasPrefix("revert ") ? .revert : nil }
     }
 
     func diff(_ selection: FileSelection, options diffOptions: DiffOptions = DiffOptions()) async throws -> FileDiff {
@@ -438,7 +441,7 @@ struct GitClient: Sendable {
             }
             let file = folder.appendingPathComponent("message-\(index)")
             try Data(step.message.utf8).write(to: file)
-            todo += "pick \(step.commit.hash)\nexec git commit --amend -F \(Self.shellQuoted(file.path))\n"
+            todo += "pick \(step.commit.hash)\nexec git commit --amend --allow-empty -F \(Self.shellQuoted(file.path))\n"
         }
         todo += waiting.joined()
         let todoFile = folder.appendingPathComponent("todo")
@@ -492,6 +495,11 @@ struct GitClient: Sendable {
 
     func continueOperation(_ operation: PendingOperation) async throws {
         try await git(operation.rawValue, "--continue")
+    }
+
+    /// Leaves out the commit it stopped at and goes on with the rest.
+    func skipCommit(_ operation: PendingOperation) async throws {
+        try await git(operation.rawValue, "--skip")
     }
 
     func abortOperation(_ operation: PendingOperation) async throws {
@@ -583,7 +591,11 @@ struct GitClient: Sendable {
 
     func dropStash(_ stash: Stash) async throws {
         try await verify(stash)
-        try await git("stash", "drop", stash.ref)
+        let kept = try await keep(stash)
+        do { try await git("stash", "drop", stash.ref) } catch {
+            try? await forget(kept)
+            throw error
+        }
     }
 
     /// Stash positions shift when another tool edits the list; never act on the wrong one.

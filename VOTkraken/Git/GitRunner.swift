@@ -33,6 +33,8 @@ enum GitRunner {
         "-c", "color.ui=false",
         "-c", "core.quotePath=false",
         "-c", "log.showSignature=false",
+        // Without it the first commit has no files.
+        "-c", "log.showRoot=true",
     ]
 
     static let remembersResolutionsKey = "remembersResolutions"

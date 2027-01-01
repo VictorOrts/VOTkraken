@@ -157,8 +157,10 @@ enum GitParser {
     /// Parses `git remote -v`, keeping the fetch address. Without the names that git would read as options.
     static func remotes(_ data: Data) -> [Remote] {
         data.fields(separatedBy: 0x0a).compactMap { line in
-            guard line.hasSuffix(" (fetch)"), !line.hasPrefix("-"), let tab = line.firstIndex(of: "\t") else { return nil }
-            return Remote(name: String(line[..<tab]), address: String(line[line.index(after: tab)...].dropLast(8)))
+            // In a repository downloaded on demand, what it leaves out comes at the end: ` (fetch) [blob:none]`.
+            guard !line.hasPrefix("-"), let tab = line.firstIndex(of: "\t"),
+                  let match = line[line.index(after: tab)...].wholeMatch(of: /(.*) \(fetch\)(?: \[[^\]]*\])?/) else { return nil }
+            return Remote(name: String(line[..<tab]), address: String(match.output.1))
         }
     }
 

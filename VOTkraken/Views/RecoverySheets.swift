@@ -24,61 +24,102 @@ struct RecoverySheet: View {
 }
 
 private struct DiscardedList: View {
+    private enum Copy: Identifiable {
+        case file(DiscardedChange), stash(DroppedStash)
+
+        var id: String {
+            switch self {
+            case .file(let change): change.id.uuidString
+            case .stash(let stash): stash.id
+            }
+        }
+        var date: Date {
+            switch self {
+            case .file(let change): change.date
+            case .stash(let stash): stash.date
+            }
+        }
+        var file: DiscardedChange? { if case .file(let change) = self { change } else { nil } }
+    }
+
     let store: RepositoryStore
     @Environment(\.dismiss) private var dismiss
-    @State private var changes: [DiscardedChange]?
-    @State private var selected: DiscardedChange.ID?
+    @State private var copies: [Copy]?
+    @State private var selected: Copy.ID?
 
     var body: some View {
-        let change = changes?.first { $0.id == selected }
+        let copy = copies?.first { $0.id == selected }
         VStack(alignment: .leading, spacing: 12) {
-            Text("Copias de lo que has descartado o sustituido desde la app. Se borran solas a los \(DiscardedChanges.days) días.")
+            Text("Copias de lo que has descartado, sustituido o eliminado desde la app. Se borran solas a los \(DiscardedChanges.days) días.")
                 .foregroundStyle(.secondary)
-            List(changes ?? [], selection: $selected) { change in
+            List(copies ?? [], selection: $selected) { copy in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: change.fileName).lineLimit(1)
-                        Text(verbatim: change.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                        switch copy {
+                        case .file(let change):
+                            Text(verbatim: change.fileName).lineLimit(1)
+                            Text(verbatim: change.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                        case .stash(let stash):
+                            Text(verbatim: stash.message).lineLimit(1)
+                            Text("Stash eliminado").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
-                    Text(verbatim: change.size.formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(.secondary)
-                    Text(change.date, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+                    if let change = copy.file {
+                        Text(verbatim: change.size.formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(copy.date, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 2)
                 .accessibilityElement(children: .combine)
             }
             .listWell()
             .overlay {
-                if changes == nil { ProgressView() } else if changes?.isEmpty == true {
+                if copies == nil { ProgressView() } else if copies?.isEmpty == true {
                     ContentUnavailableView("No hay cambios descartados", systemImage: "checkmark.circle")
                 }
             }
             HStack {
                 Button("Borrar copia", role: .destructive) {
-                    guard let change else { return }
+                    guard let copy else { return }
                     Task {
-                        await store.forget([change])
-                        changes = await store.discardedChanges()
+                        switch copy {
+                        case .file(let change): await store.forget([change])
+                        case .stash(let stash): await store.forget(stash)
+                        }
+                        await load()
                     }
                 }
-                .disabled(change == nil)
+                .disabled(copy == nil)
                 Spacer()
                 Button("Cerrar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Comparar") { leave { await store.compare($0) } }
-                    .disabled(change.map { !FileManager.default.fileExists(atPath: store.client.url($0.path).path) } ?? true)
-                    .help("Compara la copia con tu archivo para recuperar solo una parte")
-                Button("Recuperar") { leave { await store.recover($0) } }
-                    .mainButton()
-                    .disabled(change == nil || store.isBusy)
+                Button("Comparar") {
+                    guard let change = copy?.file else { return }
+                    dismiss()
+                    Task { await store.compare(change) }
+                }
+                .disabled(copy?.file.map { !FileManager.default.fileExists(atPath: store.client.url($0.path).path) } ?? true)
+                .help("Compara la copia con tu archivo para recuperar solo una parte")
+                Button("Recuperar") {
+                    guard let copy else { return }
+                    dismiss()
+                    Task {
+                        switch copy {
+                        case .file(let change): await store.recover(change)
+                        case .stash(let stash): await store.recover(stash)
+                        }
+                    }
+                }
+                .mainButton()
+                .disabled(copy == nil || store.isBusy)
             }
         }
-        .task { changes = await store.discardedChanges() }
+        .task { await load() }
     }
 
-    private func leave(_ action: @escaping (DiscardedChange) async -> Void) {
-        guard let change = changes?.first(where: { $0.id == selected }) else { return }
-        dismiss()
-        Task { await action(change) }
+    private func load() async {
+        let files = await store.discardedChanges().map(Copy.file), stashes = await store.droppedStashes().map(Copy.stash)
+        copies = (files + stashes).sorted { $0.date > $1.date }
     }
 }
 

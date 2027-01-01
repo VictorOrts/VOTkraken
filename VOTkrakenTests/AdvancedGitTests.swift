@@ -233,6 +233,24 @@ import Testing
         #expect(try await subjects() == ["a", "d'nuevo", "raíz"])
     }
 
+    @Test func anEmptyCommitCanBeReworded() async throws {
+        try await commit("base", ["f.txt": "0\n"])
+        try await GitRunner.run(["commit", "--allow-empty", "-m", "vacío"], in: client.root)
+        var steps = try await client.rebaseSteps(from: try await client.resolve("HEAD"))
+        let original = steps[0].commit
+        steps[0].action = .reword
+        steps[0].message = "sigue vacío"
+        try await client.rebaseInteractively(steps, originalFirst: original)
+        #expect(try await subjects() == ["sigue vacío", "base"])
+        #expect(try await client.pendingOperation() == nil)
+    }
+
+    @Test func theFirstCommitShowsItsFilesWhateverTheUserHasSet() async throws {
+        try await commit("base", ["f.txt": "0\n"])
+        try await GitRunner.run(["config", "log.showRoot", "false"], in: client.root)
+        #expect(try await client.detail("HEAD").files.map(\.path) == ["f.txt"])
+    }
+
     @Test func undoAndRedoFollowCommitsAndCheckouts() async throws {
         try await commit("base", ["f.txt": "1\n"])
         try Data("2\n".utf8).write(to: client.root.appendingPathComponent("f.txt"))

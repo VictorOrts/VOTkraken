@@ -12057,16 +12057,6 @@
         }
       }
     },
-    "Copias de lo que has descartado o sustituido desde la app. Se borran solas a los %lld días.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copies of what you have discarded or replaced from the app. They are deleted by themselves after %lld days."
-          }
-        }
-      }
-    },
     "No hay cambios descartados": {
       "localizations": {
         "en": {
@@ -12363,6 +12353,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file is binary or its conflict markers are not clear."
+          }
+        }
+      }
+    },
+    "Omitiendo commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipping commit"
+          }
+        }
+      }
+    },
+    "¿Omitir este commit?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip this commit?"
+          }
+        }
+      }
+    },
+    "Sus cambios no se aplicarán y se perderá lo que hayas resuelto en él. Se sigue con el siguiente, si lo hay.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its changes will not be applied, and whatever you resolved in it will be lost. Git goes on with the next one, if any."
+          }
+        }
+      }
+    },
+    "Omitir commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip commit"
+          }
+        }
+      }
+    },
+    "No queda ningún cambio que aplicar: omite el commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no changes left to apply: skip the commit."
+          }
+        }
+      }
+    },
+    "Deja fuera este commit y sigue con el siguiente": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaves this commit out and goes on with the next one"
+          }
+        }
+      }
+    },
+    "«%@» se podrá recuperar durante %lld días en Repositorio > Recuperar trabajo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” can be recovered for %lld days in Repository > Recover Work…"
+          }
+        }
+      }
+    },
+    "Copias de lo que has descartado, sustituido o eliminado desde la app. Se borran solas a los %lld días.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies of what you have discarded, replaced or deleted from the app. They go away by themselves after %lld days."
+          }
+        }
+      }
+    },
+    "Stash eliminado": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted stash"
           }
         }
       }

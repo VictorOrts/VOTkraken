@@ -81,6 +81,14 @@ extension RepositoryStore {
         return changes.all()
     }
 
+    func droppedStashes() async -> [DroppedStash] { (try? await client.droppedStashes()) ?? [] }
+
+    func forget(_ stash: DroppedStash) async {
+        do { try await client.forget(stash) } catch { errorMessage = error.localizedDescription }
+    }
+
+    func recover(_ stash: DroppedStash) async { await perform(tr("Recuperando stash")) { try await $0.recover(stash) } }
+
     func forget(_ copies: [DiscardedChange]) async {
         guard !copies.isEmpty, let changes = try? await client.discardedChanges() else { return }
         copies.forEach(changes.forget)

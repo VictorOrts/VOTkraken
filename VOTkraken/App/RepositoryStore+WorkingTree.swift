@@ -51,7 +51,12 @@ extension RepositoryStore {
     }
 
     func resolve(_ file: FileChange, using side: ConflictSide) async {
-        await perform(tr("Resolviendo conflicto")) { try await $0.resolve(file, using: side) }
+        // Resolved by hand or by git from what it remembers, and about to be replaced.
+        if let data = try? client.readFile(file.path), ConflictFile.solvedLines(data, code: file.conflictCode) != nil {
+            await discard(file.path, tr("Resolviendo conflicto")) { try await $0.resolve(file, using: side) }
+        } else {
+            await perform(tr("Resolviendo conflicto")) { try await $0.resolve(file, using: side) }
+        }
     }
 
     /// What the file has now goes to the copies of what was discarded.

@@ -177,6 +177,23 @@ extension RepositoryStore {
         await perform(tr("Continuando \(operation.rawValue)")) { try await $0.continueOperation(operation) }
     }
 
+    /// A merge has no commits to leave out.
+    var canSkipCommit: Bool { [.rebase, .cherryPick, .revert].contains(operation) }
+
+    /// What the commit brought was already there, and git refuses to go on with nothing to commit.
+    var isCommitEmpty: Bool { [.cherryPick, .revert].contains(operation) && status.staged.isEmpty && !status.hasConflicts }
+
+    func skipCommit() async {
+        guard let operation, canSkipCommit else { return }
+        let run: @MainActor @Sendable () async -> Void = {
+            _ = await self.perform(tr("Omitiendo commit")) { try await $0.skipCommit(operation) }
+        }
+        guard !status.isClean else { return await run() }
+        confirmation = Confirmation(title: tr("¿Omitir este commit?"),
+                                    message: tr("Sus cambios no se aplicarán y se perderá lo que hayas resuelto en él. Se sigue con el siguiente, si lo hay."),
+                                    button: tr("Omitir commit"), action: run)
+    }
+
     func confirmAbortOperation() {
         guard let operation else { return }
         confirmation = Confirmation(title: tr("¿Abortar \(operation.rawValue)?"),
@@ -256,7 +273,9 @@ extension RepositoryStore {
     func pop(_ stash: Stash) async { await perform(tr("Recuperando stash")) { try await $0.popStash(stash) } }
 
     func confirmDrop(_ stash: Stash) {
-        confirmation = Confirmation(title: tr("¿Eliminar este stash?"), message: stash.message, button: tr("Eliminar")) {
+        confirmation = Confirmation(title: tr("¿Eliminar este stash?"),
+                                    message: tr("«\(stash.message)» se podrá recuperar durante \(DiscardedChanges.days) días en Repositorio > Recuperar trabajo…"),
+                                    button: tr("Eliminar")) {
             await self.perform(tr("Eliminando stash")) { try await $0.dropStash(stash) }
         }
     }

@@ -151,6 +151,37 @@ import Testing
         #expect(await store.discardedChanges().map(\.path).sorted() == ["f.txt", "g.txt"])
     }
 
+    @Test func takingOneSideKeepsWhatWasResolvedByHand() async throws {
+        try await pickTwo()
+        try write("a mano\n", "f.txt")
+        await store.refresh()
+        await store.resolve(try #require(store.status.unstaged.first { $0.path == "f.txt" }), using: .ours)
+        #expect(try read("f.txt") == "main\n")
+        await store.recover(try #require(await store.discardedChanges().first))
+        #expect(try read("f.txt") == "a mano\n")
+    }
+
+    @Test func aDeletedStashComesBack() async throws {
+        try write("guardado\n", "f.txt")
+        await store.stash(named: "con nombre")
+        let stash = try #require(store.stashes.first)
+        store.confirmDrop(stash)
+        try await confirm()
+        #expect(store.stashes.isEmpty)
+        let dropped = try #require(await store.droppedStashes().first)
+        #expect(dropped.hash == stash.hash && dropped.message == stash.message)
+        // It is not one more branch of the graph.
+        #expect(!store.commits.contains { $0.hash == stash.hash })
+        await store.recover(dropped)
+        #expect(store.stashes == [stash] && store.errorMessage == nil)
+        #expect(await store.droppedStashes().isEmpty)
+
+        let old = try await client.keep(stash, date: .now - 31 * 24 * 3600)
+        #expect(try await client.droppedStashes(now: old.date) == [old])
+        #expect(try await client.droppedStashes().isEmpty)
+        #expect(try await git("for-each-ref", "refs/votkraken").isEmpty)
+    }
+
     @Test func restoringAVersionKeepsTheCurrentOne() async throws {
         try write("sin commit\n", "f.txt")
         await store.refresh()
@@ -282,6 +313,58 @@ import Testing
         #expect(try await client.resolve("HEAD") == base.hash)
         await store.undo()
         #expect(try await client.resolve("HEAD") == second)
+    }
+
+    /// Cherry-picks two commits: the first one has conflicts in `f.txt` and the second one brings `g.txt`.
+    private func pickTwo() async throws {
+        try await git("switch", "-c", "rama")
+        try write("rama\n", "f.txt")
+        try await git("commit", "-am", "con conflicto")
+        try write("g\n", "g.txt")
+        try await git("add", ".")
+        try await git("commit", "-m", "sin conflicto")
+        await store.refresh()
+        let commits = store.commits.filter { !$0.isWIP }.prefix(2)
+        try await git("switch", "main")
+        try write("main\n", "f.txt")
+        try await git("commit", "-am", "en main")
+        await store.refresh()
+        await store.cherryPick(commits.reversed())
+        // It warns of the conflicts first.
+        try await confirm()
+    }
+
+    @Test func skipsACommitThatIsLeftEmpty() async throws {
+        try await pickTwo()
+        #expect(store.operation == .cherryPick && store.status.hasConflicts && !store.isCommitEmpty)
+        await store.resolve(try #require(store.status.unstaged.first { $0.path == "f.txt" }), using: .ours)
+        #expect(store.isCommitEmpty)
+        // Nothing to lose, so it does not ask.
+        await store.skipCommit()
+        #expect(store.confirmation == nil && store.operation == nil && store.errorMessage == nil)
+        #expect(try read("g.txt") == "g\n" && read("f.txt") == "main\n")
+    }
+
+    @Test func skippingWithConflictsAsksFirst() async throws {
+        try await pickTwo()
+        await store.skipCommit()
+        #expect(store.operation == .cherryPick)
+        try await confirm()
+        #expect(store.operation == nil && store.status.isClean)
+        #expect(try read("g.txt") == "g\n" && read("f.txt") == "main\n")
+    }
+
+    /// With the button for commits instead of the one to continue.
+    @Test func committingApartDoesNotForgetTheRest() async throws {
+        try await pickTwo()
+        try write("resuelto\n", "f.txt")
+        try await git("add", ".")
+        try await git("commit", "-m", "a mano")
+        await store.refresh()
+        #expect(store.operation == .cherryPick)
+        await store.continueOperation()
+        #expect(store.operation == nil && store.errorMessage == nil)
+        #expect(try read("g.txt") == "g\n" && read("f.txt") == "resuelto\n")
     }
 
     @Test func abortsAMergeOnlyAfterAsking() async throws {
