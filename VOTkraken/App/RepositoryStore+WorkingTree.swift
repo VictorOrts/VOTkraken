@@ -54,6 +54,11 @@ extension RepositoryStore {
         await perform(tr("Resolviendo conflicto")) { try await $0.resolve(file, using: side) }
     }
 
+    /// What the file has now goes to the copies of what was discarded.
+    func reopenConflict(_ file: FileChange) async {
+        await discard(file.path, tr("Recuperando el conflicto")) { try await $0.reopenConflict(file.path) }
+    }
+
     func save(_ conflict: ConflictFile, to path: String) async {
         if let data = conflict.resolved { await save(data, resolving: conflict, to: path) }
     }

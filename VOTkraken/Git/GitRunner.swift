@@ -35,6 +35,14 @@ enum GitRunner {
         "-c", "log.showSignature=false",
     ]
 
+    static let remembersResolutionsKey = "remembersResolutions"
+
+    /// Git keeps how each conflict was resolved and writes it again when the same one comes back. Until the user chooses, git's own settings decide.
+    static func resolutionArguments(_ defaults: UserDefaults = .standard) -> [String] {
+        guard defaults.object(forKey: remembersResolutionsKey) != nil else { return [] }
+        return ["-c", "rerere.enabled=\(defaults.bool(forKey: remembersResolutionsKey))"]
+    }
+
     private static let environment: [String: String] = {
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
@@ -74,7 +82,7 @@ enum GitRunner {
         // File names may contain glob characters. Only for commands that take paths: git exports this
         // option to its children, and `stash --include-untracked` relies on pathspec magic internally.
         let takesPaths = arguments.contains("--") || arguments.contains("--pathspec-file-nul") && arguments.first != "stash"
-        process.arguments = tool == nil ? baseArguments + credentials + (takesPaths ? ["--literal-pathspecs"] : []) + arguments : arguments
+        process.arguments = tool == nil ? baseArguments + resolutionArguments() + credentials + (takesPaths ? ["--literal-pathspecs"] : []) + arguments : arguments
         process.currentDirectoryURL = directory
         process.environment = environment.merging(extraEnvironment) { $1 }
 

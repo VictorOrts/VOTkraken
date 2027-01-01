@@ -12296,6 +12296,76 @@
           }
         }
       }
+    },
+    "Recuperando el conflicto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bringing the conflict back"
+          }
+        }
+      }
+    },
+    "Recordar cómo resuelves los conflictos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember how you resolve conflicts"
+          }
+        }
+      }
+    },
+    "Si el mismo conflicto vuelve a salir, por ejemplo al repetir un rebase, git escribe la misma solución y tú la revisas antes de prepararla (rerere).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the same conflict comes up again, for example when repeating a rebase, git writes the same solution and you review it before staging it (rerere)."
+          }
+        }
+      }
+    },
+    "Ya no hay marcadores de conflicto: lo has resuelto fuera de aquí o git ha repetido una solución anterior. Revisa el resultado antes de prepararlo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no conflict markers left: you resolved it elsewhere or git repeated an earlier solution. Review the result before staging it."
+          }
+        }
+      }
+    },
+    "Volver a resolver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve again"
+          }
+        }
+      }
+    },
+    "Trae de nuevo los marcadores de conflicto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brings the conflict markers back"
+          }
+        }
+      }
+    },
+    "El archivo es binario o sus marcadores de conflicto no están claros.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is binary or its conflict markers are not clear."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

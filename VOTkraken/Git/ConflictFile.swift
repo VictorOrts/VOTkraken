@@ -82,6 +82,12 @@ struct ConflictFile: Sendable {
         }
     }
 
+    /// The text of a file that both sides changed and has no markers left, or `nil` when it is binary or still has some.
+    static func solvedLines(_ data: Data, code: String?) -> [String]? {
+        guard ["UU", "AA"].contains(code), !data.contains(0), !hasMarkers(data) else { return nil }
+        return data.split(separator: 0x0a, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+    }
+
     /// Fails on unbalanced markers rather than guessing.
     init?(_ data: Data) {
         enum Part { case common, ours, base, theirs }

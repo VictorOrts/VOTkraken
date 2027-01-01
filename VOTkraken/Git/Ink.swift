@@ -46,6 +46,6 @@ extension GitClient {
     }
 
     func inkLines(_ moment: InkMoment) async throws -> [BlameLine] {
-        moment.isDeleted ? [] : try await blame(moment.path, at: moment.commit?.hash)
+        moment.isDeleted ? [] : try await blame(moment.path, at: moment.commit?.hash, countingFormatting: true)
     }
 }

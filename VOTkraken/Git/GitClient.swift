@@ -65,9 +65,21 @@ struct GitClient: Sendable {
     }
 
     /// Without a commit, blames the working tree so uncommitted lines show up too.
-    func blame(_ path: String, at hash: String?) async throws -> [BlameLine] {
-        let arguments = ["blame", "--porcelain"] + (hash.map { [$0] } ?? []) + ["--", path]
-        return GitParser.blame(try await GitRunner.run(arguments, in: root))
+    /// The commits that only changed the format, which many projects list in a file, do not count as authors unless asked.
+    func blame(_ path: String, at hash: String?, countingFormatting: Bool = false) async throws -> [BlameLine] {
+        func lines(_ options: [String]) async throws -> [BlameLine] {
+            GitParser.blame(try await GitRunner.run(["blame", "--porcelain"] + options + (hash.map { [$0] } ?? []) + ["--", path], in: root))
+        }
+        // Since 2.98 git reads the list on its own, and an empty name makes it forget every one.
+        let none = ["--ignore-revs-file="], list = root.appendingPathComponent(".git-blame-ignore-revs")
+        if countingFormatting { return try await lines(none) }
+        // Never through a link, which may lead to any file of the user.
+        guard let isRegular = try? list.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile else { return try await lines([]) }
+        guard isRegular else { return try await lines(none) }
+        do { return try await lines(["--ignore-revs-file=" + list.path]) } catch is GitError {
+            // Git refuses a list with a mistake.
+            return try await lines(none)
+        }
     }
 
     func references(remotes: [String]) async throws -> References {
@@ -270,6 +282,13 @@ struct GitClient: Sendable {
             try await git("checkout", side == .ours ? "--ours" : "--theirs", "--", file.path)
             try await git("add", "--", file.path)
         }
+    }
+
+    /// Brings the markers back, and forgets the resolution git had kept for this conflict.
+    func reopenConflict(_ path: String) async throws {
+        // It fails when there was none.
+        _ = try? await git("rerere", "forget", "--", path)
+        try await git("checkout", "--merge", "--", path)
     }
 
     func readFile(_ path: String) throws -> Data { try Data(contentsOf: url(path)) }

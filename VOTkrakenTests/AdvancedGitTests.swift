@@ -334,6 +334,67 @@ import Testing
 
     // MARK: Files
 
+    @Test func remembersHowAConflictWasResolved() async throws {
+        let name = "UserDefaults \(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(GitRunner.resolutionArguments(defaults).isEmpty)
+        for isOn in [true, false] {
+            defaults.set(isOn, forKey: GitRunner.remembersResolutionsKey)
+            #expect(GitRunner.resolutionArguments(defaults) == ["-c", "rerere.enabled=\(isOn)"])
+        }
+
+        try await client.run("config", "rerere.enabled", "true")
+        try await commit("Base", ["f [1].txt": "1\nbase\n3\n"])
+        try await client.run("switch", "-c", "rama")
+        try await commit("Rama", ["f [1].txt": "1\nrama\n3\n"])
+        try await client.run("switch", "main")
+        let before = try await commit("Main", ["f [1].txt": "1\nmain\n3\n"])
+        func conflict() async throws -> FileChange {
+            await #expect(throws: GitError.self) { try await client.merge("refs/heads/rama") }
+            return try #require(try await client.status().unstaged.first { $0.kind == .conflicted })
+        }
+        func solve(_ text: String) async throws {
+            try await client.writeResolved(Data(text.utf8), to: "f [1].txt")
+            try await client.commit(message: "Fusión", amend: false)
+            try await client.reset(to: before, mode: .hard)
+        }
+        var file = try await conflict()
+        var data = try client.readFile(file.path)
+        #expect(ConflictFile(data) != nil && ConflictFile.solvedLines(data, code: file.conflictCode) == nil)
+        try await solve("1\nlas dos\n3\n")
+
+        // It comes back solved, waiting for the user to stage it.
+        file = try await conflict()
+        data = try client.readFile(file.path)
+        #expect(ConflictFile(data) == nil && ConflictFile.solvedLines(data, code: file.conflictCode) == ["1", "las dos", "3", ""])
+        #expect(ConflictFile.solvedLines(data, code: "AU") == nil && ConflictFile.solvedLines(data + [0], code: "UU") == nil)
+
+        // And it can be solved in another way, which is the one kept from then on.
+        try await client.reopenConflict(file.path)
+        #expect(ConflictFile(try client.readFile(file.path))?.conflicts.first?.theirsText == "rama\n")
+        try await solve("1\notra\n3\n")
+        file = try await conflict()
+        #expect(String(decoding: try client.readFile(file.path), as: UTF8.self) == "1\notra\n3\n")
+    }
+
+    @Test func formattingCommitsAreNotAuthors() async throws {
+        let first = try await commit("Crea", ["f.txt": "a=1\nb=2\n"])
+        let format = try await commit("Formatea", ["f.txt": "a = 1\nb = 2\n"])
+        #expect(try await client.blame("f.txt", at: nil).map(\.hash) == [format, format])
+        try await commit("Lista", [".git-blame-ignore-revs": "# Formato\n\(format)\n"])
+        #expect(try await client.blame("f.txt", at: nil).map(\.hash) == [first, first])
+        #expect(try await client.blame("f.txt", at: nil, countingFormatting: true).map(\.hash) == [format, format])
+        // With a mistake in the list, it is as if there were none.
+        try await commit("Mal", [".git-blame-ignore-revs": "esto no es un commit\n"])
+        #expect(try await client.blame("f.txt", at: nil).map(\.hash) == [format, format])
+        // Nor is it read through a link.
+        let list = client.root.appendingPathComponent(".git-blame-ignore-revs"), other = folder.appendingPathComponent("fuera")
+        try Data("\(format)\n".utf8).write(to: other)
+        try FileManager.default.removeItem(at: list)
+        try FileManager.default.createSymbolicLink(at: list, withDestinationURL: other)
+        #expect(try await client.blame("f.txt", at: nil).map(\.hash) == [format, format])
+    }
+
     @Test func historyFollowsRenamesAndBlameSeesLocalEdits() async throws {
         let text = (1...20).map { "línea \($0)\n" }.joined()
         let first = try await commit("crea", ["viejo.txt": text])
