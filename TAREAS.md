@@ -214,3 +214,13 @@ Rendimiento y calidad
 - [x] Ventana de inicio: rama, cambios y última apertura de cada repositorio, buscador, atajos y arrastrar una carpeta (probado a mano)
 - [x] Rediseño de Ajustes: explicaciones a la vista, cuentas por servicio, solo las apps de comparar que hay en el Mac y deshacer al quitar un comando (revisado a mano)
 - [x] Ajustes: aviso cuando macOS bloquea las notificaciones y botón para elegir el ejecutable de git (probados a mano)
+
+## 15. Mejoras de uso diario
+
+- [x] Lo que se descarta, se restaura o se pierde en un reset hard queda 30 días en Recuperar trabajo, para compararlo o recuperarlo
+- [x] Commits por recibir y enviar en la ventana de inicio, y «Actualizar todo» por grupo
+- [x] Etiquetas con mensaje, que puede salir de las notas de la versión
+- [x] Cerrar y reabrir pull requests; en Bitbucket, rechazarlas (con respuestas simuladas)
+- [~] Push, pull y clonar en Bitbucket y en servidores propios con el token de la app (con test; falta una cuenta real)
+- [x] Recordar cómo se resolvió un conflicto (rerere), revisar el resultado y volver a resolverlo
+- [x] Autoría sin los commits de formato de `.git-blame-ignore-revs`, con cualquier versión de git

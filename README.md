@@ -29,6 +29,7 @@ VOTkraken usa el `git` que ya tienes instalado, con tu configuración, tus hooks
 - **Grafo de commits** con sus ramas y etiquetas. Se busca por mensaje, autor, archivo o contenido, y carga más commits al bajar.
 - **Preparar por archivos, fragmentos o líneas sueltas**, con las palabras cambiadas resaltadas y el diff unificado o a dos lados.
 - **Deshacer y rehacer** commits, merges, resets, rebases y cambios de rama, con aviso si ya los habías enviado.
+- **Lo que descartas no se pierde**: queda una copia 30 días, para compararla o recuperarla.
 - **Arrastrar una rama sobre otra** para fusionarla o hacer rebase, y commits sobre commits para ordenarlos o unirlos.
 - **Avisos a tiempo**: conflictos antes de fusionar o hacer rebase, y contraseñas o archivos enormes antes de hacer commit.
 - Stash parcial, worktrees, submódulos, Git LFS, Git Flow, bisect guiado, reflog, parches, `.gitignore` y firma de commits.
