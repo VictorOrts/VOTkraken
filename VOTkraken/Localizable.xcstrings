@@ -11897,16 +11897,6 @@
         }
       }
     },
-    "Escribe correo:token, o el token del repositorio.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type email:token, or the token of the repository."
-          }
-        }
-      }
-    },
     "Preparando objetos": {
       "localizations": {
         "en": {
@@ -12293,6 +12283,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reopen pull request"
+          }
+        }
+      }
+    },
+    "Escribe correo:token, o el token del repositorio. Git también lo usa para push y pull por HTTPS si no tiene otra credencial.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type email:token, or the token of the repository. Git also uses it to push and pull over HTTPS when it has no other credentials."
           }
         }
       }

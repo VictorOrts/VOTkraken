@@ -285,7 +285,7 @@ private struct ForgeSettings: View {
         switch kind {
         case .gitHub: note("Si usas un token: Pull requests, Issues y Contents (lectura y escritura) y Actions (lectura).")
         case .gitLab: note("Si usas un token: permiso «api».")
-        case .bitbucket: note("Escribe correo:token, o el token del repositorio.")
+        case .bitbucket: note("Escribe correo:token, o el token del repositorio. Git también lo usa para push y pull por HTTPS si no tiene otra credencial.")
         }
     }
 }

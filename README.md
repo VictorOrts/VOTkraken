@@ -128,7 +128,7 @@ votkraken .
 
 - **Sin telemetría ni servidores propios.** La app solo se conecta a los servicios de tus remotos y a los que configures en Ajustes.
 - **Los tokens se guardan en el llavero de macOS**, nunca en un archivo de preferencias.
-- **Las contraseñas de git no pasan por la app.** Se usan el *credential helper* de git y el agente SSH. Si has iniciado sesión en GitHub o GitLab, esa sesión sirve también para push, pull y clonar.
+- **Las contraseñas de git no pasan por la app.** Se usan el *credential helper* de git y el agente SSH. Si no hay ninguna para un servidor, sirve la sesión o el token que tengas en la app: también para push, pull y clonar.
 - **Pregunta antes de confiar.** Un repositorio puede traer hooks y ajustes que ejecutan programas con solo abrirlo, o que dejan las credenciales al descubierto. Si los encuentra en una carpeta que no has abierto antes, los enseña y no abre nada hasta que lo decidas.
 - **Nada se sobrescribe a ciegas.** El *force push* usa `--force-with-lease` y `--force-if-includes`, y una pull request solo se fusiona en el commit que has revisado.
 
