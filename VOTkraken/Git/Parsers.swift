@@ -64,6 +64,10 @@ enum GitParser {
                 status.headHash = oid == "(initial)" ? nil : oid
             } else if let head = record.dropping(prefix: "# branch.head ") {
                 status.branch = head == "(detached)" ? nil : head
+            } else if let counts = record.dropping(prefix: "# branch.ab ") {
+                // "+1 -2"
+                let numbers = counts.split(separator: " ").compactMap { Int($0) }
+                if numbers.count == 2 { (status.ahead, status.behind) = (numbers[0], -numbers[1]) }
             } else if let path = record.dropping(prefix: "? ") {
                 status.unstaged.append(FileChange(path: path, kind: .untracked))
             } else if record.hasPrefix("u ") {

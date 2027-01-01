@@ -12,12 +12,13 @@ struct RepositoryGroup: Codable, Identifiable, Hashable {
 enum RepositorySummary: Equatable, Sendable {
     case missing
     /// The branch, or the short hash of the commit when there is none.
-    case ready(head: String, hasChanges: Bool)
+    case ready(head: String, hasChanges: Bool, ahead: Int = 0, behind: Int = 0)
 
     static func read(_ path: String) async -> RepositorySummary? {
         guard FileManager.default.fileExists(atPath: path) else { return .missing }
         guard let status = try? await GitClient(root: URL(fileURLWithPath: path, isDirectory: true)).quickStatus() else { return nil }
-        return .ready(head: status.branch ?? status.headHash.map { String($0.prefix(7)) } ?? "", hasChanges: !status.isClean)
+        return .ready(head: status.branch ?? status.headHash.map { String($0.prefix(7)) } ?? "", hasChanges: !status.isClean,
+                      ahead: status.ahead, behind: status.behind)
     }
 }
 
@@ -27,6 +28,9 @@ final class AppModel {
     private(set) var repositories: [RepositoryStore] = []
     private(set) var recents: [String]
     private(set) var summaries: [String: RepositorySummary] = [:]
+    /// Those asking their remotes for news, and why the last time failed in the others.
+    private(set) var fetching: Set<String> = []
+    private(set) var fetchFailures: [String: String] = [:]
     /// When each one was last opened. Those from before the app kept it have none.
     private(set) var lastOpened: [String: Date]
     var selectedID: URL?
@@ -293,6 +297,38 @@ final class AppModel {
         let known = Set(recents + groups.flatMap(\.paths))
         lastOpened = lastOpened.filter { known.contains($0.key) }
         defaults.set(lastOpened, forKey: Self.lastOpenedKey)
+    }
+
+    /// Asks the remotes of each one for new commits. The branches and the files of the user stay as they are.
+    func fetchAll(_ paths: [String]) async {
+        var pending = paths.filter { !fetching.contains($0) && FileManager.default.fileExists(atPath: $0) }[...]
+        fetching.formUnion(pending)
+        let trust = trust
+        // With a tab of its own, two fetches at once would stumble over each other.
+        let stores = Dictionary(repositories.map { ($0.id.path, $0) }) { first, _ in first }
+        await withTaskGroup(of: (String, String?).self) { group in
+            func next() {
+                guard let path = pending.popFirst() else { return }
+                let store = stores[path]
+                group.addTask {
+                    // As with the status: nothing runs in one the user has not accepted.
+                    guard await trust.alreadyAllows(path) else { return (path, tr("Ábrelo antes una vez para confirmar que confías en él.")) }
+                    do {
+                        if let store { try await store.fetchQuietly() } else {
+                            try await GitClient(root: URL(fileURLWithPath: path, isDirectory: true)).fetch()
+                        }
+                        return (path, nil)
+                    } catch { return (path, error.localizedDescription) }
+                }
+            }
+            for _ in 0..<4 { next() }
+            for await (path, failure) in group {
+                fetching.remove(path)
+                fetchFailures[path] = failure
+                if let summary = await trust.alreadyAllows(path) ? await RepositorySummary.read(path) : nil { summaries[path] = summary }
+                next()
+            }
+        }
     }
 
     /// Reads a few at a time, and shows each one as soon as it is known.

@@ -226,6 +226,9 @@ struct WorkingTreeStatus: Equatable, Sendable {
     var branch: String?
     /// `nil` before the first commit.
     var headHash: String?
+    /// Commits to push and to pull, as of the last fetch.
+    var ahead = 0
+    var behind = 0
     var staged: [FileChange] = []
     var unstaged: [FileChange] = []
 

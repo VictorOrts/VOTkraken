@@ -12116,6 +12116,76 @@
           }
         }
       }
+    },
+    "Ábrelo antes una vez para confirmar que confías en él.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open it once first to confirm that you trust it."
+          }
+        }
+      }
+    },
+    "Actualizar todo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetch all"
+          }
+        }
+      }
+    },
+    "Busca commits nuevos en los remotos (fetch). No cambia tus ramas ni tus archivos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looks for new commits in the remotes (fetch). It changes neither your branches nor your files."
+          }
+        }
+      }
+    },
+    "Buscando commits nuevos": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for new commits"
+          }
+        }
+      }
+    },
+    "No se pudo actualizar: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not fetch: %@"
+          }
+        }
+      }
+    },
+    "%lld commits por recibir": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld commits to pull"
+          }
+        }
+      }
+    },
+    "%lld commits por enviar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld commits to push"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

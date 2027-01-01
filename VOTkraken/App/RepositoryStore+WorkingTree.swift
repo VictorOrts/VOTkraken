@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Staging, committing, and talking to the remotes.
 extension RepositoryStore {
@@ -134,12 +135,22 @@ extension RepositoryStore {
     func fetch() async { await perform(tr("Fetch")) { try await $0.fetch() } }
     /// Background fetch: stays silent when offline.
     func autoFetch() async {
-        guard !isBusy, backgroundFetch == nil, !remotes.isEmpty else { return }
-        let task = Task { [client] in _ = try? await client.fetch() }
+        guard !remotes.isEmpty else { return }
+        try? await fetchQuietly()
+    }
+
+    /// Without taking over the window. Whatever the user asks for meanwhile goes first, and then there is no need to go on.
+    func fetchQuietly() async throws {
+        guard !isBusy, backgroundFetch == nil else { return }
+        let result = Mutex<(any Error)?>(nil)
+        let task = Task { [client] in
+            do { try await client.fetch() } catch is CancellationError {} catch { result.withLock { $0 = error } }
+        }
         backgroundFetch = task
         await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         backgroundFetch = nil
         if !isBusy { await refresh(reportingErrors: false) }
+        if let error = result.withLock({ $0 }) { throw error }
     }
 
     func pull(_ mode: PullMode = .preferred) async { 
