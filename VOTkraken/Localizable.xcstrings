@@ -12446,6 +12446,66 @@
           }
         }
       }
+    },
+    "¿Salir sin guardar?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave without saving?"
+          }
+        }
+      }
+    },
+    "Se perderá lo que has escrito en el resultado.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you have written in the result will be lost."
+          }
+        }
+      }
+    },
+    "Salir sin guardar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave Without Saving"
+          }
+        }
+      }
+    },
+    "¿Revertir esta fusión?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert this merge?"
+          }
+        }
+      }
+    },
+    "Un commit nuevo quita lo que trajo la otra rama. Git la seguirá dando por fusionada: para volver a traer esos cambios tendrás que revertir ese commit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new commit takes out what the other branch brought. Git will still see it as merged: to bring those changes back you will have to revert that commit."
+          }
+        }
+      }
+    },
+    "Revertir la fusión…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert Merge…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

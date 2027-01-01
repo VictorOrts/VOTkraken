@@ -481,7 +481,7 @@ struct GitClient: Sendable {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard messages.count > 1 else { return messages.first }
         let name = ref.dropping(prefix: "refs/heads/") ?? ref.dropping(prefix: "refs/remotes/") ?? ref
-        return tr("Fusiona \(name)") + "\n\n" + messages.map { "- " + $0.prefix { $0 != "\n" } }.joined(separator: "\n")
+        return tr("Fusiona \(name)") + "\n\n" + messages.map { "- " + $0.prefix { !$0.isNewline } }.joined(separator: "\n")
     }
     func rebase(onto ref: String) async throws { try await GitRunner.run(["rebase"] + Self.updateRefs + [ref], in: root, onProgress: onProgress) }
 
@@ -491,6 +491,8 @@ struct GitClient: Sendable {
 
     func cherryPick(_ hash: String) async throws { try await git("cherry-pick", hash) }
     func revert(_ hash: String) async throws { try await git("revert", "--no-edit", hash) }
+    /// Takes out what the other branch brought.
+    func revertMerge(_ hash: String) async throws { try await git("revert", "--no-edit", "-m", "1", hash) }
     func reset(to hash: String, mode: ResetMode) async throws { try await git("reset", "--\(mode.rawValue)", hash) }
 
     func continueOperation(_ operation: PendingOperation) async throws {

@@ -7,6 +7,8 @@ struct ImageDiffView: View {
     private enum Mode: String, CaseIterable { case sideBySide = "Lado a lado", swipe = "Deslizar", fade = "Fundido" }
 
     @State private var versions: FileVersions?
+    /// Read once, and not each time the slider moves.
+    @State private var images: (old: NSImage?, new: NSImage?)
     @State private var mode = Mode.sideBySide
     @State private var amount = 0.5
 
@@ -18,7 +20,7 @@ struct ImageDiffView: View {
     var body: some View {
         VStack(spacing: 12) {
             if let versions {
-                let old = versions.old.flatMap(NSImage.init(data:)), new = versions.new.flatMap(NSImage.init(data:))
+                let (old, new) = images
                 if let old, let new {
                     Picker("Comparación", selection: $mode) {
                         ForEach(Mode.allCases, id: \.self) { Text(title: $0.rawValue).tag($0) }
@@ -46,7 +48,11 @@ struct ImageDiffView: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The diff changes when the file does, so it also refreshes the preview.
-        .task(id: store.diff) { versions = await store.client.versions(of: selection) }
+        .task(id: store.diff) {
+            let found = await store.client.versions(of: selection)
+            images = (found.old.flatMap(NSImage.init(data:)), found.new.flatMap(NSImage.init(data:)))
+            versions = found
+        }
     }
 
     private func labeled(_ title: String, _ image: NSImage, _ data: Data?, _ color: Color) -> some View {

@@ -62,6 +62,13 @@ struct CommitWriterTests {
         #expect(CommitContext(patch: patch, recentMessages: ["WIP"], fallbackLanguage: "es-ES").language == "Spanish")
     }
 
+    @Test func readsFilesWithTheEndingsOfWindows() {
+        let patch = "diff --git a/a.cs b/a.cs\n@@ -1 +1,2 @@\n-uno\r\n+dos\r\n+tres\r\ndiff --git a/b.cs b/b.cs\n@@ -1 +1 @@\n-x\r\n+y\r\n"
+        let files = CommitContext.files(in: patch)
+        #expect(files.map(\.path) == ["a.cs", "b.cs"])
+        #expect(files.first?.added == 2 && files.first?.removed == 1 && files.first?.lines == ["-uno", "+dos", "+tres"])
+    }
+
     @Test func aBigFileDoesNotHideTheSmallOnes() {
         let big = "diff --git a/big.swift b/big.swift\n@@ -0,0 +1 @@\n" + (0..<5000).map { "+    call\($0)()\n" }.joined()
         let context = CommitContext(patch: big + "+func importante() {}\n" + patch, recentMessages: [])

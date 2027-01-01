@@ -12,6 +12,7 @@ struct InterfaceTests {
         #expect(text.message == "Título\n\nUna línea\n\nOtra")
         // Without the blank line git expects, nothing is lost.
         #expect(CommitText("Título\nseguida").body == "seguida")
+        #expect(CommitText("Título\r\n\r\nUna línea\r\n\r\nOtra") == text)
         // The description can be written first.
         var late = CommitText("")
         late.body = "Detalle"

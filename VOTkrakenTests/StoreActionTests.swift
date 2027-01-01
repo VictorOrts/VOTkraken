@@ -367,6 +367,21 @@ import Testing
         #expect(try read("g.txt") == "g\n" && read("f.txt") == "resuelto\n")
     }
 
+    @Test func revertsAMerge() async throws {
+        try await git("switch", "-c", "rama")
+        try write("g\n", "g.txt")
+        try await git("add", ".")
+        try await git("commit", "-m", "en rama")
+        try await git("switch", "main")
+        try await git("merge", "--no-ff", "-m", "fusión", "rama")
+        await store.refresh()
+        store.confirmRevertMerge(try #require(store.commits.first { $0.parents.count == 2 }))
+        try await confirm()
+        #expect(store.errorMessage == nil && !FileManager.default.fileExists(atPath: client.root.appendingPathComponent("g.txt").path))
+        await store.undo()
+        #expect(try read("g.txt") == "g\n")
+    }
+
     @Test func abortsAMergeOnlyAfterAsking() async throws {
         try await git("switch", "-c", "rama")
         try write("rama\n", "f.txt")

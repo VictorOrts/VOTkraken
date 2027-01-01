@@ -239,7 +239,12 @@ struct GraphView: View {
         Button("Cherry-pick") { Task { await store.cherryPick(commit.hash) } }.disabled(commit.parents.count > 1)
         Button("Cherry-pick sin crear el commit") { Task { await store.cherryPickWithoutCommit(commit) } }
             .disabled(commit.parents.count > 1 || store.operation != nil)
-        Button("Revertir") { Task { await store.revert(commit.hash) } }.disabled(commit.parents.count > 1)
+        if commit.parents.count > 1 {
+            // A stash looks like a merge, and has nothing to take out.
+            Button("Revertir la fusión…") { store.confirmRevertMerge(commit) }.disabled(store.stashes.contains { $0.hash == commit.hash })
+        } else {
+            Button("Revertir") { Task { await store.revert(commit.hash) } }
+        }
         if let branch = store.status.branch {
             Button("Añadir lo preparado a este commit") { Task { await store.addStaged(to: commit) } }
                 .disabled(store.status.staged.isEmpty || store.status.hasConflicts || store.operation != nil || commit.parents.count > 1)

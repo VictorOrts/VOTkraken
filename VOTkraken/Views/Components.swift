@@ -93,7 +93,8 @@ struct CommitText: Equatable {
     var body: String
 
     init(_ message: String) {
-        let parts = message.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        // GitHub writes them with the endings of Windows when they are made on the web.
+        let parts = message.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
         title = parts.first.map(String.init) ?? ""
         let rest = parts.count > 1 ? parts[1] : ""
         body = String(rest.hasPrefix("\n") ? rest.dropFirst() : rest)

@@ -36,7 +36,7 @@ extension GitClient {
             try Data(lines.map { $0 + "\n" }.joined().utf8).write(to: url)
             return url
         }
-        var lines = String(decoding: base, as: UTF8.self).split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }.map(String.init)
+        var lines = String(decoding: base, as: UTF8.self).textLines.map(String.init)
         if lines.last?.isEmpty == true { lines.removeLast() }
         let original = try write(lines, "original")
         let left = try write(comparison.left.map(\.text), "left"), right = try write(comparison.right.map(\.text), "right")

@@ -129,7 +129,7 @@ private struct CommonSegment: View {
     @State private var isExpanded = false
 
     var body: some View {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = text.textLines
         if lines.count > 12 && !isExpanded {
             code(lines.prefix(4))
             Button("Mostrar \(lines.count - 8) líneas sin conflicto") { isExpanded = true }

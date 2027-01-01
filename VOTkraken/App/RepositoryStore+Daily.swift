@@ -186,7 +186,7 @@ extension RepositoryStore {
                     errorMessage = tr("El portapapeles no contiene un parche de git.")
                     return
                 }
-                patch = Data((text.hasSuffix("\n") ? text : text + "\n").utf8)
+                patch = Data((text.last?.isNewline == true ? text : text + "\n").utf8)
             } else {
                 let panel = NSOpenPanel()
                 guard panel.runModal() == .OK, let url = panel.url else { return }

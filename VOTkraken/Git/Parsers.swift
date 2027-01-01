@@ -1,5 +1,10 @@
 import Foundation
 
+extension StringProtocol {
+    /// Swift takes the ending of Windows as one character, so looking for `"\n"` alone never finds it.
+    var textLines: [SubSequence] { split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" } }
+}
+
 enum GitParser {
     static let logFormat = "%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s"
     static let refFormat = ["%(refname)", "%(objectname)", "%(*objectname)", "%(upstream:short)",

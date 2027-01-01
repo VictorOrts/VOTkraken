@@ -164,6 +164,14 @@ extension RepositoryStore {
     }
     func revert(_ hash: String) async { await perform(tr("Revirtiendo commit"), undo: .keep) { try await $0.revert(hash) } }
 
+    func confirmRevertMerge(_ commit: Commit) {
+        confirmation = Confirmation(title: tr("¿Revertir esta fusión?"),
+                                    message: tr("Un commit nuevo quita lo que trajo la otra rama. Git la seguirá dando por fusionada: para volver a traer esos cambios tendrás que revertir ese commit."),
+                                    button: tr("Revertir")) {
+            await self.perform(tr("Revirtiendo commit"), undo: .keep) { try await $0.revertMerge(commit.hash) }
+        }
+    }
+
     func reset(to commit: Commit, mode: ResetMode) async {
         guard mode == .hard else {
             await perform(tr("Reset"), undo: mode == .soft ? .soft : .mixed) { try await $0.reset(to: commit.hash, mode: mode) }

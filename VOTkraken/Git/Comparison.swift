@@ -71,7 +71,7 @@ struct Comparison: Equatable, Sendable {
     init(_ file: ConflictFile) {
         var next = 0
         func lines(_ data: Data, block: Int?) -> [Line] {
-            var texts = String(decoding: data, as: UTF8.self).split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+            var texts = String(decoding: data, as: UTF8.self).textLines
             if texts.last?.isEmpty == true { texts.removeLast() }
             return texts.map { text in
                 next += 1
@@ -97,7 +97,7 @@ struct Comparison: Equatable, Sendable {
     /// Git takes the lines that only differ in spaces from the new version; the left has its own.
     /// Solo hace falta con «Ignorar espacios»: sin esto, la izquierda enseñaría los espacios de la derecha.
     mutating func showOwnSpaces(of old: Data) {
-        var texts = String(decoding: old, as: UTF8.self).split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+        var texts = String(decoding: old, as: UTF8.self).textLines
         if texts.last?.isEmpty == true { texts.removeLast() }
         guard texts.count == left.count else { return }
         for (index, text) in texts.enumerated() where left[index].block == nil {
