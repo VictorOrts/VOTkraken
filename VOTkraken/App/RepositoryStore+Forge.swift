@@ -361,6 +361,16 @@ extension RepositoryStore {
         }
     }
 
+    /// Asks first only where there is no way back.
+    func setOpen(_ isOpen: Bool, _ pull: PullRequest) async {
+        let item = ForgeItem.pullRequest(pull), edit = ItemEdit(isOpen: isOpen)
+        guard !isOpen, forgeFeatures?.reopensPullRequests == false else { return await self.edit(item, edit) }
+        confirmation = Confirmation(title: tr("¿Rechazar la pull request #\(pull.number)?"),
+                                    message: tr("\(forgeName) no permite volver a abrirla. La rama se conserva."), button: tr("Rechazar")) {
+            await self.edit(item, edit)
+        }
+    }
+
     // MARK: Stacked branches
 
     /// From the bottom to the top. Each pull request targets the branch below it.

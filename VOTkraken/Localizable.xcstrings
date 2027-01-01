@@ -12246,6 +12246,56 @@
           }
         }
       }
+    },
+    "¿Rechazar la pull request #%lld?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline pull request #%lld?"
+          }
+        }
+      }
+    },
+    "%@ no permite volver a abrirla. La rama se conserva.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ does not allow reopening it. The branch stays."
+          }
+        }
+      }
+    },
+    "Rechazar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decline"
+          }
+        }
+      }
+    },
+    "Cerrar la pull request": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close pull request"
+          }
+        }
+      }
+    },
+    "Reabrir la pull request": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen pull request"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

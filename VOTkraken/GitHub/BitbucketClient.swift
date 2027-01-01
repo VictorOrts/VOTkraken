@@ -4,7 +4,7 @@ import Foundation
 struct BitbucketClient: Forge {
     let repository: ForgeRepository
     let http: ForgeHTTP
-    let features = ForgeFeatures(issues: false, labels: false, people: false, logs: false)
+    let features = ForgeFeatures(issues: false, labels: false, people: false, logs: false, reopensPullRequests: false)
     private let root = "https://api.bitbucket.org/2.0/"
 
     /// A token with an email in front, "me@example.com:token", belongs to a person; otherwise to the repository.
@@ -243,7 +243,12 @@ struct BitbucketClient: Forge {
     func edit(_ item: ForgeItem, _ edit: ItemEdit) async throws {
         struct Name: Encodable { let name: String }
         struct Side: Encodable { let branch: Name }
-        guard case .pullRequest(let pull) = item, let base = edit.base else { throw unsupported }
+        guard case .pullRequest(let pull) = item else { throw unsupported }
+        if edit.isOpen == false {
+            try await http.send("POST", "pullrequests/\(pull.number)/decline")
+            return
+        }
+        guard let base = edit.base else { throw unsupported }
         // Bitbucket replaces the whole pull request, so the title goes along.
         struct Payload: Encodable { let title: String; let destination: Side }
         try await http.send("PUT", "pullrequests/\(pull.number)", Payload(title: pull.title, destination: Side(branch: Name(name: base))))

@@ -495,6 +495,28 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
                     head: .init(ref: "rama", sha: "abc"), base: .init(ref: "main", sha: "def"), labels: [], state: "open")
     }
 
+    @Test func closesAndReopensPullRequests() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let session = URLSession(configuration: configuration)
+        func forge(_ address: String) -> any Forge { ForgeRepository(address: address, custom: [])!.client(token: "secreto", session: session) }
+        func send(_ isOpen: Bool, _ forge: any Forge) async throws -> [String] {
+            try? await forge.edit(.pullRequest(pull(7)), ItemEdit(isOpen: isOpen))
+            let (request, body) = try #require(StubProtocol.requests.last)
+            let json = try? JSONSerialization.jsonObject(with: body) as? [String: String]
+            return [request.httpMethod ?? "", request.url?.path ?? "", json?["state"] ?? json?["state_event"] ?? ""]
+        }
+        let gitHub = forge("git@github.com:o/r.git"), gitLab = forge("git@gitlab.com:o/r.git"), bitbucket = forge("git@bitbucket.org:o/r.git")
+        #expect(try await send(false, gitHub) == ["PATCH", "/repos/o/r/issues/7", "closed"])
+        #expect(try await send(true, gitHub) == ["PATCH", "/repos/o/r/issues/7", "open"])
+        #expect(try await send(false, gitLab) == ["PUT", "/api/v4/projects/o/r/merge_requests/7", "close"])
+        #expect(try await send(true, gitLab) == ["PUT", "/api/v4/projects/o/r/merge_requests/7", "reopen"])
+        #expect(try await send(false, bitbucket) == ["POST", "/2.0/repositories/o/r/pullrequests/7/decline", ""])
+        // There is no way back there.
+        #expect(!bitbucket.features.reopensPullRequests && gitHub.features.reopensPullRequests)
+        await #expect(throws: ForgeError.self) { try await bitbucket.edit(.pullRequest(pull(7)), ItemEdit(isOpen: true)) }
+    }
+
     @Test func saysThatYouCannotReviewYourOwnPullRequest() async throws {
         let error = await #expect(throws: ForgeError.self) {
             try await client().submitReview(pull(8), commit: "abc", verdict: .approve, body: "", comments: []) { _ in }
